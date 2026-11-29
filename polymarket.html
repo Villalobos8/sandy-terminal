@@ -19,11 +19,11 @@
   header { display:flex; align-items:center; gap:3px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
     font-size:var(--fs-ui); letter-spacing:var(--ls); }
   .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; margin-right:6px; }
-  header button, header select, header a { font:inherit; background:transparent; color:var(--dim); border:1px solid var(--line); padding:1px 6px;
+  header button, header select, header a, #topics button { font:inherit; background:transparent; color:var(--dim); border:1px solid var(--line); padding:1px 6px;
     cursor:pointer; letter-spacing:var(--ls); text-decoration:none; }
   header select option { background:#000; color:var(--txt); }
-  header button:hover, header a:hover { color:var(--txt); }
-  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  header button:hover, header a:hover, #topics button:hover { color:var(--txt); }
+  header button.on, #topics button.on { color:#000; background:var(--amber); border-color:var(--amber); }
   #q { font:inherit; background:#000; color:var(--txt); border:1px solid var(--line); padding:1px 6px; flex:1 1 140px; min-width:100px; letter-spacing:var(--ls); }
   #q:focus { outline:none; border-color:var(--amber); }
   #status { margin-left:auto; color:var(--dim); }
