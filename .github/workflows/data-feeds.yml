@@ -52,16 +52,17 @@ jobs:
           today=$(date -u +%F)
           if [ -s out/symbols.json ] && [ "$(jq -r '.date // ""' out/symbols.json 2>/dev/null)" = "$today" ]; then
             echo "Symbols already refreshed today"
-          elif curl -fsS --max-time 60 -A "market-dashboard (github.com/${GITHUB_REPOSITORY}) ${GITHUB_REPOSITORY_OWNER}@users.noreply.github.com" \
-                 "https://www.sec.gov/files/company_tickers_exchange.json" -o sec.json \
-               && jq -e '.data | length > 1000' sec.json >/dev/null; then
+          elif sec_code=$(curl -sS --max-time 60 -A "market-dashboard (github.com/${GITHUB_REPOSITORY}) ${GITHUB_REPOSITORY_OWNER}@users.noreply.github.com" \
+                   -H "Accept-Encoding: gzip, deflate" --compressed -w "%{http_code}" -o sec.json \
+                   "https://www.sec.gov/files/company_tickers_exchange.json" || echo "000"); \
+               [ "$sec_code" = "200" ] && jq -e '.data | length > 1000' sec.json >/dev/null 2>&1; then
             jq -c --arg d "$today" '{date: $d, source: "SEC company_tickers_exchange.json",
                  rows: [ .data[] | {n: (.[1] // ""), t: (.[2] // ""), ex: (.[3] // "")} | select(.t != "" and .ex != "")
                          | [ ((({"Nasdaq": "NASDAQ", "NYSE": "NYSE", "CBOE": "CBOE", "OTC": "OTC"})[.ex] // .ex) + ":" + (.t | gsub("-"; "."))), .n, "EQ" ] ] }' \
                sec.json > out/symbols.json
             echo "Symbols ok: $(jq '.rows | length' out/symbols.json)"
           else
-            echo "::warning::SEC symbol list fetch failed, keeping previous list"
+            echo "::warning::SEC symbol list fetch failed (HTTP ${sec_code:-?}: $(head -c 160 sec.json 2>/dev/null | tr -d '\n\r')), keeping previous list"
           fi
 
           # PizzINT: Pentagon-area pizzeria activity and DOUGHCON level
@@ -81,12 +82,16 @@ jobs:
 
           # Polymarket: the 500 most active open events (by 24h volume)
           : > all.ndjson
+          pm_err=""
           for off in 0 100 200 300 400; do
-            curl -fsS --max-time 30 -A "$UA" \
-              "https://gamma-api.polymarket.com/events?active=true&closed=false&archived=false&order=volume24hr&ascending=false&limit=100&offset=$off" \
-              -o page.json || break
-            jq -c '.[]' page.json >> all.ndjson || break
+            code=$(curl -sS --max-time 30 -A "$UA" -H "Accept: application/json" -w "%{http_code}" -o page.json \
+              "https://gamma-api.polymarket.com/events?active=true&closed=false&archived=false&order=volume24hr&ascending=false&limit=100&offset=$off" || echo "000")
+            if [ "$code" != "200" ] || ! jq -e 'type == "array"' page.json >/dev/null 2>&1; then
+              pm_err="HTTP $code: $(head -c 160 page.json 2>/dev/null | tr -d '\n\r')"; break
+            fi
+            jq -c '.[]' page.json >> all.ndjson
           done
+          [ -n "$pm_err" ] && echo "::warning::Polymarket at offset $off: $pm_err"
           if [ -s all.ndjson ]; then
             jq -s '{fetched_at: (now|todate),
                     events: [ .[] | {id, slug, title, endDate,
