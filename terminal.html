@@ -5,35 +5,174 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark">
 <title>Market Terminal</title>
+<link href="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack.min.css" rel="stylesheet">
 <style>
   :root { --amber:#ff9f1c; --bg:#000; --line:#333; --dim:#8a8a8a; }
   * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:#ddd;
+  html, body { margin:0; height:100%; background:var(--bg); color:#ddd;
     font-family:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace; }
-  .bar { display:flex; align-items:center; height:20px; padding:0 6px; background:var(--amber); color:#000;
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  .bar { flex:0 0 22px; display:flex; align-items:center; gap:6px; padding:0 6px; background:var(--amber); color:#000;
     font-size:11px; font-weight:700; letter-spacing:1px; }
+  .bar button, .bar select { font:inherit; font-size:10px; font-weight:700; letter-spacing:1px; color:#000;
+    background:transparent; border:1px solid #000; padding:0 6px; height:16px; cursor:pointer; }
+  .bar button.on { background:#000; color:var(--amber); }
   .bar .clk { margin-left:auto; font-weight:400; }
-  .row { display:grid; gap:1px; background:var(--line); border-top:1px solid var(--line); min-height:0; }
-  body { display:grid; grid-template-rows:20px 48px 150fr 560fr 420fr 210fr; }
-  .p { display:flex; flex-direction:column; background:var(--bg); min-width:0; min-height:0; }
-  .p > .h { height:16px; line-height:16px; padding:0 6px; font-size:10px; letter-spacing:1px; color:var(--amber);
-    background:#0d0d0d; border-bottom:1px solid #1f1f1f; white-space:nowrap; overflow:hidden; }
-  .p > .h b { color:#fff; font-weight:400; margin-right:6px; }
-  .p > iframe { flex:1; width:100%; border:0; display:block; background:var(--bg); }
-  .stack { display:grid; gap:1px; background:var(--line); min-height:0; }
+  #wrap { flex:1; overflow-y:auto; overflow-x:hidden; background:var(--line); }
+  #wrap::-webkit-scrollbar { width:6px; } #wrap::-webkit-scrollbar-thumb { background:#444; }
+  .grid-stack { background:var(--line); }
+  .grid-stack-item-content { display:flex; flex-direction:column; background:var(--bg); overflow:hidden !important; inset:0 !important; }
+  .h { flex:0 0 16px; display:flex; align-items:center; padding:0 4px 0 6px; font-size:10px; letter-spacing:1px; color:var(--amber);
+    background:#0d0d0d; border-bottom:1px solid #1f1f1f; white-space:nowrap; overflow:hidden; cursor:move; user-select:none; }
+  .h b { color:#fff; font-weight:400; margin-right:6px; }
+  .h .x { margin-left:auto; color:var(--dim); cursor:pointer; padding:0 4px; font-size:12px; line-height:1; }
+  .h .x:hover { color:#fff; }
+  .locked .h { cursor:default; } .locked .h .x { display:none; }
+  .grid-stack-item-content iframe { flex:1; width:100%; border:0; display:block; background:var(--bg); }
+  body.dragging iframe { pointer-events:none; }
+  .grid-stack > .grid-stack-item > .ui-resizable-se { width:12px; height:12px; right:0; bottom:0; background:none;
+    border-right:2px solid var(--amber); border-bottom:2px solid var(--amber); transform:none; opacity:.6; }
+  .locked .ui-resizable-se { display:none !important; }
+  .grid-stack-placeholder > .placeholder-content { background:rgba(255,159,28,.12) !important; border:1px dashed var(--amber) !important; }
+  #msg { font-weight:400; }
 </style>
 </head>
 <body>
-<div class="bar">MARKET TERMINAL &lt;GO&gt;<span class="clk" id="clk"></span></div>
-<div class="row" style="grid-template-columns:1fr"><div class="p"><div class="h"><b>1)</b>TICKER</div><iframe src="https://villalobos8.github.io/market-dashboard/ticker-tape.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div></div>
-<div class="row" style="grid-template-columns:1fr"><div class="p"><div class="h"><b>2)</b>MARKET SUMMARY · MOST ACTIVE</div><iframe src="https://villalobos8.github.io/market-dashboard/market-summary.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div></div>
-<div class="row" style="grid-template-columns:2fr 1.2fr 1fr"><div class="p"><div class="h"><b>3)</b>CHART &lt;SPX&gt; · GP</div><iframe src="https://villalobos8.github.io/market-dashboard/advanced-chart.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>4)</b>NEWS WIRE · TOP / EU / LATAM / ASIA / MEA</div><iframe src="https://villalobos8.github.io/market-dashboard/news-wire.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="stack" style="grid-template-rows:1fr 1fr"><div class="p"><div class="h"><b>5)</b>TECHNICALS &lt;SPY&gt;</div><iframe src="https://villalobos8.github.io/market-dashboard/technical-analysis.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>6)</b>SYMBOL INFO &lt;SPX&gt;</div><iframe src="https://villalobos8.github.io/market-dashboard/symbol-info.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div></div></div>
-<div class="row" style="grid-template-columns:1.6fr 1.2fr 1fr"><div class="p"><div class="h"><b>7)</b>HEATMAP · S&amp;P 500 BY SECTOR</div><iframe src="https://villalobos8.github.io/market-dashboard/heatmap.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>8)</b>MARKET OVERVIEW · IDX / RATES / CMDTY / FX / CRYPTO</div><iframe src="https://villalobos8.github.io/market-dashboard/market-overview.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>9)</b>FX CROSS RATES</div><iframe src="https://villalobos8.github.io/market-dashboard/forex-table.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div></div>
-<div class="row" style="grid-template-columns:repeat(5, 1fr)"><div class="p"><div class="h"><b>10)</b>VIX</div><iframe src="https://villalobos8.github.io/market-dashboard/mini-vix.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>11)</b>US 10Y</div><iframe src="https://villalobos8.github.io/market-dashboard/mini-us10y.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>12)</b>DXY</div><iframe src="https://villalobos8.github.io/market-dashboard/mini-dxy.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>13)</b>GOLD</div><iframe src="https://villalobos8.github.io/market-dashboard/mini-gold.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>14)</b>WTI</div><iframe src="https://villalobos8.github.io/market-dashboard/mini-oil.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div></div>
+<div class="bar">
+  MARKET TERMINAL &lt;GO&gt;
+  <select id="add"><option value="">+ PANEL</option></select>
+  <button id="lock">LOCK</button>
+  <button id="reset">RESET</button>
+  <span id="msg"></span>
+  <span class="clk" id="clk"></span>
+</div>
+<div id="wrap"><div class="grid-stack" id="grid"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
 <script>
-function tick(){const d=new Date(),f=z=>d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:z});
-document.getElementById("clk").textContent="NY "+f("America/New_York")+"  LDN "+f("Europe/London")+"  PAR "+f("Europe/Paris")+"  DXB "+f("Asia/Dubai")+"  SGP "+f("Asia/Singapore")+"  TYO "+f("Asia/Tokyo");}
-tick();setInterval(tick,30000);
+const BASE = "https://villalobos8.github.io/market-dashboard/";
+const tvw = (name, cfg) => "https://www.tradingview-widget.com/embed-widget/" + name + "/?locale=en#" + encodeURIComponent(JSON.stringify(cfg));
+const mini = sym => tvw("mini-symbol-overview", { symbol: sym, width: "100%", height: "100%", locale: "en", dateRange: "1M", colorTheme: "dark", isTransparent: false, autosize: true, largeChartUrl: "" });
+
+// Every panel the terminal can show. Panels with a default position appear on first load;
+// the rest can be added from the + PANEL menu.
+const PANELS = [
+  { id: "ticker",   title: "TICKER",                       src: BASE + "ticker-tape.html",          d: [0, 0, 12, 2] },
+  { id: "summary",  title: "MARKET SUMMARY · MOST ACTIVE", src: BASE + "market-summary.html",       d: [0, 2, 12, 5] },
+  { id: "chart",    title: "CHART <SPX> · GP",             src: BASE + "advanced-chart.html",       d: [0, 7, 6, 14] },
+  { id: "news",     title: "NEWS WIRE",                    src: BASE + "news-wire.html",            d: [6, 7, 3, 14] },
+  { id: "tech",     title: "TECHNICALS <SPY>",             src: BASE + "technical-analysis.html",   d: [9, 7, 3, 7] },
+  { id: "info",     title: "SYMBOL INFO <SPX>",            src: BASE + "symbol-info.html",          d: [9, 14, 3, 7] },
+  { id: "heatmap",  title: "HEATMAP · S&P 500",            src: BASE + "heatmap.html",              d: [0, 21, 5, 9] },
+  { id: "overview", title: "MARKET OVERVIEW",              src: BASE + "market-overview.html",      d: [5, 21, 4, 9] },
+  { id: "fx",       title: "FX CROSS RATES",               src: BASE + "forex-table.html",          d: [9, 21, 3, 9] },
+  { id: "vix",      title: "VIX",                          src: BASE + "mini-vix.html",             d: [0, 30, 2, 6] },
+  { id: "us10y",    title: "US 10Y",                       src: BASE + "mini-us10y.html",           d: [2, 30, 2, 6] },
+  { id: "dxy",      title: "DXY",                          src: BASE + "mini-dxy.html",             d: [4, 30, 2, 6] },
+  { id: "gold",     title: "GOLD",                         src: BASE + "mini-gold.html",            d: [6, 30, 2, 6] },
+  { id: "oil",      title: "WTI",                          src: BASE + "mini-oil.html",             d: [8, 30, 2, 6] },
+  { id: "eurusd",   title: "EUR/USD",                      src: mini("FX_IDC:EURUSD"),              d: [10, 30, 2, 6] },
+  // Extra panels (hidden by default)
+  { id: "calendar", title: "ECO CALENDAR",                 src: BASE + "calendar.html",             s: [4, 10] },
+  { id: "screener", title: "EQUITY SCREENER",              src: BASE + "screener.html",             s: [6, 9] },
+  { id: "ctv",      title: "CTV WATCH · TTD / MGNI / PUBM / NFLX", src: BASE + "ctv-watch.html",    s: [4, 9] },
+  { id: "tv",       title: "TV WALL",                      src: BASE + "tv-wall.html",              s: [6, 10] },
+  { id: "ecomap",   title: "WORLD ECONOMICS",              src: BASE + "economic-map.html",         s: [6, 9] },
+  { id: "world",    title: "WORLD EQUITY INDICES",         src: BASE + "world-market-summary.html", s: [6, 9] },
+  { id: "btc",      title: "BTC/USD",                      src: mini("BITSTAMP:BTCUSD"),            s: [2, 6] },
+  { id: "eurgbp",   title: "EUR/GBP",                      src: mini("FX_IDC:EURGBP"),              s: [2, 6] },
+  { id: "cac",      title: "CAC 40",                       src: mini("EURONEXT:PX1"),               s: [2, 6] },
+  { id: "dax",      title: "DAX",                          src: mini("XETR:DAX"),                   s: [2, 6] }
+];
+const BY_ID = Object.fromEntries(PANELS.map(p => [p.id, p]));
+const ROWS = 36;          // the default layout fills exactly 36 rows of the visible height
+const KEY = "mt-layout-v1";
+
+// Browser storage can be unavailable inside some embeds; the layout then simply isn't remembered.
+const store = {
+  get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } },
+  set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} },
+  clear() { try { localStorage.removeItem(KEY); } catch (e) {} }
+};
+
+const wrap = document.getElementById("wrap");
+const cell = () => Math.max(18, Math.floor((wrap.clientHeight - 1) / ROWS));
+const grid = GridStack.init({
+  column: 12, cellHeight: cell(), margin: 1, float: false, animate: true,
+  handle: ".h", resizable: { handles: "se" }, disableOneColumnMode: true, columnOpts: { breakpoints: [] }
+}, "#grid");
+
+function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+function addPanel(id, pos) {
+  const p = BY_ID[id];
+  if (!p || grid.engine.nodes.some(n => n.id === id)) return;
+  const el = document.createElement("div");
+  el.className = "grid-stack-item";
+  el.innerHTML = '<div class="grid-stack-item-content"><div class="h"><b>' + esc(p.title) + '</b><span class="x" title="Close panel">×</span></div>' +
+                 '<iframe src="' + p.src + '" loading="lazy" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe></div>';
+  el.querySelector(".x").addEventListener("click", () => { grid.removeWidget(el); save(); refreshMenu(); });
+  const o = pos || (p.d ? { x: p.d[0], y: p.d[1], w: p.d[2], h: p.d[3] } : { w: p.s[0], h: p.s[1], autoPosition: true });
+  grid.addWidget(el, { id, ...o });
+}
+
+function save() { store.set(grid.save(false).map(n => ({ id: n.id, x: n.x, y: n.y, w: n.w, h: n.h }))); }
+
+function refreshMenu() {
+  const shown = new Set(grid.engine.nodes.map(n => n.id));
+  const sel = document.getElementById("add");
+  sel.innerHTML = '<option value="">+ PANEL</option>' +
+    PANELS.filter(p => !shown.has(p.id)).map(p => '<option value="' + p.id + '">' + esc(p.title) + '</option>').join("");
+}
+
+function loadLayout() {
+  const saved = store.get();
+  grid.batchUpdate();
+  if (Array.isArray(saved) && saved.length) saved.forEach(n => addPanel(n.id, { x: n.x, y: n.y, w: n.w, h: n.h }));
+  else PANELS.filter(p => p.d).forEach(p => addPanel(p.id));
+  grid.batchUpdate(false);
+  refreshMenu();
+}
+
+grid.on("change", save);
+grid.on("dragstart resizestart", () => document.body.classList.add("dragging"));
+grid.on("dragstop resizestop", () => { document.body.classList.remove("dragging"); save(); });
+
+document.getElementById("add").addEventListener("change", e => {
+  if (!e.target.value) return;
+  addPanel(e.target.value);
+  save(); refreshMenu();
+  const last = grid.engine.nodes.find(n => n.id === e.target.value);
+  if (last && last.el) last.el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+
+const lockBtn = document.getElementById("lock");
+let locked = false;
+lockBtn.addEventListener("click", () => {
+  locked = !locked;
+  grid.setStatic(locked);
+  document.body.classList.toggle("locked", locked);
+  lockBtn.classList.toggle("on", locked);
+  lockBtn.textContent = locked ? "LOCKED" : "LOCK";
+});
+
+document.getElementById("reset").addEventListener("click", () => {
+  store.clear();
+  grid.removeAll();
+  loadLayout();
+  save();
+});
+
+window.addEventListener("resize", () => grid.cellHeight(cell()));
+
+function tick() {
+  const d = new Date(), f = z => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: z });
+  document.getElementById("clk").textContent = "NY " + f("America/New_York") + "  LDN " + f("Europe/London") + "  PAR " + f("Europe/Paris") +
+    "  DXB " + f("Asia/Dubai") + "  SGP " + f("Asia/Singapore") + "  TYO " + f("Asia/Tokyo");
+}
+tick(); setInterval(tick, 30000);
+
+loadLayout();
 </script>
 </body>
 </html>
