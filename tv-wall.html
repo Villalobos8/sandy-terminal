@@ -5,23 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark">
 <title>TV Wall</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
-  :root { --amber:#ff9f1c; --bg:#000; --panel:#0b0b0b; --line:#262626; --txt:#e6e6e6; --dim:#8a8a8a; }
+  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
+  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
+    --fs-ui:10px; --fs-text:11px; --ls:1px; }
   * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt);
-    font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-ui); }
   body { display:flex; flex-direction:column; }
-  header { display:flex; align-items:center; gap:4px; padding:6px 8px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
-  header .brand { color:#000; background:var(--amber); font-weight:700; padding:2px 8px; margin-right:8px; letter-spacing:1px; }
-  header button { background:transparent; color:var(--dim); border:1px solid var(--line); font:inherit; font-size:12px;
-    padding:3px 10px; cursor:pointer; letter-spacing:1px; }
+  header { display:flex; align-items:center; gap:3px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  header .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; margin-right:6px; }
+  header button { background:transparent; color:var(--dim); border:1px solid var(--line); font:inherit;
+    padding:1px 6px; cursor:pointer; }
+  header button:hover { color:var(--txt); }
   header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
-  header .clock { margin-left:auto; color:var(--amber); font-size:12px; }
-  #grid { flex:1; display:grid; gap:1px; padding:0; background:#333; grid-template-columns:repeat(3, 1fr); grid-auto-rows:1fr; min-height:0; }
-  .tile { position:relative; background:var(--panel); min-height:0; }
+  header .clock { margin-left:auto; color:var(--amber); }
+  #grid { flex:1; display:grid; gap:1px; padding:0; background:var(--line); grid-template-columns:repeat(3, 1fr); grid-auto-rows:1fr; min-height:0; }
+  .tile { position:relative; background:var(--hdr); min-height:0; }
   .tile iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
   .tag { position:absolute; z-index:2; top:4px; left:4px; background:rgba(0,0,0,.75); color:var(--amber);
-    font-size:11px; padding:1px 6px; letter-spacing:1px; pointer-events:none; }
+    font-size:var(--fs-ui); padding:1px 6px; letter-spacing:var(--ls); pointer-events:none; }
   @media (max-width:700px) { #grid { grid-template-columns:repeat(2, 1fr); } }
 </style>
 </head>

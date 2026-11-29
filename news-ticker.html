@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>News Ticker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
+  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
+    --fs-ui:10px; --fs-text:11px; --ls:1px; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); overflow:hidden; }
+  body { display:flex; align-items:stretch; }
+  .lbl { flex:0 0 auto; display:flex; align-items:center; padding:0 8px; background:var(--amber); color:#000;
+    font-size:var(--fs-ui); font-weight:700; letter-spacing:var(--ls); white-space:nowrap; }
+  .lbl i { font-style:normal; display:inline-block; width:6px; height:6px; margin-right:6px; background:#000; animation:blink 1.2s steps(1) infinite; }
+  @keyframes blink { 50% { opacity:0; } }
+  .view { flex:1; position:relative; overflow:hidden; display:flex; align-items:center; border-left:1px solid var(--line); }
+  .view::before, .view::after { content:""; position:absolute; top:0; bottom:0; width:24px; z-index:2; pointer-events:none; }
+  .view::before { left:0; background:linear-gradient(90deg, var(--bg), transparent); }
+  .view::after { right:0; background:linear-gradient(270deg, var(--bg), transparent); }
+  .track { display:flex; align-items:center; white-space:nowrap; will-change:transform; animation:crawl linear infinite; animation-play-state:paused; }
+  .track.run { animation-play-state:running; }
+  .view:hover .track { animation-play-state:paused; }
+  @keyframes crawl { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+  .it { display:inline-flex; align-items:baseline; gap:7px; padding:0 14px; color:var(--txt); text-decoration:none; border-right:1px solid var(--line); }
+  .it:hover .h { color:var(--amber); }
+  .t { color:var(--amber); }
+  .s { color:var(--dim); font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brk { color:#000; background:var(--amber); font-size:var(--fs-ui); font-weight:700; letter-spacing:var(--ls); padding:0 5px; }
+  .msg { padding:0 14px; color:var(--dim); font-size:var(--fs-ui); letter-spacing:var(--ls); }
+</style>
+</head>
+<body>
+<div class="lbl"><i></i>TOP NEWS</div>
+<div class="view"><div class="track" id="track"><span class="msg">LOADING HEADLINES…</span></div></div>
+
+<script>
+// Same outlets and converters as news-wire.html: the four TOP feeds plus one per region.
+const FEEDS = [
+  { src: "BLOOMBERG",  url: "https://feeds.bloomberg.com/markets/news.rss" },
+  { src: "FT",         url: "https://www.ft.com/rss/home" },
+  { src: "CNBC",       url: "https://www.cnbc.com/id/100003114/device/rss/rss.html" },
+  { src: "BBC",        url: "https://feeds.bbci.co.uk/news/world/rss.xml" },
+  { src: "EURONEWS",   url: "https://www.euronews.com/rss" },
+  { src: "BBG LÍNEA",  url: "https://www.bloomberglinea.com/arc/outboundfeeds/rss/?outputType=xml" },
+  { src: "CNA",        url: "https://www.channelnewsasia.com/rssfeeds/8395986" },
+  { src: "AL JAZEERA", url: "https://www.aljazeera.com/xml/rss/all.xml" }
+];
+const PROXIES = [
+  u => ({ url: "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(u), type: "json" }),
+  u => ({ url: "https://api.allorigins.win/raw?url=" + encodeURIComponent(u), type: "xml" })
+];
+const BREAKING_MIN = 30;   // headlines younger than this get the BREAKING tag
+const MAX_AGE_H = 24;      // older headlines are left out
+const PER_SOURCE = 6;      // newest N per outlet, so one busy feed can't fill the bar
+const SPEED = 60;          // crawl speed in pixels per second
+const REFRESH_MIN = 10;
+
+function parseXml(text) {
+  const doc = new DOMParser().parseFromString(text, "text/xml");
+  return [...doc.querySelectorAll("item, entry")].map(n => {
+    const get = sel => (n.querySelector(sel) || {}).textContent || "";
+    let link = get("link");
+    if (!link) { const l = n.querySelector("link"); link = l ? l.getAttribute("href") : ""; }
+    return { title: get("title"), link: link.trim(), date: get("pubDate") || get("published") || get("updated") || get("dc\\:date") };
+  });
+}
+
+async function fetchFeed(feed) {
+  for (const p of PROXIES) {
+    try {
+      const { url, type } = p(feed.url);
+      const r = await fetch(url, { cache: "no-store" });
+      if (!r.ok) continue;
+      let raw;
+      if (type === "json") {
+        const j = await r.json();
+        if (j.status !== "ok" || !j.items || !j.items.length) continue;
+        raw = j.items.map(i => ({ title: i.title, link: i.link, date: i.pubDate }));
+      } else {
+        raw = parseXml(await r.text());
+        if (!raw.length) continue;
+      }
+      return raw.map(i => {
+        const s = String(i.date || "");
+        const d = s ? new Date(s.replace(" ", "T") + (s.match(/Z|[+-]\d\d:?\d\d|GMT|UTC/) ? "" : "Z")) : null;
+        return { src: feed.src, title: (i.title || "").trim(), link: i.link, time: d };
+      }).filter(i => i.title && i.time && !isNaN(i.time))   // the bar needs a time, so undated items are skipped
+        .sort((a, b) => b.time - a.time).slice(0, PER_SOURCE);
+    } catch (e) { /* try next converter */ }
+  }
+  return null;
+}
+
+let cache = {};
+
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function hhmm(d) { return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); }
+
+function render() {
+  const now = Date.now();
+  const items = Object.values(cache).flat()
+    .filter(i => now - i.time < MAX_AGE_H * 3600e3)
+    .sort((a, b) => b.time - a.time);
+  if (!items.length) return;
+  const html = items.map(i => {
+    const brk = now - i.time < BREAKING_MIN * 60e3 ? '<span class="brk">BREAKING</span>' : "";
+    return '<a class="it" href="' + esc(i.link) + '" target="_blank" rel="noopener">' + brk +
+      '<span class="t">' + hhmm(i.time) + '</span><span class="s">' + esc(i.src) + '</span><span class="h">' + esc(i.title) + '</span></a>';
+  }).join("");
+  const track = document.getElementById("track");
+  track.classList.remove("run");
+  track.innerHTML = html + html;              // two copies make the loop seamless
+  const half = track.scrollWidth / 2;
+  track.style.animation = "none"; void track.offsetWidth; track.style.animation = "";  // restart from the start
+  track.style.animationDuration = Math.max(20, half / SPEED) + "s";
+  track.classList.add("run");
+}
+
+async function load() {
+  for (let i = 0; i < FEEDS.length; i += 4) {
+    await Promise.all(FEEDS.slice(i, i + 4).map(async f => {
+      const items = await fetchFeed(f);
+      if (items) cache[f.src] = items;
+    }));
+    if (i === 0) render();                     // show the first outlets without waiting for the rest
+  }
+  render();
+}
+
+load();
+setInterval(load, REFRESH_MIN * 60 * 1000);
+</script>
+</body>
+</html>

@@ -6,27 +6,33 @@
 <meta name="color-scheme" content="dark">
 <title>Market Terminal</title>
 <link href="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack.min.css" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
-  :root { --amber:#ff9f1c; --bg:#000; --line:#333; --dim:#8a8a8a; }
+  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
+  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
+    --fs-ui:10px; --fs-text:11px; --ls:1px; }
   * { box-sizing:border-box; }
-  html, body { margin:0; height:100%; background:var(--bg); color:#ddd;
-    font-family:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-ui); }
   body { display:flex; flex-direction:column; overflow:hidden; }
   .bar { flex:0 0 22px; display:flex; align-items:center; gap:6px; padding:0 6px; background:var(--amber); color:#000;
-    font-size:11px; font-weight:700; letter-spacing:1px; }
-  .bar button, .bar select { font:inherit; font-size:10px; font-weight:700; letter-spacing:1px; color:#000;
+    font-size:var(--fs-ui); font-weight:700; letter-spacing:var(--ls); white-space:nowrap; overflow:hidden; }
+  .bar button, .bar select { font:inherit; color:#000;
     background:transparent; border:1px solid #000; padding:0 6px; height:16px; cursor:pointer; }
+  .bar select option { background:var(--bg); color:var(--txt); font-weight:400; }
   .bar button.on { background:#000; color:var(--amber); }
-  .bar .clk { margin-left:auto; font-weight:400; }
+  .bar .clk { margin-left:auto; font-weight:400; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   #wrap { flex:1; overflow-y:auto; overflow-x:hidden; background:var(--line); }
   #wrap::-webkit-scrollbar { width:6px; } #wrap::-webkit-scrollbar-thumb { background:#444; }
   .grid-stack { background:var(--line); }
   .grid-stack-item-content { display:flex; flex-direction:column; background:var(--bg); overflow:hidden !important; inset:0 !important; }
-  .h { flex:0 0 16px; display:flex; align-items:center; padding:0 4px 0 6px; font-size:10px; letter-spacing:1px; color:var(--amber);
-    background:#0d0d0d; border-bottom:1px solid #1f1f1f; white-space:nowrap; overflow:hidden; cursor:move; user-select:none; }
-  .h b { color:#fff; font-weight:400; margin-right:6px; }
-  .h .x { margin-left:auto; color:var(--dim); cursor:pointer; padding:0 4px; font-size:12px; line-height:1; }
-  .h .x:hover { color:#fff; }
+  .h { flex:0 0 16px; display:flex; align-items:center; padding:0 4px 0 6px; font-size:var(--fs-ui); letter-spacing:var(--ls); color:var(--amber);
+    background:var(--hdr); border-bottom:1px solid var(--rule); white-space:nowrap; overflow:hidden; cursor:move; user-select:none; }
+  .h b { color:var(--amber); font-weight:400; margin-right:6px; overflow:hidden; text-overflow:ellipsis; }
+  .h .x { margin-left:auto; color:var(--dim); cursor:pointer; padding:0 4px; font-size:var(--fs-text); line-height:1; }
+  .h .x:hover { color:var(--txt); }
   .locked .h { cursor:default; } .locked .h .x { display:none; }
   .grid-stack-item-content iframe { flex:1; width:100%; border:0; display:block; background:var(--bg); }
   body.dragging iframe { pointer-events:none; }
@@ -58,20 +64,21 @@ const mini = sym => tvw("mini-symbol-overview", { symbol: sym, width: "100%", he
 // the rest can be added from the + PANEL menu.
 const PANELS = [
   { id: "ticker",   title: "TICKER",                       src: BASE + "ticker-tape.html",          d: [0, 0, 12, 2] },
-  { id: "summary",  title: "MARKET SUMMARY · MOST ACTIVE", src: BASE + "market-summary.html",       d: [0, 2, 12, 5] },
-  { id: "chart",    title: "CHART <SPX> · GP",             src: BASE + "advanced-chart.html",       d: [0, 7, 6, 14] },
-  { id: "news",     title: "NEWS WIRE",                    src: BASE + "news-wire.html",            d: [6, 7, 3, 14] },
-  { id: "tech",     title: "TECHNICALS <SPY>",             src: BASE + "technical-analysis.html",   d: [9, 7, 3, 7] },
-  { id: "info",     title: "SYMBOL INFO <SPX>",            src: BASE + "symbol-info.html",          d: [9, 14, 3, 7] },
-  { id: "heatmap",  title: "HEATMAP · S&P 500",            src: BASE + "heatmap.html",              d: [0, 21, 5, 9] },
-  { id: "overview", title: "MARKET OVERVIEW",              src: BASE + "market-overview.html",      d: [5, 21, 4, 9] },
-  { id: "fx",       title: "FX CROSS RATES",               src: BASE + "forex-table.html",          d: [9, 21, 3, 9] },
-  { id: "vix",      title: "VIX",                          src: BASE + "mini-vix.html",             d: [0, 30, 2, 6] },
-  { id: "us10y",    title: "US 10Y",                       src: BASE + "mini-us10y.html",           d: [2, 30, 2, 6] },
-  { id: "dxy",      title: "DXY",                          src: BASE + "mini-dxy.html",             d: [4, 30, 2, 6] },
-  { id: "gold",     title: "GOLD",                         src: BASE + "mini-gold.html",            d: [6, 30, 2, 6] },
-  { id: "oil",      title: "WTI",                          src: BASE + "mini-oil.html",             d: [8, 30, 2, 6] },
-  { id: "eurusd",   title: "EUR/USD",                      src: mini("FX_IDC:EURUSD"),              d: [10, 30, 2, 6] },
+  { id: "crawl",    title: "NEWS CRAWL",                   src: BASE + "news-ticker.html",          d: [0, 2, 12, 2] },
+  { id: "summary",  title: "MARKET SUMMARY · MOST ACTIVE", src: BASE + "market-summary.html",       d: [0, 4, 12, 5] },
+  { id: "chart",    title: "CHART <SPX> · GP",             src: BASE + "advanced-chart.html",       d: [0, 9, 6, 14] },
+  { id: "news",     title: "NEWS WIRE",                    src: BASE + "news-wire.html",            d: [6, 9, 3, 14] },
+  { id: "tech",     title: "TECHNICALS <SPY>",             src: BASE + "technical-analysis.html",   d: [9, 9, 3, 7] },
+  { id: "info",     title: "SYMBOL INFO <SPX>",            src: BASE + "symbol-info.html",          d: [9, 16, 3, 7] },
+  { id: "heatmap",  title: "HEATMAP · S&P 500",            src: BASE + "heatmap.html",              d: [0, 23, 5, 9] },
+  { id: "overview", title: "MARKET OVERVIEW",              src: BASE + "market-overview.html",      d: [5, 23, 4, 9] },
+  { id: "fx",       title: "FX CROSS RATES",               src: BASE + "forex-table.html",          d: [9, 23, 3, 9] },
+  { id: "vix",      title: "VIX",                          src: BASE + "mini-vix.html",             d: [0, 32, 2, 6] },
+  { id: "us10y",    title: "US 10Y",                       src: BASE + "mini-us10y.html",           d: [2, 32, 2, 6] },
+  { id: "dxy",      title: "DXY",                          src: BASE + "mini-dxy.html",             d: [4, 32, 2, 6] },
+  { id: "gold",     title: "GOLD",                         src: BASE + "mini-gold.html",            d: [6, 32, 2, 6] },
+  { id: "oil",      title: "WTI",                          src: BASE + "mini-oil.html",             d: [8, 32, 2, 6] },
+  { id: "eurusd",   title: "EUR/USD",                      src: mini("FX_IDC:EURUSD"),              d: [10, 32, 2, 6] },
   // Extra panels (hidden by default)
   { id: "calendar", title: "ECO CALENDAR",                 src: BASE + "calendar.html",             s: [4, 10] },
   { id: "screener", title: "EQUITY SCREENER",              src: BASE + "screener.html",             s: [6, 9] },
@@ -85,8 +92,8 @@ const PANELS = [
   { id: "dax",      title: "DAX",                          src: mini("XETR:DAX"),                   s: [2, 6] }
 ];
 const BY_ID = Object.fromEntries(PANELS.map(p => [p.id, p]));
-const ROWS = 36;          // the default layout fills exactly 36 rows of the visible height
-const KEY = "mt-layout-v1";
+const ROWS = 38;          // the default layout fills exactly 38 rows of the visible height
+const KEY = "mt-layout-v2";   // bumped when the default layout changes, so old saved layouts start fresh
 
 // Browser storage can be unavailable inside some embeds; the layout then simply isn't remembered.
 const store = {
