@@ -1,0 +1,85 @@
+# Every 10 minutes: fetch the PizzINT index and the most active Polymarket events,
+# and publish them as small JSON files on the "data" branch (one commit, replaced each run).
+# The terminal pages read them from raw.githubusercontent.com, which allows cross-site reads.
+name: Refresh data feeds
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-feeds
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Fetch feeds
+        run: |
+          set -uo pipefail
+          mkdir -p out
+          UA="Mozilla/5.0 (personal market terminal; github.com/${GITHUB_REPOSITORY})"
+          RAW="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/data"
+          # Start from the last published files, so a failed fetch keeps the previous data.
+          curl -fsS --max-time 20 "$RAW/pizza.json" -o out/pizza.json || true
+          curl -fsS --max-time 20 "$RAW/polymarket.json" -o out/polymarket.json || true
+
+          # PizzINT: Pentagon-area pizzeria activity and DOUGHCON level
+          if curl -fsS --max-time 30 -A "$UA" "https://www.pizzint.watch/api/dashboard-data" -o raw_pizza.json \
+             && jq -e '.success == true' raw_pizza.json >/dev/null; then
+            jq '{fetched_at: (now|todate), overall_index, defcon_level, defcon_details, active_spikes, has_active_spikes,
+                 timestamp, data_freshness,
+                 places: [.data[] | {name, current_popularity, percentage_of_usual, is_spike, spike_magnitude,
+                                     data_source, data_freshness, recorded_at, address, is_closed_now,
+                                     baseline: (.baseline_popular_times // {}),
+                                     spark: [.sparkline_24h[]? | {t: .recorded_at, v: .current_popularity}]}]}' \
+               raw_pizza.json > out/pizza.json
+            echo "PizzINT ok"
+          else
+            echo "::warning::PizzINT fetch failed, keeping previous data"
+          fi
+
+          # Polymarket: the 500 most active open events (by 24h volume)
+          : > all.ndjson
+          for off in 0 100 200 300 400; do
+            curl -fsS --max-time 30 -A "$UA" \
+              "https://gamma-api.polymarket.com/events?active=true&closed=false&archived=false&order=volume24hr&ascending=false&limit=100&offset=$off" \
+              -o page.json || break
+            jq -c '.[]' page.json >> all.ndjson || break
+          done
+          if [ -s all.ndjson ]; then
+            jq -s '{fetched_at: (now|todate),
+                    events: [ .[] | {id, slug, title, endDate,
+                                     volume24hr: (.volume24hr // 0), volume: (.volume // 0), liquidity: (.liquidity // 0),
+                                     tags: [ .tags[]? | .label ],
+                                     markets: ([ .markets[]? | select(.active == true and .closed != true)
+                                                 | {q: (.groupItemTitle // .question // ""),
+                                                    slug: (.slug // ""),
+                                                    outcomes: ((.outcomes // "[]") | fromjson? // []),
+                                                    prices: ((.outcomePrices // "[]") | fromjson? // [])} ]
+                                               | sort_by(-((.prices[0] // "0") | tonumber? // 0)) | .[:8]) } ] }' \
+               all.ndjson > out/polymarket.json
+            echo "Polymarket ok: $(jq '.events | length' out/polymarket.json) events"
+          else
+            echo "::warning::Polymarket fetch failed, keeping previous data"
+          fi
+          ls -la out
+
+      - name: Publish to data branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd out
+          ls *.json >/dev/null 2>&1 || { echo "nothing to publish"; exit 0; }
+          git init -q
+          git checkout -q -b data
+          git add -A
+          git -c user.name="data-feeds" -c user.email="actions@users.noreply.github.com" commit -qm "Data $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
