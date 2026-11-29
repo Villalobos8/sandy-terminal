@@ -30,6 +30,20 @@ jobs:
           curl -fsS --max-time 20 "$RAW/pizza.json" -o out/pizza.json || true
           curl -fsS --max-time 20 "$RAW/polymarket.json" -o out/polymarket.json || true
           curl -fsS --max-time 20 "$RAW/symbols.json" -o out/symbols.json || true
+          curl -fsS --max-time 20 "$RAW/breaking.json" -o out/breaking.json || true
+
+          # PizzINT breaking markets: the prediction markets that moved most in the last 6 hours (what Polyglobe plots)
+          if curl -fsS --max-time 30 -A "$UA" "https://www.pizzint.watch/api/markets/breaking?window=6h&final_limit=20" -o raw_breaking.json \
+             && jq -e '.markets | type == "array"' raw_breaking.json >/dev/null; then
+            jq '{fetched_at: (now|todate),
+                 markets: [ .markets[] | {title, slug: (.parent_slug // .event_slug // .slug), market_slug: .slug,
+                                          start: .start_price_24h, last: .latest_price, move: .price_movement, vol: .volume_24h,
+                                          places: [ (.locations // [])[] | if type == "object" then (.name // .label // .country // "") else tostring end ]
+                                                  | map(select(. != "")) } ] }' raw_breaking.json > out/breaking.json
+            echo "Breaking markets ok: $(jq '.markets | length' out/breaking.json)"
+          else
+            echo "::warning::PizzINT breaking markets fetch failed, keeping previous data"
+          fi
 
           # Symbol search list: every US-listed company from the SEC, refreshed once a day
           today=$(date -u +%F)
