@@ -185,7 +185,8 @@ function renderEdit() {
       '<div class="note" style="padding:4px 0 0">A free key from finnhub.io/register gives live portfolio values and the detailed earnings table. ' +
       'It is stored only in this browser, never in the repository. Free keys cover US listings.</div></div>' +
     '<div class="note">Search covers every US listing plus major ETFs, indices, rates, FX, crypto, commodities and European, UK, Swiss, Nordic, Asian, Latin American and Canadian blue chips. ' +
-    'Anything else can be typed as EXCHANGE:TICKER (TradingView format) and added with Enter.</div></div>';
+    'Anything else can be typed as EXCHANGE:TICKER (TradingView format) and added with Enter. ' +
+    'TradingView\'s free widgets refuse London, Tokyo, Hong Kong, Korea, Taiwan and India listings: use the company\'s US listing instead (e.g. Toyota TM, Shell SHEL).</div></div>';
 
   const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
   const enter = (id, fn) => on(id, "keydown", e => { if (e.key === "Enter") fn(); });

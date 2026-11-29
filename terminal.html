@@ -23,7 +23,8 @@
     background:transparent; border:1px solid #000; padding:0 6px; height:16px; cursor:pointer; }
   .bar select option { background:var(--bg); color:var(--txt); font-weight:400; }
   .bar button.on { background:#000; color:var(--amber); }
-  .bar #preset { background:#000; color:var(--amber); }
+  .bar #preset { background:#000; color:var(--amber); max-width:150px; }
+  .bar #add { max-width:120px; }
   .bar #cmd { font:inherit; font-weight:400; background:#000; color:var(--amber); border:1px solid #000; height:16px; padding:0 6px;
     width:300px; min-width:120px; flex:0 1 300px; letter-spacing:var(--ls); text-transform:uppercase; }
   .bar #cmd::placeholder { color:#8a5a1a; } .bar #cmd:focus { outline:none; box-shadow:0 0 0 1px #fff; }
@@ -128,7 +129,9 @@ const BASE = "https://villalobos8.github.io/market-dashboard/";
 
 // ---------- Widget builders (all go through w.html, which adds TradingView's attribution line) ----------
 const W = (w, c) => BASE + "w.html#" + encodeURIComponent(JSON.stringify({ w, c }));
-const mini = (sym, range) => W("mini-symbol-overview", { symbol: sym, dateRange: range || "1M", autosize: true, largeChartUrl: "" });
+// TradingView's free widgets give these exchanges daily data only, so their mini charts use the 12-month view.
+const DAILY_ONLY = /^(XETR|EURONEXT|MIL|SIX|BME|OMXSTO|OMXCOP|OSL|BMFBOVESPA|TSX):/;
+const mini = (sym, range) => W("mini-symbol-overview", { symbol: sym, dateRange: range || (DAILY_ONLY.test(sym) ? "12M" : "1M"), autosize: true, largeChartUrl: "" });
 const tape = syms => W("ticker-tape", { symbols: syms.map(([s, t]) => ({ proName: s, title: t })), showSymbolLogo: true, displayMode: "adaptive" });
 const chart = sym => W("advanced-chart", { autosize: true, symbol: sym, interval: "D", timezone: "Europe/Paris", theme: "dark", style: "1",
   backgroundColor: "#000000", allow_symbol_change: true, calendar: false, support_host: "https://www.tradingview.com" });
@@ -200,7 +203,7 @@ const PRESETS = {
     groups: [
       { name: "US", syms: [["NYSE:CAT", "Caterpillar"], ["NYSE:DE", "Deere"], ["NASDAQ:HON", "Honeywell"], ["NYSE:GE", "GE Aerospace"], ["NYSE:ETN", "Eaton"],
                            ["NYSE:EMR", "Emerson"], ["NYSE:PH", "Parker-Hannifin"], ["NYSE:ROK", "Rockwell"], ["NYSE:ITW", "Illinois Tool Works"], ["NYSE:MMM", "3M"]] },
-      { name: "EUROPE", syms: [["XETR:SIE", "Siemens"], ["EURONEXT:SU", "Schneider"], ["SIX:ABBN", "ABB"], ["EURONEXT:AIR", "Airbus"], ["LSE:RR.", "Rolls-Royce"]] },
+      { name: "EUROPE", syms: [["XETR:SIE", "Siemens"], ["EURONEXT:SU", "Schneider"], ["SIX:ABBN", "ABB"], ["EURONEXT:AIR", "Airbus"], ["XETR:MTX", "MTU Aero Engines"]] },
       { name: "ETFs", syms: [["AMEX:XLI", "Industrials SPDR"], ["AMEX:XLB", "Materials SPDR"]] }],
     minis: [["NYSE:CAT", "CAT"], ["NYSE:DE", "DEERE"], ["NASDAQ:HON", "HONEYWELL"], ["NYSE:ETN", "EATON"], ["XETR:SIE", "SIEMENS"], ["EURONEXT:SU", "SCHNEIDER"]] },
 
@@ -232,27 +235,27 @@ const PRESETS = {
     minis: [["FX_IDC:EURUSD", "EUR/USD"], ["FX_IDC:GBPUSD", "GBP/USD"], ["FX_IDC:USDJPY", "USD/JPY"], ["FX_IDC:USDCHF", "USD/CHF"], ["FX_IDC:USDBRL", "USD/BRL"], ["FX_IDC:USDMXN", "USD/MXN"]],
     slots: { quotes: { title: "FX HEAT MAP", src: fxHeat(["EUR", "USD", "JPY", "GBP", "CHF", "AUD", "CAD", "CNY"]) }, earn: ECO_CAL } },
 
-  DEFENSE: { label: "DEFENSE", lead: "AMEX:ITA", tech: "AMEX:ITA", side: ["XETR:RHM", "RHEINMETALL"],
+  DEFENSE: { label: "DEFENSE", lead: "AMEX:ITA", tech: "AMEX:XAR", side: ["XETR:RHM", "RHEINMETALL"],
     groups: [
       { name: "US", syms: [["NYSE:LMT", "Lockheed Martin"], ["NYSE:RTX", "RTX"], ["NYSE:NOC", "Northrop Grumman"], ["NYSE:GD", "General Dynamics"], ["NYSE:LHX", "L3Harris"],
                            ["NYSE:HII", "Huntington Ingalls"], ["NYSE:LDOS", "Leidos"], ["NASDAQ:KTOS", "Kratos"], ["NASDAQ:AVAV", "AeroVironment"], ["NASDAQ:PLTR", "Palantir"]] },
-      { name: "EUROPE", syms: [["XETR:RHM", "Rheinmetall"], ["LSE:BA.", "BAE Systems"], ["EURONEXT:HO", "Thales"], ["EURONEXT:SAF", "Safran"], ["MIL:LDO", "Leonardo"],
-                               ["XETR:HAG", "Hensoldt"], ["EURONEXT:AIR", "Airbus"], ["LSE:RR.", "Rolls-Royce"]] },
+      { name: "EUROPE", syms: [["XETR:RHM", "Rheinmetall"], ["OMXSTO:SAAB_B", "Saab"], ["EURONEXT:HO", "Thales"], ["EURONEXT:SAF", "Safran"], ["MIL:LDO", "Leonardo"],
+                               ["XETR:HAG", "Hensoldt"], ["XETR:R3NK", "Renk"], ["EURONEXT:AM", "Dassault Aviation"], ["EURONEXT:AIR", "Airbus"]] },
       { name: "ETFs", syms: [["AMEX:ITA", "US Aerospace & Defense"], ["AMEX:XAR", "SPDR Aerospace & Defense"], ["AMEX:PPA", "Invesco Aerospace & Defense"]] }],
-    minis: [["NYSE:LMT", "LOCKHEED"], ["NYSE:RTX", "RTX"], ["NYSE:NOC", "NORTHROP"], ["XETR:RHM", "RHEINMETALL"], ["LSE:BA.", "BAE"], ["EURONEXT:HO", "THALES"]] },
+    minis: [["NYSE:LMT", "LOCKHEED"], ["NYSE:RTX", "RTX"], ["NYSE:NOC", "NORTHROP"], ["XETR:RHM", "RHEINMETALL"], ["OMXSTO:SAAB_B", "SAAB"], ["EURONEXT:HO", "THALES"]] },
 
   ENERGY: { label: "ENERGY", lead: "AMEX:XLE", tech: "AMEX:XLE", side: ["TVC:UKOIL", "BRENT"],
     groups: [
-      { name: "MAJORS", syms: [["NYSE:XOM", "ExxonMobil"], ["NYSE:CVX", "Chevron"], ["NYSE:COP", "ConocoPhillips"], ["LSE:SHEL", "Shell"], ["LSE:BP.", "BP"],
-                               ["EURONEXT:TTE", "TotalEnergies"], ["MIL:ENI", "Eni"]] },
+      { name: "MAJORS", syms: [["NYSE:XOM", "ExxonMobil"], ["NYSE:CVX", "Chevron"], ["NYSE:COP", "ConocoPhillips"], ["NYSE:SHEL", "Shell"], ["NYSE:BP", "BP"],
+                               ["EURONEXT:TTE", "TotalEnergies"], ["MIL:ENI", "Eni"], ["OSL:EQNR", "Equinor"]] },
       { name: "E&P · MIDSTREAM", syms: [["NYSE:EOG", "EOG"], ["NYSE:OXY", "Occidental"], ["NYSE:SLB", "SLB"], ["NYSE:PSX", "Phillips 66"], ["NYSE:MPC", "Marathon Petroleum"], ["NYSE:KMI", "Kinder Morgan"]] },
       { name: "CLEAN", syms: [["NYSE:NEE", "NextEra"], ["NASDAQ:ENPH", "Enphase"], ["NASDAQ:FSLR", "First Solar"], ["NASDAQ:ICLN", "Clean Energy ETF"]] },
       { name: "BENCHMARKS", syms: [["TVC:USOIL", "WTI"], ["TVC:UKOIL", "Brent"], ["CAPITALCOM:NATURALGAS", "Natural gas"]] }],
-    minis: [["TVC:USOIL", "WTI"], ["TVC:UKOIL", "BRENT"], ["CAPITALCOM:NATURALGAS", "NAT GAS"], ["NYSE:XOM", "EXXON"], ["NYSE:CVX", "CHEVRON"], ["LSE:SHEL", "SHELL"]] },
+    minis: [["TVC:USOIL", "WTI"], ["TVC:UKOIL", "BRENT"], ["CAPITALCOM:NATURALGAS", "NAT GAS"], ["NYSE:XOM", "EXXON"], ["NYSE:CVX", "CHEVRON"], ["NYSE:SHEL", "SHELL"]] },
 
   MINING: { label: "MINING", lead: "AMEX:XME", tech: "AMEX:GDX", side: ["CAPITALCOM:COPPER", "COPPER"],
     groups: [
-      { name: "DIVERSIFIED", syms: [["NYSE:BHP", "BHP"], ["NYSE:RIO", "Rio Tinto"], ["NYSE:VALE", "Vale"], ["NYSE:FCX", "Freeport-McMoRan"], ["LSE:GLEN", "Glencore"], ["LSE:AAL", "Anglo American"]] },
+      { name: "DIVERSIFIED", syms: [["NYSE:BHP", "BHP"], ["NYSE:RIO", "Rio Tinto"], ["NYSE:VALE", "Vale"], ["NYSE:FCX", "Freeport-McMoRan"], ["NYSE:SCCO", "Southern Copper"], ["NYSE:TECK", "Teck Resources"], ["OMXSTO:BOL", "Boliden"]] },
       { name: "GOLD · SILVER", syms: [["NYSE:NEM", "Newmont"], ["NYSE:AEM", "Agnico Eagle"], ["NYSE:WPM", "Wheaton Precious"], ["NYSE:FNV", "Franco-Nevada"], ["AMEX:GDX", "Gold miners ETF"]] },
       { name: "BATTERY · URANIUM", syms: [["NYSE:ALB", "Albemarle"], ["NYSE:SQM", "SQM"], ["NYSE:MP", "MP Materials"], ["NYSE:CCJ", "Cameco"], ["AMEX:URA", "Uranium ETF"], ["AMEX:LIT", "Lithium ETF"]] },
       { name: "METALS", syms: [["TVC:GOLD", "Gold"], ["TVC:SILVER", "Silver"], ["CAPITALCOM:COPPER", "Copper"], ["TVC:PLATINUM", "Platinum"]] }],

@@ -30,8 +30,8 @@
     loading = Promise.all([get(EXTRA), get(RAW)]).then(([x, sec]) => {
       const map = new Map();
       const put = (r, rank) => { if (r && r[0] && !map.has(r[0])) map.set(r[0], make(r, rank)); };
-      added.forEach(r => put(r, 4));
-      ((x && x.rows) || []).forEach(r => put(r, 3));
+      ((x && x.rows) || []).forEach(r => put(r, 3));          // curated list first: it has the right type labels
+      added.forEach(r => put(r, 3));
       ((sec && sec.rows) || []).forEach(r => put(r, r[0].startsWith("OTC:") ? 0 : 2));
       rows = [...map.values()];
       return rows;
