@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="symsearch.js"></script>
 <style>
   /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
   :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
@@ -50,6 +51,9 @@
   .hold { display:grid; grid-template-columns:1fr auto auto auto; gap:8px; font-size:var(--fs-ui); padding:2px 0; border-bottom:1px solid var(--rule); }
   .hold i { font-style:normal; color:var(--dim); cursor:pointer; } .hold i:hover { color:var(--dn); }
   .err { color:var(--dn); font-size:var(--fs-ui); min-height:12px; margin-top:3px; }
+  .qadd { display:flex; gap:3px; padding:3px 6px; border-bottom:1px solid var(--rule); }
+  .qadd input { flex:1; }
+  .picked { color:var(--amber); }
 </style>
 </head>
 <body>
@@ -67,7 +71,7 @@ const BASE = "https://villalobos8.github.io/market-dashboard/";
 const W = (w, c) => BASE + "w.html#" + encodeURIComponent(JSON.stringify({ w, c }));
 const KEY = "mt-watch-v1";          // watchlist + holdings, kept in this browser only
 const FKEY = "mt-finnhub-key";      // optional free Finnhub key for live portfolio values (shared with earnings.html)
-const DEF = { watch: ["NASDAQ:TTD", "NASDAQ:MGNI", "NASDAQ:PUBM", "NASDAQ:NFLX", "NASDAQ:NVDA", "NASDAQ:MSFT", "NASDAQ:GOOGL", "NASDAQ:AMZN"], port: [] };
+const DEF = { watch: [], port: [] };   // starts empty: add securities from the search boxes
 
 const ls = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
@@ -110,11 +114,18 @@ function render() {
 
 function renderWatch() {
   setStatus(state.watch.length + " SYMBOLS");
-  view.innerHTML = state.watch.length ? quotesFrame("WATCHLIST", state.watch)
-    : '<div class="note">Your watchlist is empty. Add symbols in <b>EDIT</b>.</div>';
+  dropSearch();
+  view.innerHTML = '<div class="qadd"><input id="qAdd" placeholder="+ ADD SECURITY: type a ticker or company name"></div>' +
+    (state.watch.length ? quotesFrame("WATCHLIST", state.watch)
+      : '<div class="note">Your watchlist is empty. Search above to add securities: stocks, ETFs, indices, FX, crypto, commodities.</div>');
+  SymSearch.attach(document.getElementById("qAdd"), { onPick: it => { addWatch(it.s); renderWatch(); setStatus("ADDED " + it.tk); } });
 }
+function addWatch(s) { if (!state.watch.includes(s)) { state.watch.push(s); save(); } }
+// Each search box adds a suggestion list to the page; remove old ones when a view is redrawn.
+function dropSearch() { document.querySelectorAll(".ss-dd").forEach(e => e.remove()); }
 
 function renderPort() {
+  dropSearch();
   const k = key();
   if (!state.port.length) { setStatus(""); view.innerHTML = '<div class="note">No holdings yet. Add them in <b>EDIT</b> (symbol, quantity, average cost).</div>'; return; }
   let tv = 0, tc = 0, tday = 0, priced = 0;
@@ -152,17 +163,19 @@ async function refreshQuotes() {
   if (tab === "PORT") renderPort();
 }
 
+let picked = null;   // security chosen in the portfolio search box
 function renderEdit() {
+  dropSearch();
   setStatus("SAVED IN THIS BROWSER");
   const k = key();
   view.innerHTML = '<div class="scroll" style="flex:1">' +
     '<div class="sec"><h3>WATCHLIST</h3><div class="chips">' +
       state.watch.map((s, i) => '<span class="chip">' + esc(s) + '<i data-w="' + i + '" title="Remove">×</i></span>').join("") + '</div>' +
-      '<div class="row"><input class="sym" id="wSym" placeholder="SYMBOL e.g. NASDAQ:AAPL" autocomplete="off"><button class="btn" id="wAdd">ADD</button></div>' +
+      '<div class="row"><input class="sym" id="wSym" placeholder="SEARCH: ticker or company name" autocomplete="off"></div>' +
       '<div class="err" id="wErr"></div></div>' +
     '<div class="sec"><h3>PORTFOLIO</h3>' +
       state.port.map((h, i) => '<div class="hold"><span>' + esc(h.s) + '</span><span>' + fmt(h.q, h.q % 1 ? 4 : 0) + '</span><span>@ ' + fmt(h.c) + '</span><i data-p="' + i + '" title="Remove">×</i></div>').join("") +
-      '<div class="row" style="margin-top:5px"><input class="sym" id="pSym" placeholder="SYMBOL" autocomplete="off"><input class="num" id="pQty" placeholder="QTY" inputmode="decimal">' +
+      '<div class="row" style="margin-top:5px"><input class="sym" id="pSym" placeholder="SEARCH SECURITY" autocomplete="off"><input class="num" id="pQty" placeholder="QTY" inputmode="decimal">' +
       '<input class="num" id="pCost" placeholder="AVG COST" inputmode="decimal"><button class="btn" id="pAdd">ADD</button></div>' +
       '<div class="err" id="pErr"></div>' +
       '<div class="note" style="padding:2px 0 0">Adding a symbol you already hold merges the lots at a weighted average cost.</div></div>' +
@@ -171,18 +184,26 @@ function renderEdit() {
       '<button class="btn" id="fSave">SAVE</button>' + (k ? '<button class="btn" id="fClear">CLEAR</button>' : "") + '</div>' +
       '<div class="note" style="padding:4px 0 0">A free key from finnhub.io/register gives live portfolio values and the detailed earnings table. ' +
       'It is stored only in this browser, never in the repository. Free keys cover US listings.</div></div>' +
-    '<div class="note">Symbols use TradingView format, EXCHANGE:TICKER (NYSE:IBM, XETR:SAP, EURONEXT:MC, FX_IDC:EURUSD, BITSTAMP:BTCUSD).</div></div>';
+    '<div class="note">Search covers every US listing plus major ETFs, indices, rates, FX, crypto, commodities and European, UK, Swiss, Nordic, Asian, Latin American and Canadian blue chips. ' +
+    'Anything else can be typed as EXCHANGE:TICKER (TradingView format) and added with Enter.</div></div>';
 
   const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
   const enter = (id, fn) => on(id, "keydown", e => { if (e.key === "Enter") fn(); });
-  const addW = () => {
-    const s = cleanSym(document.getElementById("wSym").value);
-    if (!s) return document.getElementById("wErr").textContent = "Use EXCHANGE:TICKER, e.g. NASDAQ:AAPL";
-    if (!state.watch.includes(s)) state.watch.push(s);
-    save(); renderEdit(); document.getElementById("wSym").focus();
-  };
+  // Watchlist: pick a suggestion (or type an exact EXCHANGE:TICKER and press Enter)
+  SymSearch.attach(document.getElementById("wSym"), {
+    onPick: it => { addWatch(it.s); renderEdit(); document.getElementById("wSym").focus(); },
+    onEnter: v => { const s = cleanSym(v); if (!s) return document.getElementById("wErr").textContent = "No match. Pick a suggestion or type EXCHANGE:TICKER";
+                    addWatch(s); renderEdit(); document.getElementById("wSym").focus(); }
+  });
+  // Portfolio: pick the security, then quantity and average cost
+  const pSym = document.getElementById("pSym");
+  if (picked) { pSym.value = picked; pSym.classList.add("picked"); }
+  pSym.addEventListener("input", () => { picked = null; pSym.classList.remove("picked"); });
+  SymSearch.attach(pSym, { clearOnPick: false,
+    onPick: it => { picked = it.s; pSym.value = it.s; pSym.classList.add("picked"); document.getElementById("pQty").focus(); },
+    onEnter: () => document.getElementById("pQty").focus() });
   const addP = () => {
-    const s = cleanSym(document.getElementById("pSym").value);
+    const s = picked || cleanSym(document.getElementById("pSym").value);
     const q = parseFloat(String(document.getElementById("pQty").value).replace(",", "."));
     const c = parseFloat(String(document.getElementById("pCost").value).replace(",", "."));
     const err = document.getElementById("pErr");
@@ -191,10 +212,10 @@ function renderEdit() {
     if (!(c >= 0)) return err.textContent = "Average cost must be a number";
     const h = state.port.find(x => x.s === s);
     if (h) { const nq = h.q + q; h.c = (h.q * h.c + q * c) / nq; h.q = nq; } else state.port.push({ s, q, c });
+    picked = null;
     save(); renderEdit(); document.getElementById("pSym").focus();
   };
-  on("wAdd", "click", addW); enter("wSym", addW);
-  on("pAdd", "click", addP); ["pSym", "pQty", "pCost"].forEach(id => enter(id, addP));
+  on("pAdd", "click", addP); ["pQty", "pCost"].forEach(id => enter(id, addP));
   view.querySelectorAll("[data-w]").forEach(x => x.addEventListener("click", () => { state.watch.splice(+x.dataset.w, 1); save(); renderEdit(); }));
   view.querySelectorAll("[data-p]").forEach(x => x.addEventListener("click", () => { state.port.splice(+x.dataset.p, 1); save(); renderEdit(); }));
   const saveKey = () => { const v = document.getElementById("fKey").value.trim(); if (v) { ls.set(FKEY, v); quotes = {}; renderEdit(); setStatus("KEY SAVED"); } };

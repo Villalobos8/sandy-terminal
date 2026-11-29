@@ -29,6 +29,23 @@ jobs:
           # Start from the last published files, so a failed fetch keeps the previous data.
           curl -fsS --max-time 20 "$RAW/pizza.json" -o out/pizza.json || true
           curl -fsS --max-time 20 "$RAW/polymarket.json" -o out/polymarket.json || true
+          curl -fsS --max-time 20 "$RAW/symbols.json" -o out/symbols.json || true
+
+          # Symbol search list: every US-listed company from the SEC, refreshed once a day
+          today=$(date -u +%F)
+          if [ -s out/symbols.json ] && [ "$(jq -r '.date // ""' out/symbols.json 2>/dev/null)" = "$today" ]; then
+            echo "Symbols already refreshed today"
+          elif curl -fsS --max-time 60 -A "market-dashboard (github.com/${GITHUB_REPOSITORY}) ${GITHUB_REPOSITORY_OWNER}@users.noreply.github.com" \
+                 "https://www.sec.gov/files/company_tickers_exchange.json" -o sec.json \
+               && jq -e '.data | length > 1000' sec.json >/dev/null; then
+            jq -c --arg d "$today" '{date: $d, source: "SEC company_tickers_exchange.json",
+                 rows: [ .data[] | {n: (.[1] // ""), t: (.[2] // ""), ex: (.[3] // "")} | select(.t != "" and .ex != "")
+                         | [ ((({"Nasdaq": "NASDAQ", "NYSE": "NYSE", "CBOE": "CBOE", "OTC": "OTC"})[.ex] // .ex) + ":" + (.t | gsub("-"; "."))), .n, "EQ" ] ] }' \
+               sec.json > out/symbols.json
+            echo "Symbols ok: $(jq '.rows | length' out/symbols.json)"
+          else
+            echo "::warning::SEC symbol list fetch failed, keeping previous list"
+          fi
 
           # PizzINT: Pentagon-area pizzeria activity and DOUGHCON level
           if curl -fsS --max-time 30 -A "$UA" "https://www.pizzint.watch/api/dashboard-data" -o raw_pizza.json \

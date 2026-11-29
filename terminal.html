@@ -24,6 +24,11 @@
   .bar select option { background:var(--bg); color:var(--txt); font-weight:400; }
   .bar button.on { background:#000; color:var(--amber); }
   .bar #preset { background:#000; color:var(--amber); }
+  .bar #cmd { font:inherit; font-weight:400; background:#000; color:var(--amber); border:1px solid #000; height:16px; padding:0 6px;
+    width:300px; min-width:120px; flex:0 1 300px; letter-spacing:var(--ls); text-transform:uppercase; }
+  .bar #cmd::placeholder { color:#8a5a1a; } .bar #cmd:focus { outline:none; box-shadow:0 0 0 1px #fff; }
+  #link { display:none; cursor:pointer; background:#000; color:var(--amber); padding:0 6px; height:16px; line-height:16px; font-weight:400; }
+  #link.on { display:inline-block; } #link:hover { color:#fff; }
   #msg { font-weight:400; margin-left:auto; overflow:hidden; text-overflow:ellipsis; }
 
   /* Market hours strip */
@@ -65,7 +70,9 @@
 </head>
 <body>
 <div class="bar">
-  MARKET TERMINAL &lt;GO&gt;
+  MARKET TERMINAL
+  <input id="cmd" placeholder="SECURITY OR FUNCTION <GO>" title="Type a ticker, company, screen or panel">
+  <span id="link" title="Charts are linked to this security. Click to unlink."></span>
   <select id="preset" title="Screen preset"></select>
   <select id="add"><option value="">+ PANEL</option></select>
   <button id="lock">LOCK</button>
@@ -76,6 +83,7 @@
 <div id="wrap"><div class="grid-stack" id="grid"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
+<script src="symsearch.js"></script>
 <script>
 const BASE = "https://villalobos8.github.io/market-dashboard/";
 
@@ -261,8 +269,22 @@ function presetPanels(P) {
 function panelsFor(name) {
   const base = name === "MAIN" ? MAIN : presetPanels(PRESETS[name]);
   const ids = new Set(base.map(p => p.id));
-  return base.concat(EXTRAS.filter(p => !ids.has(p.id)));
+  let all = base.concat(EXTRAS.filter(p => !ids.has(p.id)));
+  // A security picked in the command line drives this screen's chart, technicals and symbol info.
+  const L = ls.get(linkKey(name));
+  if (L && L.s) {
+    const over = {
+      chart: { title: "CHART <" + L.tk + ">", src: chart(L.s) },
+      tech:  { title: "TECHNICALS <" + L.tk + ">", src: techs(L.s) },
+      info:  { title: "SYMBOL INFO <" + L.tk + ">", src: W("symbol-info", { symbol: L.s }) }
+    };
+    if (!all.some(p => p.id === "chart")) all.push({ id: "chart", s: [6, 14] });
+    if (!all.some(p => p.id === "info")) all.push({ id: "info", s: [3, 7] });
+    all = all.map(p => over[p.id] ? Object.assign({}, p, over[p.id]) : p);
+  }
+  return all;
 }
+const linkKey = name => "mt-link:" + name;
 
 // ---------- Layout storage (one saved layout per screen) ----------
 const ROWS = 38;                 // every default layout fills exactly 38 rows of the visible height
@@ -332,7 +354,7 @@ grid.on("dragstop resizestop", () => { document.body.classList.remove("dragging"
 const presetSel = document.getElementById("preset");
 presetSel.innerHTML = PRESET_NAMES.map(n => '<option value="' + n + '">' + (n === "MAIN" ? "MAIN" : PRESETS[n].label) + '</option>').join("");
 presetSel.value = preset;
-presetSel.addEventListener("change", () => { preset = presetSel.value; ls.set(PKEY, preset); loadLayout(); });
+presetSel.addEventListener("change", () => { preset = presetSel.value; ls.set(PKEY, preset); loadLayout(); showLink(); });
 
 document.getElementById("add").addEventListener("change", e => {
   const id = e.target.value;
@@ -353,7 +375,64 @@ lockBtn.addEventListener("click", () => {
   lockBtn.textContent = locked ? "LOCKED" : "LOCK";
 });
 
-document.getElementById("reset").addEventListener("click", () => { ls.del(layoutKey()); loadLayout(); save(); });
+document.getElementById("reset").addEventListener("click", resetScreen);
+function resetScreen() { ls.del(layoutKey()); ls.del(linkKey(preset)); loadLayout(); save(); showLink(); }
+
+// ---------- Command line ----------
+const msgEl = document.getElementById("msg"), linkEl = document.getElementById("link");
+let msgTimer = null;
+function say(t) { msgEl.textContent = t; clearTimeout(msgTimer); msgTimer = setTimeout(() => msgEl.textContent = "", 4000); }
+function showLink() {
+  const L = ls.get(linkKey(preset));
+  linkEl.classList.toggle("on", !!(L && L.s));
+  linkEl.textContent = L && L.s ? "<" + L.tk + "> ×" : "";
+}
+function refreshLinked() {
+  PANELS = panelsFor(preset);
+  BY_ID = Object.fromEntries(PANELS.map(p => [p.id, p]));
+  ["chart", "tech", "info"].forEach(id => {
+    const node = grid.engine.nodes.find(n => n.id === id), p = BY_ID[id];
+    if (!node || !p) return;
+    node.el.querySelector("iframe").src = p.src;
+    node.el.querySelector(".h b").textContent = p.title;
+    node.el.querySelector(".h").title = p.title;
+  });
+  refreshMenu(); showLink();
+}
+function linkTo(it) {
+  ls.set(linkKey(preset), { s: it.s, tk: it.tk });
+  refreshLinked();
+  if (!grid.engine.nodes.some(n => n.id === "chart")) { addPanel("chart"); save(); refreshMenu(); }
+  say("<" + it.tk + "> " + (it.n || "") + " → CHART · TECHNICALS · INFO");
+}
+linkEl.addEventListener("click", () => { ls.del(linkKey(preset)); refreshLinked(); say("CHARTS BACK TO THE SCREEN DEFAULT"); });
+
+const n0 = s => String(s).toLowerCase();
+function functions(q) {
+  const k = n0(q.trim());
+  if (!k) return [];
+  const hit = (code, name) => n0(code).startsWith(k) || n0(name).split(/[\s·<>/]+/).some(w => w && w.startsWith(k));
+  const out = [];
+  PRESET_NAMES.forEach(n => {
+    const label = n === "MAIN" ? "MAIN" : PRESETS[n].label;
+    if (hit(n, label + " screen")) out.push({ group: "SCREENS", tk: n, n: label + " screen", t: "SCREEN", run: () => { presetSel.value = n; presetSel.dispatchEvent(new Event("change")); } });
+  });
+  const shown = new Set(grid.engine.nodes.map(x => x.id));
+  PANELS.filter(p => p.title && hit(p.id, p.title)).slice(0, 6).forEach(p => out.push({ group: "PANELS", tk: p.id.toUpperCase(),
+    n: (shown.has(p.id) ? "Go to " : "Open ") + p.title, t: "PANEL",
+    run: () => { if (!shown.has(p.id)) { addPanel(p.id); save(); refreshMenu(); }
+                 const node = grid.engine.nodes.find(x => x.id === p.id); if (node && node.el) node.el.scrollIntoView({ behavior: "smooth", block: "nearest" }); } }));
+  [["LOCK", "Lock or unlock the layout", () => lockBtn.click()], ["RESET", "Restore this screen's default layout", resetScreen]]
+    .forEach(([c, d, f]) => { if (hit(c, d)) out.push({ group: "COMMANDS", tk: c, n: d, t: "CMD", run: f }); });
+  return out.slice(0, 8);
+}
+// Every symbol used by the presets is searchable too
+SymSearch.addSymbols(Object.values(PRESETS).flatMap(P => (P.groups || []).flatMap(g => g.syms.map(([s, n]) => [s, n, /ETF/.test(n) ? "ETF" : "EQ"]))));
+SymSearch.attach(document.getElementById("cmd"), {
+  extra: functions, minWidth: 460,
+  onPick: it => { if (it.run) it.run(); else linkTo(it); document.getElementById("cmd").blur(); },
+  onEnter: v => say("NO MATCH FOR " + v.toUpperCase())
+});
 
 window.addEventListener("resize", () => grid.cellHeight(cell()));
 
@@ -417,6 +496,7 @@ function drawHours() {
 drawHours(); setInterval(drawHours, 20000);
 
 loadLayout();
+showLink();
 </script>
 </body>
 </html>
