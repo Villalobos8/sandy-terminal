@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>TV Wall</title>
+<style>
+  :root { --amber:#ff9f1c; --bg:#000; --panel:#0b0b0b; --line:#262626; --txt:#e6e6e6; --dim:#8a8a8a; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt);
+    font-family: "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+  body { display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:4px; padding:6px 8px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header .brand { color:#000; background:var(--amber); font-weight:700; padding:2px 8px; margin-right:8px; letter-spacing:1px; }
+  header button { background:transparent; color:var(--dim); border:1px solid var(--line); font:inherit; font-size:12px;
+    padding:3px 10px; cursor:pointer; letter-spacing:1px; }
+  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  header .clock { margin-left:auto; color:var(--amber); font-size:12px; }
+  #grid { flex:1; display:grid; gap:1px; padding:0; background:#333; grid-template-columns:repeat(3, 1fr); grid-auto-rows:1fr; min-height:0; }
+  .tile { position:relative; background:var(--panel); min-height:0; }
+  .tile iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .tag { position:absolute; z-index:2; top:4px; left:4px; background:rgba(0,0,0,.75); color:var(--amber);
+    font-size:11px; padding:1px 6px; letter-spacing:1px; pointer-events:none; }
+  @media (max-width:700px) { #grid { grid-template-columns:repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">TV</span>
+  <button data-set="TOP" class="on">TOP</button>
+  <button data-set="GLOBAL">GLOBAL</button>
+  <button data-set="EUROPE">EUROPE</button>
+  <button data-set="LATAM">LATAM</button>
+  <button data-set="ASIA">ASIA</button>
+  <button data-set="MEA">ME/AFRICA</button>
+  <span class="clock" id="clock"></span>
+</header>
+<div id="grid"></div>
+
+<script>
+// YouTube channel IDs. Each tile uses the channel's "current live stream" embed,
+// so it keeps working when a stream restarts with a new video ID.
+const CH = {
+  yahoo:       { name: "YAHOO FINANCE",    id: "UCEAZeUIeJs0IjQiqTCdVSIg" },
+  f24en:       { name: "FRANCE 24 EN",     id: "UCQfwfsi5VrQ8yKZ-UWmAEFg" },
+  dw:          { name: "DW NEWS",          id: "UCknLrEdhRCp1aegoMqRaCZg" },
+  euronews:    { name: "EURONEWS",         id: "UCSrZ3UV4jOidv8ppoVuvW9Q" },
+  dwes:        { name: "DW ESPAÑOL",       id: "UCT4Jg8h03dD0iN3Pb5L0PMA" },
+  euronewses:  { name: "EURONEWS ES",      id: "UCyoGb3SMlTlB8CLGVH4c8Rw" },
+  cna:         { name: "CNA",              id: "UC83jt4dlz1Gjl58fzQrrKZg" },
+  nhk:         { name: "NHK WORLD",        id: "UCSPEjw8F2nQDtmUKPFNF7_A" },
+  abcau:       { name: "ABC NEWS AU",      id: "UCVgO39Bk5sMo66-6o6Spn6Q" },
+  aje:         { name: "AL JAZEERA EN",    id: "UCNye-wNBqNL5ZzHSJj3l8Bg" },
+  trt:         { name: "TRT WORLD",        id: "UC7fWeaHhqgM4Ry-RMpM2YYw" },
+  africanews:  { name: "AFRICANEWS",       id: "UC1_E8NeF5QHY2dtdLRBCCLA" }
+};
+// All channels below were checked playing as embeds on 29 Nov 2026.
+// Bloomberg TV and Sky News don't allow their live streams to be embedded.
+const SETS = {
+  TOP:    ["yahoo", "f24en", "dwes", "cna", "aje", "africanews"],
+  GLOBAL: ["yahoo", "f24en", "dw"],
+  EUROPE: ["f24en", "dw", "euronews"],
+  LATAM:  ["dwes", "euronewses"],
+  ASIA:   ["cna", "nhk", "abcau"],
+  MEA:    ["aje", "trt", "africanews"]
+};
+
+const grid = document.getElementById("grid");
+function show(set) {
+  const keys = SETS[set];
+  grid.style.gridTemplateColumns = keys.length <= 2 ? "repeat(2, 1fr)" : "repeat(3, 1fr)";
+  grid.innerHTML = keys.map(k => {
+    const c = CH[k];
+    const src = "https://www.youtube.com/embed/live_stream?channel=" + c.id + "&autoplay=1&mute=1&playsinline=1";
+    return '<div class="tile"><span class="tag">' + c.name + '</span>' +
+           '<iframe src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>';
+  }).join("");
+  document.querySelectorAll("header button").forEach(b => b.classList.toggle("on", b.dataset.set === set));
+}
+document.querySelectorAll("header button").forEach(b => b.addEventListener("click", () => show(b.dataset.set)));
+show("TOP");
+
+function tick() {
+  const d = new Date();
+  const f = tz => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz });
+  document.getElementById("clock").textContent =
+    "NY " + f("America/New_York") + "  LDN " + f("Europe/London") + "  PAR " + f("Europe/Paris") +
+    "  DXB " + f("Asia/Dubai") + "  SGP " + f("Asia/Singapore") + "  TYO " + f("Asia/Tokyo");
+}
+tick(); setInterval(tick, 30000);
+</script>
+</body>
+</html>

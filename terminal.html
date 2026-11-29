@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Market Terminal</title>
+<style>
+  :root { --amber:#ff9f1c; --bg:#000; --line:#333; --dim:#8a8a8a; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; background:var(--bg); color:#ddd;
+    font-family:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace; }
+  .bar { display:flex; align-items:center; height:20px; padding:0 6px; background:var(--amber); color:#000;
+    font-size:11px; font-weight:700; letter-spacing:1px; }
+  .bar .clk { margin-left:auto; font-weight:400; }
+  .row { display:grid; gap:1px; background:var(--line); border-top:1px solid var(--line); }
+  .p { display:flex; flex-direction:column; background:var(--bg); min-width:0; min-height:0; }
+  .p > .h { height:16px; line-height:16px; padding:0 6px; font-size:10px; letter-spacing:1px; color:var(--amber);
+    background:#0d0d0d; border-bottom:1px solid #1f1f1f; white-space:nowrap; overflow:hidden; }
+  .p > .h b { color:#fff; font-weight:400; margin-right:6px; }
+  .p > iframe { flex:1; width:100%; border:0; display:block; background:var(--bg); }
+  .stack { display:grid; gap:1px; background:var(--line); min-height:0; }
+</style>
+</head>
+<body>
+<div class="bar">MARKET TERMINAL &lt;GO&gt;<span class="clk" id="clk"></span></div>
+<div class="row" style="grid-template-columns:1fr;height:64px"><div class="p"><div class="h"><b>1)</b>TICKER</div><iframe src="https://villalobos8.github.io/market-dashboard/ticker-tape.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div></div>
+<div class="row" style="grid-template-columns:1fr;height:170px"><div class="p"><div class="h"><b>2)</b>MARKET SUMMARY · MOST ACTIVE</div><iframe src="https://villalobos8.github.io/market-dashboard/market-summary.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div></div>
+<div class="row" style="grid-template-columns:2fr 1.2fr 1fr;height:560px"><div class="p"><div class="h"><b>3)</b>CHART &lt;SPX&gt; · GP</div><iframe src="https://villalobos8.github.io/market-dashboard/advanced-chart.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>4)</b>NEWS WIRE · TOP / EU / LATAM / ASIA / MEA</div><iframe src="https://villalobos8.github.io/market-dashboard/news-wire.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="stack" style="grid-template-rows:1fr 1fr"><div class="p"><div class="h"><b>5)</b>TECHNICALS &lt;SPY&gt;</div><iframe src="https://villalobos8.github.io/market-dashboard/technical-analysis.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>6)</b>SYMBOL INFO &lt;SPX&gt;</div><iframe src="https://villalobos8.github.io/market-dashboard/symbol-info.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div></div></div>
+<div class="row" style="grid-template-columns:1.6fr 1.2fr 1fr;height:420px"><div class="p"><div class="h"><b>7)</b>HEATMAP · S&amp;P 500 BY SECTOR</div><iframe src="https://villalobos8.github.io/market-dashboard/heatmap.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>8)</b>MARKET OVERVIEW · IDX / RATES / CMDTY / FX / CRYPTO</div><iframe src="https://villalobos8.github.io/market-dashboard/market-overview.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>9)</b>FX CROSS RATES</div><iframe src="https://villalobos8.github.io/market-dashboard/forex-table.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div></div>
+<div class="row" style="grid-template-columns:repeat(5, 1fr);height:210px"><div class="p"><div class="h"><b>10)</b>VIX</div><iframe src="https://villalobos8.github.io/market-dashboard/mini-vix.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>11)</b>US 10Y</div><iframe src="https://villalobos8.github.io/market-dashboard/mini-us10y.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>12)</b>DXY</div><iframe src="https://villalobos8.github.io/market-dashboard/mini-dxy.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>13)</b>GOLD</div><iframe src="https://villalobos8.github.io/market-dashboard/mini-gold.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div><div class="p"><div class="h"><b>14)</b>WTI</div><iframe src="https://villalobos8.github.io/market-dashboard/mini-oil.html" loading="eager" allow="autoplay; encrypted-media; fullscreen"></iframe></div></div>
+<script>
+function tick(){const d=new Date(),f=z=>d.toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit",timeZone:z});
+document.getElementById("clk").textContent="NY "+f("America/New_York")+"  LDN "+f("Europe/London")+"  PAR "+f("Europe/Paris")+"  DXB "+f("Asia/Dubai")+"  SGP "+f("Asia/Singapore")+"  TYO "+f("Asia/Tokyo");}
+tick();setInterval(tick,30000);
+</script>
+</body>
+</html>
