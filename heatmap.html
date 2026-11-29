@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>S&amp;P 500 Heatmap</title>
+  <script type="module" src="https://widgets.tradingview-widget.com/w/en/tv-heatmap.js"></script>
+  <style>
+    html, body { margin: 0; height: 100%; background: #191919; }
+    tv-heatmap { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+
+  <tv-heatmap theme="dark" heatmap-type="stock" data-source="SPX500" grouping="sector" block-size="market_cap_basic" block-color="change" show-top-bar></tv-heatmap>
+
+</body>
+</html>
