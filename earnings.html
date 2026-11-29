@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Earnings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
+  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
+    --up:#2ebd85; --dn:#f23645; --fs-ui:10px; --fs-text:11px; --ls:1px; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:3px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; margin-right:6px; }
+  header button { font:inherit; background:transparent; color:var(--dim); border:1px solid var(--line); padding:1px 6px; cursor:pointer; letter-spacing:var(--ls); }
+  header button:hover { color:var(--txt); }
+  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  .sep { width:6px; }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; display:flex; flex-direction:column; }
+  #view iframe { flex:1; min-height:0; width:100%; border:0; display:block; background:var(--bg); }
+  #list { flex:1; overflow-y:auto; }
+  #list::-webkit-scrollbar { width:6px; } #list::-webkit-scrollbar-thumb { background:#444; }
+  .day { position:sticky; top:0; background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px;
+    border-bottom:1px solid var(--rule); }
+  .row { display:grid; grid-template-columns:38px minmax(48px,1fr) auto auto auto; gap:8px; padding:3px 8px; border-bottom:1px solid var(--rule); align-items:baseline; }
+  .row .hr { color:var(--dim); font-size:var(--fs-ui); }
+  .row .sym.mine { color:var(--amber); }
+  .row .n { text-align:right; font-size:var(--fs-ui); color:var(--dim); }
+  .row .n b { color:var(--txt); font-weight:400; }
+  .up { color:var(--up) !important; } .dn { color:var(--dn) !important; }
+  .cols { color:var(--dim); font-size:9px; letter-spacing:var(--ls); border-bottom:1px solid var(--line); }
+  .note { padding:10px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:9px; border-top:1px solid var(--rule); }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">EARNINGS</span>
+  <span id="tabs">
+    <button data-tab="ALL" class="on">ALL</button>
+    <button data-tab="WATCH">WATCHLIST</button>
+    <button data-tab="PORT">PORTFOLIO</button>
+  </span>
+  <span class="sep"></span>
+  <button data-days="7" class="on">7D</button>
+  <button data-days="14">14D</button>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+
+<script>
+// Two sources:
+//  - with a free Finnhub key (saved from the watchlist panel): a table with EPS and revenue estimates;
+//  - without one: the free dark embed from Regards of Wallstreet (CC BY 4.0, verified US reporting dates).
+// The address can fix a ticker list, e.g. earnings.html#tickers=CAT,DE,HON (used by the sector presets).
+const FKEY = "mt-finnhub-key", WKEY = "mt-watch-v1";
+const ls = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+const usTicker = s => { const [ex, t] = s.includes(":") ? s.split(":") : ["", s];
+  return !ex || /^(NASDAQ|NYSE|AMEX|ARCA|NYSEARCA|BATS|CBOE)$/.test(ex) ? t : null; };
+const fixed = (decodeURIComponent(location.hash.slice(1)).match(/tickers=([^&]*)/) || [])[1];
+const FIXED = fixed ? fixed.split(",").map(s => s.trim().toUpperCase()).filter(Boolean) : null;
+let tab = "ALL", days = 7, cache = {};
+if (FIXED) document.getElementById("tabs").style.display = "none";
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+const setStatus = t => document.getElementById("status").textContent = t;
+const iso = d => d.toISOString().slice(0, 10);
+const money = n => n == null ? "—" : Math.abs(n) >= 1e9 ? (n / 1e9).toFixed(1) + "B" : Math.abs(n) >= 1e6 ? (n / 1e6).toFixed(0) + "M" : String(Math.round(n));
+const eps = n => n == null ? "—" : Number(n).toFixed(2);
+const HOUR = { bmo: "PRE", amc: "POST", dmh: "MKT" };
+
+function myTickers() {
+  const st = ls(WKEY) || {};
+  const watch = (st.watch || []).map(usTicker).filter(Boolean);
+  const port = (st.port || []).map(h => usTicker(h.s)).filter(Boolean);
+  return { watch, port, all: new Set([...watch, ...port]) };
+}
+function wanted() {
+  if (FIXED) return FIXED;
+  const m = myTickers();
+  return tab === "WATCH" ? m.watch : tab === "PORT" ? m.port : null;   // null = everything
+}
+
+async function render() {
+  document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll("[data-days]").forEach(b => b.classList.toggle("on", +b.dataset.days === days));
+  const view = document.getElementById("view"), src = document.getElementById("src");
+  const list = wanted();
+  if (list && !list.length) {
+    view.innerHTML = '<div class="note">No US-listed symbols in your ' + (tab === "PORT" ? "portfolio" : "watchlist") +
+      ' yet. Add them in the WATCHLIST panel (EDIT).</div>';
+    setStatus(""); src.innerHTML = ""; return;
+  }
+  const key = ls(FKEY);
+  if (!key) {
+    const u = "https://www.regardsofwallstreet.com/embed/earnings-week?theme=dark&days=" + days + (list ? "&tickers=" + encodeURIComponent(list.join(",")) : "");
+    view.innerHTML = '<iframe src="' + esc(u) + '" loading="lazy" title="Upcoming earnings"></iframe>';
+    src.innerHTML = 'Dates: Regards of Wallstreet. Add a free Finnhub key in WATCHLIST › EDIT for EPS and revenue estimates.';
+    setStatus(list ? list.length + " TICKERS" : "US · NEXT " + days + "D");
+    return;
+  }
+  src.innerHTML = 'Source: <a href="https://finnhub.io" target="_blank" rel="noopener">Finnhub</a> · estimates are consensus, times are company-reported';
+  const from = new Date(), to = new Date(Date.now() + days * 864e5), ck = iso(from) + iso(to);
+  try {
+    if (!cache[ck] || Date.now() - cache[ck].at > 30 * 6e4) {
+      setStatus("LOADING…");
+      const r = await fetch("https://finnhub.io/api/v1/calendar/earnings?from=" + iso(from) + "&to=" + iso(to) + "&token=" + encodeURIComponent(key), { cache: "no-store" });
+      if (r.status === 401 || r.status === 403) { view.innerHTML = '<div class="note">Finnhub rejected the saved key. Replace it in WATCHLIST › EDIT.</div>'; setStatus("KEY REJECTED"); return; }
+      const j = await r.json();
+      cache[ck] = { at: Date.now(), rows: j.earningsCalendar || [] };
+    }
+  } catch (e) { view.innerHTML = '<div class="note">Could not reach Finnhub. It will retry on the next refresh.</div>'; setStatus("OFFLINE"); return; }
+
+  const mine = myTickers().all, set = list ? new Set(list) : null;
+  let rows = cache[ck].rows.filter(r => !set || set.has(r.symbol));
+  rows.sort((a, b) => a.date.localeCompare(b.date) || (b.revenueEstimate || 0) - (a.revenueEstimate || 0));
+  if (!set) rows = rows.filter(r => r.revenueEstimate).slice(0, 200);     // ALL: the largest reporters only
+  if (!rows.length) { view.innerHTML = '<div class="note">No reports in the next ' + days + ' days for this selection.</div>'; setStatus("0 REPORTS"); return; }
+  let html = '<div id="list"><div class="row cols"><span>TIME</span><span>SYMBOL</span><span class="n">EPS EST</span><span class="n">EPS ACT</span><span class="n">REV EST</span></div>', day = "";
+  for (const r of rows) {
+    if (r.date !== day) {
+      day = r.date;
+      html += '<div class="day">' + new Date(day + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" }).toUpperCase() + '</div>';
+    }
+    const beat = r.epsActual != null && r.epsEstimate != null ? (r.epsActual >= r.epsEstimate ? "up" : "dn") : "";
+    html += '<div class="row"><span class="hr">' + (HOUR[r.hour] || "—") + '</span><span class="sym' + (mine.has(r.symbol) ? " mine" : "") + '">' + esc(r.symbol) + '</span>' +
+      '<span class="n">' + eps(r.epsEstimate) + '</span><span class="n ' + beat + '">' + eps(r.epsActual) + '</span><span class="n"><b>' + money(r.revenueEstimate) + '</b></span></div>';
+  }
+  view.innerHTML = html + '</div>';
+  setStatus(rows.length + " REPORTS");
+}
+
+document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; render(); }));
+document.querySelectorAll("[data-days]").forEach(b => b.addEventListener("click", () => { days = +b.dataset.days; render(); }));
+window.addEventListener("storage", e => { if (e.key === FKEY || e.key === WKEY) render(); });   // key or watchlist changed in another panel
+render();
+setInterval(render, 30 * 60 * 1000);
+</script>
+</body>
+</html>

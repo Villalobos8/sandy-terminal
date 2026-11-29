@@ -13,7 +13,7 @@
   /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
   :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
     --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
-    --fs-ui:10px; --fs-text:11px; --ls:1px; }
+    --up:#2ebd85; --fs-ui:10px; --fs-text:11px; --ls:1px; }
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-ui); }
   body { display:flex; flex-direction:column; overflow:hidden; }
@@ -23,7 +23,20 @@
     background:transparent; border:1px solid #000; padding:0 6px; height:16px; cursor:pointer; }
   .bar select option { background:var(--bg); color:var(--txt); font-weight:400; }
   .bar button.on { background:#000; color:var(--amber); }
-  .bar .clk { margin-left:auto; font-weight:400; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .bar #preset { background:#000; color:var(--amber); }
+  #msg { font-weight:400; margin-left:auto; overflow:hidden; text-overflow:ellipsis; }
+
+  /* Market hours strip */
+  #hours { flex:0 0 18px; display:flex; align-items:center; background:var(--hdr); border-bottom:1px solid var(--line);
+    letter-spacing:.5px; white-space:nowrap; overflow:hidden; }
+  #hours .ex { display:inline-flex; align-items:center; gap:5px; padding:0 8px; border-right:1px solid var(--rule); height:100%; cursor:default; }
+  #hours .ex b { color:var(--amber); font-weight:400; }
+  #hours .ex .tm { color:var(--txt); }
+  #hours .ex .st { color:var(--dim); }
+  #hours .dot { width:6px; height:6px; border-radius:50%; background:#444; }
+  #hours .open .dot { background:var(--up); } #hours .open .st { color:var(--up); }
+  #hours .brk .dot { background:var(--amber); } #hours .brk .st { color:var(--amber); }
+
   #wrap { flex:1; overflow-y:auto; overflow-x:hidden; background:var(--line); }
   #wrap::-webkit-scrollbar { width:6px; } #wrap::-webkit-scrollbar-thumb { background:#444; }
   .grid-stack { background:var(--line); }
@@ -33,75 +46,237 @@
   .h b { color:var(--amber); font-weight:400; margin-right:6px; overflow:hidden; text-overflow:ellipsis; }
   .h .x { margin-left:auto; color:var(--dim); cursor:pointer; padding:0 4px; font-size:var(--fs-text); line-height:1; }
   .h .x:hover { color:var(--txt); }
+  /* Slim panels (ticker tapes): a thin drag strip on the left instead of a title bar */
+  .bare .grid-stack-item-content { flex-direction:row; }
+  .bare .h { flex:0 0 10px; height:auto; padding:2px 0 0; justify-content:center; align-items:flex-start;
+    border-bottom:0; border-right:1px solid var(--rule); }
+  .bare .h b { display:none; }
+  .bare .h .x { margin:0; padding:0; font-size:var(--fs-ui); }
   .locked .h { cursor:default; } .locked .h .x { display:none; }
   /* height:0 + min-height:0 let the frame shrink to its panel (iframes otherwise stay at least 150px tall) */
   .grid-stack-item-content iframe { flex:1; width:100%; height:0; min-height:0; border:0; display:block; background:var(--bg); }
+  .bare .grid-stack-item-content iframe { height:auto; width:0; min-width:0; }
   body.dragging iframe { pointer-events:none; }
   .grid-stack > .grid-stack-item > .ui-resizable-se { width:12px; height:12px; right:0; bottom:0; background:none;
     border-right:2px solid var(--amber); border-bottom:2px solid var(--amber); transform:none; opacity:.6; }
   .locked .ui-resizable-se { display:none !important; }
   .grid-stack-placeholder > .placeholder-content { background:rgba(255,159,28,.12) !important; border:1px dashed var(--amber) !important; }
-  #msg { font-weight:400; }
 </style>
 </head>
 <body>
 <div class="bar">
   MARKET TERMINAL &lt;GO&gt;
+  <select id="preset" title="Screen preset"></select>
   <select id="add"><option value="">+ PANEL</option></select>
   <button id="lock">LOCK</button>
-  <button id="reset">RESET</button>
+  <button id="reset" title="Restore this screen's default layout">RESET</button>
   <span id="msg"></span>
-  <span class="clk" id="clk"></span>
 </div>
+<div id="hours"></div>
 <div id="wrap"><div class="grid-stack" id="grid"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
 <script>
 const BASE = "https://villalobos8.github.io/market-dashboard/";
-const tvw = (name, cfg) => "https://www.tradingview-widget.com/embed-widget/" + name + "/?locale=en#" + encodeURIComponent(JSON.stringify(cfg));
-const mini = sym => tvw("mini-symbol-overview", { symbol: sym, width: "100%", height: "100%", locale: "en", dateRange: "1M", colorTheme: "dark", isTransparent: false, autosize: true, largeChartUrl: "" });
 
-// Every panel the terminal can show. Panels with a default position appear on first load;
-// the rest can be added from the + PANEL menu.
-const PANELS = [
-  { id: "ticker",   title: "TICKER",                       src: BASE + "ticker-tape.html",          d: [0, 0, 12, 2] },
-  { id: "crawl",    title: "NEWS CRAWL",                   src: BASE + "news-ticker.html",          d: [0, 2, 12, 2] },
-  { id: "summary",  title: "MARKET SUMMARY · MOST ACTIVE", src: BASE + "market-summary.html",       d: [0, 4, 12, 5] },
-  { id: "chart",    title: "CHART <SPX> · GP",             src: BASE + "advanced-chart.html",       d: [0, 9, 6, 14] },
-  { id: "news",     title: "NEWS WIRE",                    src: BASE + "news-wire.html",            d: [6, 9, 3, 14] },
-  { id: "tech",     title: "TECHNICALS <SPY>",             src: BASE + "technical-analysis.html",   d: [9, 9, 3, 7] },
-  { id: "info",     title: "SYMBOL INFO <SPX>",            src: BASE + "symbol-info.html",          d: [9, 16, 3, 7] },
-  { id: "heatmap",  title: "HEATMAP · S&P 500",            src: BASE + "heatmap.html",              d: [0, 23, 5, 9] },
-  { id: "overview", title: "MARKET OVERVIEW",              src: BASE + "market-overview.html",      d: [5, 23, 4, 9] },
-  { id: "fx",       title: "FX CROSS RATES",               src: BASE + "forex-table.html",          d: [9, 23, 3, 9] },
-  { id: "vix",      title: "VIX",                          src: BASE + "mini-vix.html",             d: [0, 32, 2, 6] },
-  { id: "us10y",    title: "US 10Y",                       src: BASE + "mini-us10y.html",           d: [2, 32, 2, 6] },
-  { id: "dxy",      title: "DXY",                          src: BASE + "mini-dxy.html",             d: [4, 32, 2, 6] },
-  { id: "gold",     title: "GOLD",                         src: BASE + "mini-gold.html",            d: [6, 32, 2, 6] },
-  { id: "oil",      title: "WTI",                          src: BASE + "mini-oil.html",             d: [8, 32, 2, 6] },
-  { id: "eurusd",   title: "EUR/USD",                      src: mini("FX_IDC:EURUSD"),              d: [10, 32, 2, 6] },
-  // Extra panels (hidden by default)
+// ---------- Widget builders (all go through w.html, which adds TradingView's attribution line) ----------
+const W = (w, c) => BASE + "w.html#" + encodeURIComponent(JSON.stringify({ w, c }));
+const mini = (sym, range) => W("mini-symbol-overview", { symbol: sym, dateRange: range || "1M", autosize: true, largeChartUrl: "" });
+const tape = syms => W("ticker-tape", { symbols: syms.map(([s, t]) => ({ proName: s, title: t })), showSymbolLogo: true, displayMode: "adaptive" });
+const chart = sym => W("advanced-chart", { autosize: true, symbol: sym, interval: "D", timezone: "Europe/Paris", theme: "dark", style: "1",
+  backgroundColor: "#000000", allow_symbol_change: true, calendar: false, support_host: "https://www.tradingview.com" });
+const overview = groups => W("market-overview", { dateRange: "12M", showChart: true, showSymbolLogo: true, showFloatingTooltip: false,
+  tabs: groups.map(g => ({ title: g.name, symbols: g.syms.map(([s, d]) => ({ s, d })) })) });
+const quotes = groups => W("market-quotes", { showSymbolLogo: true,
+  symbolsGroups: groups.map(g => ({ name: g.name, symbols: g.syms.map(([s, d]) => ({ name: s, displayName: d })) })) });
+const techs = sym => W("technical-analysis", { interval: "1D", symbol: sym, showIntervalTabs: true, displayMode: "single" });
+const fxHeat = cur => W("forex-heat-map", { currencies: cur });
+const short = s => s.split(":").pop();
+
+// ---------- Panels that can be added on any screen from + PANEL ----------
+const EXTRAS = [
+  { id: "watch",    title: "WATCHLIST · PORTFOLIO",        src: BASE + "watchlist.html",            s: [3, 9] },
+  { id: "pizza",    title: "PIZZINT · PENTAGON PIZZA INDEX", src: BASE + "pizza.html",              s: [5, 16] },
+  { id: "poly",     title: "POLYMARKET",                   src: BASE + "polymarket.html",           s: [5, 16] },
+  { id: "earn",     title: "EARNINGS",                     src: BASE + "earnings.html",             s: [3, 9] },
+  { id: "news",     title: "NEWS WIRE",                    src: BASE + "news-wire.html",            s: [3, 12] },
+  { id: "crawl",    title: "NEWS CRAWL",                   src: BASE + "news-ticker.html",          s: [12, 2], bare: true },
+  { id: "tv",       title: "TV WALL",                      src: BASE + "tv-wall.html",              s: [6, 10] },
   { id: "calendar", title: "ECO CALENDAR",                 src: BASE + "calendar.html",             s: [4, 10] },
   { id: "screener", title: "EQUITY SCREENER",              src: BASE + "screener.html",             s: [6, 9] },
-  { id: "ctv",      title: "CTV WATCH · TTD / MGNI / PUBM / NFLX", src: BASE + "ctv-watch.html",    s: [4, 9] },
-  { id: "tv",       title: "TV WALL",                      src: BASE + "tv-wall.html",              s: [6, 10] },
   { id: "ecomap",   title: "WORLD ECONOMICS",              src: BASE + "economic-map.html",         s: [6, 9] },
   { id: "world",    title: "WORLD EQUITY INDICES",         src: BASE + "world-market-summary.html", s: [6, 9] },
+  { id: "heatmap",  title: "HEATMAP · S&P 500",            src: BASE + "heatmap.html",              s: [5, 9] },
+  { id: "fx",       title: "FX CROSS RATES",               src: BASE + "forex-table.html",          s: [3, 9] },
+  { id: "info",     title: "SYMBOL INFO <SPX>",            src: BASE + "symbol-info.html",          s: [3, 7] },
+  { id: "ctv",      title: "CTV WATCH · TTD / MGNI / PUBM / NFLX", src: BASE + "ctv-watch.html",    s: [4, 9] },
   { id: "btc",      title: "BTC/USD",                      src: mini("BITSTAMP:BTCUSD"),            s: [2, 6] },
   { id: "eurgbp",   title: "EUR/GBP",                      src: mini("FX_IDC:EURGBP"),              s: [2, 6] },
   { id: "cac",      title: "CAC 40",                       src: mini("EURONEXT:PX1"),               s: [2, 6] },
   { id: "dax",      title: "DAX",                          src: mini("XETR:DAX"),                   s: [2, 6] }
 ];
-const BY_ID = Object.fromEntries(PANELS.map(p => [p.id, p]));
-const ROWS = 38;          // the default layout fills exactly 38 rows of the visible height
-const KEY = "mt-layout-v2";   // bumped when the default layout changes, so old saved layouts start fresh
 
-// Browser storage can be unavailable inside some embeds; the layout then simply isn't remembered.
-const store = {
-  get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } },
-  set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) {} },
-  clear() { try { localStorage.removeItem(KEY); } catch (e) {} }
+// ---------- MAIN screen ----------
+const MAIN = [
+  { id: "ticker",   title: "TICKER",                       src: BASE + "ticker-tape.html",          d: [0, 0, 12, 2], bare: true },
+  { id: "crawl",    title: "NEWS CRAWL",                   src: BASE + "news-ticker.html",          d: [0, 2, 12, 2], bare: true },
+  { id: "summary",  title: "MARKET SUMMARY · MOST ACTIVE", src: BASE + "market-summary.html",       d: [0, 4, 12, 5] },
+  { id: "chart",    title: "CHART <SPX> · GP",             src: BASE + "advanced-chart.html",       d: [0, 9, 6, 14] },
+  { id: "news",     title: "NEWS WIRE",                    src: BASE + "news-wire.html",            d: [6, 9, 3, 14] },
+  { id: "tech",     title: "TECHNICALS <SPY>",             src: BASE + "technical-analysis.html",   d: [9, 9, 3, 7] },
+  { id: "earn",     title: "EARNINGS",                     src: BASE + "earnings.html",             d: [9, 16, 3, 7] },
+  { id: "heatmap",  title: "HEATMAP · S&P 500",            src: BASE + "heatmap.html",              d: [0, 23, 5, 9] },
+  { id: "overview", title: "MARKET OVERVIEW",              src: BASE + "market-overview.html",      d: [5, 23, 4, 9] },
+  { id: "watch",    title: "WATCHLIST · PORTFOLIO",        src: BASE + "watchlist.html",            d: [9, 23, 3, 9] },
+  { id: "vix",      title: "VIX",                          src: BASE + "mini-vix.html",             d: [0, 32, 2, 6] },
+  { id: "us10y",    title: "US 10Y",                       src: BASE + "mini-us10y.html",           d: [2, 32, 2, 6] },
+  { id: "dxy",      title: "DXY",                          src: BASE + "mini-dxy.html",             d: [4, 32, 2, 6] },
+  { id: "gold",     title: "GOLD",                         src: BASE + "mini-gold.html",            d: [6, 32, 2, 6] },
+  { id: "oil",      title: "WTI",                          src: BASE + "mini-oil.html",             d: [8, 32, 2, 6] },
+  { id: "eurusd",   title: "EUR/USD",                      src: mini("FX_IDC:EURUSD"),              d: [10, 32, 2, 6] }
+];
+
+// ---------- Sector presets ----------
+// Each preset fills the same screen template: ticker tape, news crawl, chart of the lead symbol,
+// overview and quotes of every group, technicals, one side chart, news wire, earnings for the
+// US-listed names, and six mini charts. "slots" swaps a template panel for something else.
+const ECO_CAL = { title: "ECO CALENDAR", src: BASE + "calendar.html" };
+const PRESETS = {
+  INTEL: { label: "INTEL", panels: [
+    { id: "crawl", title: "NEWS CRAWL",                     src: BASE + "news-ticker.html", d: [0, 0, 12, 2], bare: true },
+    { id: "pizza", title: "PIZZINT · PENTAGON PIZZA INDEX", src: BASE + "pizza.html",       d: [0, 2, 5, 18] },
+    { id: "poly",  title: "POLYMARKET",                     src: BASE + "polymarket.html",  d: [5, 2, 7, 18] },
+    { id: "news",  title: "NEWS WIRE",                      src: BASE + "news-wire.html",   d: [0, 20, 4, 18] },
+    { id: "tv",    title: "TV WALL",                        src: BASE + "tv-wall.html",     d: [4, 20, 8, 18] }] },
+
+  INDUSTRIAL: { label: "INDUSTRIAL MFG", lead: "AMEX:XLI", tech: "AMEX:XLI", side: ["CAPITALCOM:COPPER", "COPPER"],
+    groups: [
+      { name: "US", syms: [["NYSE:CAT", "Caterpillar"], ["NYSE:DE", "Deere"], ["NASDAQ:HON", "Honeywell"], ["NYSE:GE", "GE Aerospace"], ["NYSE:ETN", "Eaton"],
+                           ["NYSE:EMR", "Emerson"], ["NYSE:PH", "Parker-Hannifin"], ["NYSE:ROK", "Rockwell"], ["NYSE:ITW", "Illinois Tool Works"], ["NYSE:MMM", "3M"]] },
+      { name: "EUROPE", syms: [["XETR:SIE", "Siemens"], ["EURONEXT:SU", "Schneider"], ["SIX:ABBN", "ABB"], ["EURONEXT:AIR", "Airbus"], ["LSE:RR.", "Rolls-Royce"]] },
+      { name: "ETFs", syms: [["AMEX:XLI", "Industrials SPDR"], ["AMEX:XLB", "Materials SPDR"]] }],
+    minis: [["NYSE:CAT", "CAT"], ["NYSE:DE", "DEERE"], ["NASDAQ:HON", "HONEYWELL"], ["NYSE:ETN", "EATON"], ["XETR:SIE", "SIEMENS"], ["EURONEXT:SU", "SCHNEIDER"]] },
+
+  COMMODITIES: { label: "COMMODITIES", lead: "TVC:GOLD", tech: "AMEX:DBC", side: ["TVC:UKOIL", "BRENT"],
+    groups: [
+      { name: "METALS", syms: [["TVC:GOLD", "Gold"], ["TVC:SILVER", "Silver"], ["TVC:PLATINUM", "Platinum"], ["CAPITALCOM:COPPER", "Copper"]] },
+      { name: "ENERGY", syms: [["TVC:USOIL", "WTI"], ["TVC:UKOIL", "Brent"], ["CAPITALCOM:NATURALGAS", "Natural gas"]] },
+      { name: "AGRI", syms: [["AMEX:WEAT", "Wheat ETF"], ["AMEX:CORN", "Corn ETF"], ["AMEX:SOYB", "Soybean ETF"], ["AMEX:DBA", "Agriculture ETF"]] },
+      { name: "BROAD", syms: [["AMEX:DBC", "Commodity index ETF"], ["AMEX:GLD", "Gold ETF"], ["AMEX:USO", "Oil ETF"]] }],
+    minis: [["TVC:GOLD", "GOLD"], ["TVC:SILVER", "SILVER"], ["TVC:USOIL", "WTI"], ["CAPITALCOM:NATURALGAS", "NAT GAS"], ["CAPITALCOM:COPPER", "COPPER"], ["AMEX:WEAT", "WHEAT"]],
+    slots: { earn: ECO_CAL } },
+
+  MACRO: { label: "MACRO", lead: "FOREXCOM:SPXUSD", tech: "AMEX:SPY", side: ["CAPITALCOM:DXY", "DXY"],
+    groups: [
+      { name: "INDICES", syms: [["FOREXCOM:SPXUSD", "S&P 500"], ["FOREXCOM:NSXUSD", "Nasdaq 100"], ["FOREXCOM:DJI", "Dow 30"], ["CAPITALCOM:EU50", "Euro Stoxx 50"],
+                                ["XETR:DAX", "DAX"], ["EURONEXT:PX1", "CAC 40"], ["FOREXCOM:UKXGBP", "FTSE 100"], ["FOREXCOM:JPXJPY", "Japan 225"]] },
+      { name: "RATES", syms: [["FRED:DGS2", "US 2Y yield"], ["FRED:DGS10", "US 10Y yield"], ["FRED:DGS30", "US 30Y yield"], ["NASDAQ:IEF", "7-10Y Treasury ETF"], ["NASDAQ:TLT", "20Y+ Treasury ETF"]] },
+      { name: "RISK", syms: [["CAPITALCOM:VIX", "VIX"], ["CAPITALCOM:DXY", "Dollar index"], ["TVC:GOLD", "Gold"], ["TVC:USOIL", "WTI"], ["BITSTAMP:BTCUSD", "Bitcoin"]] }],
+    minis: [["CAPITALCOM:VIX", "VIX"], ["CAPITALCOM:DXY", "DXY"], ["FRED:DGS10", "US 10Y", "12M"], ["TVC:GOLD", "GOLD"], ["TVC:USOIL", "WTI"], ["FX_IDC:EURUSD", "EUR/USD"]],
+    slots: { earn: ECO_CAL } },
+
+  FX: { label: "FX", lead: "FX_IDC:EURUSD", tech: "FX:EURUSD", side: ["CAPITALCOM:DXY", "DXY"],
+    groups: [
+      { name: "MAJORS", syms: [["FX_IDC:EURUSD", "EUR/USD"], ["FX_IDC:GBPUSD", "GBP/USD"], ["FX_IDC:USDJPY", "USD/JPY"], ["FX_IDC:USDCHF", "USD/CHF"],
+                               ["FX_IDC:AUDUSD", "AUD/USD"], ["FX_IDC:USDCAD", "USD/CAD"], ["FX_IDC:NZDUSD", "NZD/USD"]] },
+      { name: "CROSSES", syms: [["FX_IDC:EURGBP", "EUR/GBP"], ["FX_IDC:EURJPY", "EUR/JPY"], ["FX_IDC:EURCHF", "EUR/CHF"], ["FX_IDC:GBPJPY", "GBP/JPY"], ["FX_IDC:AUDJPY", "AUD/JPY"]] },
+      { name: "EM", syms: [["FX_IDC:USDBRL", "USD/BRL"], ["FX_IDC:USDMXN", "USD/MXN"], ["FX_IDC:USDCNY", "USD/CNY"], ["FX_IDC:USDINR", "USD/INR"],
+                           ["FX_IDC:USDZAR", "USD/ZAR"], ["FX_IDC:USDTRY", "USD/TRY"]] }],
+    minis: [["FX_IDC:EURUSD", "EUR/USD"], ["FX_IDC:GBPUSD", "GBP/USD"], ["FX_IDC:USDJPY", "USD/JPY"], ["FX_IDC:USDCHF", "USD/CHF"], ["FX_IDC:USDBRL", "USD/BRL"], ["FX_IDC:USDMXN", "USD/MXN"]],
+    slots: { quotes: { title: "FX HEAT MAP", src: fxHeat(["EUR", "USD", "JPY", "GBP", "CHF", "AUD", "CAD", "CNY"]) }, earn: ECO_CAL } },
+
+  DEFENSE: { label: "DEFENSE", lead: "AMEX:ITA", tech: "AMEX:ITA", side: ["XETR:RHM", "RHEINMETALL"],
+    groups: [
+      { name: "US", syms: [["NYSE:LMT", "Lockheed Martin"], ["NYSE:RTX", "RTX"], ["NYSE:NOC", "Northrop Grumman"], ["NYSE:GD", "General Dynamics"], ["NYSE:LHX", "L3Harris"],
+                           ["NYSE:HII", "Huntington Ingalls"], ["NYSE:LDOS", "Leidos"], ["NASDAQ:KTOS", "Kratos"], ["NASDAQ:AVAV", "AeroVironment"], ["NASDAQ:PLTR", "Palantir"]] },
+      { name: "EUROPE", syms: [["XETR:RHM", "Rheinmetall"], ["LSE:BA.", "BAE Systems"], ["EURONEXT:HO", "Thales"], ["EURONEXT:SAF", "Safran"], ["MIL:LDO", "Leonardo"],
+                               ["XETR:HAG", "Hensoldt"], ["EURONEXT:AIR", "Airbus"], ["LSE:RR.", "Rolls-Royce"]] },
+      { name: "ETFs", syms: [["AMEX:ITA", "US Aerospace & Defense"], ["AMEX:XAR", "SPDR Aerospace & Defense"], ["AMEX:PPA", "Invesco Aerospace & Defense"]] }],
+    minis: [["NYSE:LMT", "LOCKHEED"], ["NYSE:RTX", "RTX"], ["NYSE:NOC", "NORTHROP"], ["XETR:RHM", "RHEINMETALL"], ["LSE:BA.", "BAE"], ["EURONEXT:HO", "THALES"]] },
+
+  ENERGY: { label: "ENERGY", lead: "AMEX:XLE", tech: "AMEX:XLE", side: ["TVC:UKOIL", "BRENT"],
+    groups: [
+      { name: "MAJORS", syms: [["NYSE:XOM", "ExxonMobil"], ["NYSE:CVX", "Chevron"], ["NYSE:COP", "ConocoPhillips"], ["LSE:SHEL", "Shell"], ["LSE:BP.", "BP"],
+                               ["EURONEXT:TTE", "TotalEnergies"], ["MIL:ENI", "Eni"]] },
+      { name: "E&P · MIDSTREAM", syms: [["NYSE:EOG", "EOG"], ["NYSE:OXY", "Occidental"], ["NYSE:SLB", "SLB"], ["NYSE:PSX", "Phillips 66"], ["NYSE:MPC", "Marathon Petroleum"], ["NYSE:KMI", "Kinder Morgan"]] },
+      { name: "CLEAN", syms: [["NYSE:NEE", "NextEra"], ["NASDAQ:ENPH", "Enphase"], ["NASDAQ:FSLR", "First Solar"], ["NASDAQ:ICLN", "Clean Energy ETF"]] },
+      { name: "BENCHMARKS", syms: [["TVC:USOIL", "WTI"], ["TVC:UKOIL", "Brent"], ["CAPITALCOM:NATURALGAS", "Natural gas"]] }],
+    minis: [["TVC:USOIL", "WTI"], ["TVC:UKOIL", "BRENT"], ["CAPITALCOM:NATURALGAS", "NAT GAS"], ["NYSE:XOM", "EXXON"], ["NYSE:CVX", "CHEVRON"], ["LSE:SHEL", "SHELL"]] },
+
+  MINING: { label: "MINING", lead: "AMEX:XME", tech: "AMEX:GDX", side: ["CAPITALCOM:COPPER", "COPPER"],
+    groups: [
+      { name: "DIVERSIFIED", syms: [["NYSE:BHP", "BHP"], ["NYSE:RIO", "Rio Tinto"], ["NYSE:VALE", "Vale"], ["NYSE:FCX", "Freeport-McMoRan"], ["LSE:GLEN", "Glencore"], ["LSE:AAL", "Anglo American"]] },
+      { name: "GOLD · SILVER", syms: [["NYSE:NEM", "Newmont"], ["NYSE:AEM", "Agnico Eagle"], ["NYSE:WPM", "Wheaton Precious"], ["NYSE:FNV", "Franco-Nevada"], ["AMEX:GDX", "Gold miners ETF"]] },
+      { name: "BATTERY · URANIUM", syms: [["NYSE:ALB", "Albemarle"], ["NYSE:SQM", "SQM"], ["NYSE:MP", "MP Materials"], ["NYSE:CCJ", "Cameco"], ["AMEX:URA", "Uranium ETF"], ["AMEX:LIT", "Lithium ETF"]] },
+      { name: "METALS", syms: [["TVC:GOLD", "Gold"], ["TVC:SILVER", "Silver"], ["CAPITALCOM:COPPER", "Copper"], ["TVC:PLATINUM", "Platinum"]] }],
+    minis: [["TVC:GOLD", "GOLD"], ["CAPITALCOM:COPPER", "COPPER"], ["NYSE:BHP", "BHP"], ["NYSE:RIO", "RIO TINTO"], ["NYSE:FCX", "FREEPORT"], ["NYSE:NEM", "NEWMONT"]] },
+
+  QUANTUM: { label: "QUANTUM", lead: "NYSE:IONQ", tech: "NASDAQ:QTUM", side: ["NYSE:IBM", "IBM"],
+    groups: [
+      { name: "PURE PLAYS", syms: [["NYSE:IONQ", "IonQ"], ["NASDAQ:RGTI", "Rigetti"], ["NASDAQ:QBTS", "D-Wave"], ["NASDAQ:QUBT", "Quantum Computing Inc"],
+                                   ["NASDAQ:ARQQ", "Arqit"], ["NASDAQ:LAES", "SEALSQ"]] },
+      { name: "PLATFORMS", syms: [["NYSE:IBM", "IBM"], ["NASDAQ:GOOGL", "Alphabet"], ["NASDAQ:MSFT", "Microsoft"], ["NASDAQ:HON", "Honeywell (Quantinuum)"],
+                                  ["NASDAQ:NVDA", "Nvidia"], ["NASDAQ:AMZN", "Amazon"]] },
+      { name: "ETF", syms: [["NASDAQ:QTUM", "Quantum & ML ETF"]] }],
+    minis: [["NYSE:IONQ", "IONQ"], ["NASDAQ:RGTI", "RIGETTI"], ["NASDAQ:QBTS", "D-WAVE"], ["NASDAQ:QUBT", "QCI"], ["NYSE:IBM", "IBM"], ["NASDAQ:GOOGL", "ALPHABET"]] },
+
+  CRYPTOGRAPHY: { label: "CRYPTOGRAPHY", lead: "NASDAQ:CRWD", tech: "NASDAQ:CIBR", side: ["BITSTAMP:BTCUSD", "BTC/USD"],
+    groups: [
+      { name: "CYBERSECURITY", syms: [["NASDAQ:CRWD", "CrowdStrike"], ["NASDAQ:PANW", "Palo Alto Networks"], ["NASDAQ:FTNT", "Fortinet"], ["NYSE:NET", "Cloudflare"],
+                                      ["NASDAQ:ZS", "Zscaler"], ["NASDAQ:OKTA", "Okta"], ["NASDAQ:CHKP", "Check Point"], ["NYSE:S", "SentinelOne"]] },
+      { name: "POST-QUANTUM · ETFs", syms: [["NASDAQ:ARQQ", "Arqit"], ["NASDAQ:LAES", "SEALSQ"], ["NASDAQ:CIBR", "Cybersecurity ETF"], ["AMEX:HACK", "Cyber ETF (HACK)"]] },
+      { name: "CRYPTO ASSETS", syms: [["BITSTAMP:BTCUSD", "Bitcoin"], ["BITSTAMP:ETHUSD", "Ether"], ["COINBASE:SOLUSD", "Solana"], ["BITSTAMP:XRPUSD", "XRP"]] }],
+    minis: [["NASDAQ:CRWD", "CROWDSTRIKE"], ["NASDAQ:PANW", "PALO ALTO"], ["NYSE:NET", "CLOUDFLARE"], ["NASDAQ:ZS", "ZSCALER"], ["BITSTAMP:BTCUSD", "BTC/USD"], ["BITSTAMP:ETHUSD", "ETH/USD"]] },
+
+  AI: { label: "AI", lead: "NASDAQ:NVDA", tech: "NASDAQ:SMH", side: ["NASDAQ:SMH", "SEMIS ETF"],
+    groups: [
+      { name: "CHIPS", syms: [["NASDAQ:NVDA", "Nvidia"], ["NASDAQ:AMD", "AMD"], ["NASDAQ:AVGO", "Broadcom"], ["NYSE:TSM", "TSMC"], ["NASDAQ:ASML", "ASML"],
+                              ["NASDAQ:ARM", "Arm"], ["NASDAQ:MU", "Micron"]] },
+      { name: "HYPERSCALERS", syms: [["NASDAQ:MSFT", "Microsoft"], ["NASDAQ:GOOGL", "Alphabet"], ["NASDAQ:AMZN", "Amazon"], ["NASDAQ:META", "Meta"], ["NYSE:ORCL", "Oracle"]] },
+      { name: "INFRA · SOFTWARE", syms: [["NASDAQ:PLTR", "Palantir"], ["NYSE:VRT", "Vertiv"], ["NYSE:ANET", "Arista"], ["NASDAQ:SMCI", "Super Micro"], ["NYSE:SNOW", "Snowflake"]] },
+      { name: "ETFs", syms: [["NASDAQ:SMH", "Semiconductor ETF"], ["NASDAQ:BOTZ", "Robotics & AI ETF"], ["NASDAQ:AIQ", "AI & Tech ETF"]] }],
+    minis: [["NASDAQ:NVDA", "NVIDIA"], ["NASDAQ:MSFT", "MICROSOFT"], ["NASDAQ:GOOGL", "ALPHABET"], ["NASDAQ:AVGO", "BROADCOM"], ["NYSE:TSM", "TSMC"], ["NASDAQ:PLTR", "PALANTIR"]] }
 };
+const PRESET_NAMES = ["MAIN", ...Object.keys(PRESETS)];
+
+function presetPanels(P) {
+  if (P.panels) return P.panels;                    // a screen with its own layout instead of the template
+  const all = P.groups.flatMap(g => g.syms);
+  const us = [...new Set(all.filter(([s]) => /^(NYSE|NASDAQ|AMEX):/.test(s)).map(([s]) => short(s)))];
+  const slot = (id, def) => Object.assign({ id }, def, (P.slots || {})[id] || {});
+  return [
+    slot("tape",     { title: "TICKER · " + P.label, src: tape(all.slice(0, 18)), d: [0, 0, 12, 2], bare: true }),
+    { id: "crawl",     title: "NEWS CRAWL", src: BASE + "news-ticker.html", d: [0, 2, 12, 2], bare: true },
+    slot("chart",    { title: "CHART <" + short(P.lead) + ">", src: chart(P.lead), d: [0, 4, 5, 15] }),
+    slot("overview", { title: P.label + " · OVERVIEW", src: overview(P.groups), d: [5, 4, 4, 15] }),
+    slot("tech",     { title: "TECHNICALS <" + short(P.tech) + ">", src: techs(P.tech), d: [9, 4, 3, 8] }),
+    slot("side",     { title: P.side[1], src: mini(P.side[0], P.side[2]), d: [9, 12, 3, 7] }),
+    slot("quotes",   { title: P.label + " · QUOTES", src: quotes(P.groups), d: [0, 19, 5, 13] }),
+    { id: "news",      title: "NEWS WIRE", src: BASE + "news-wire.html", d: [5, 19, 4, 13] },
+    slot("earn",     { title: "EARNINGS · " + P.label, src: BASE + "earnings.html#tickers=" + us.join(","), d: [9, 19, 3, 13] }),
+    ...P.minis.map(([s, t, r], i) => ({ id: "m" + i, title: t, src: mini(s, r), d: [i * 2, 32, 2, 6] }))
+  ];
+}
+
+function panelsFor(name) {
+  const base = name === "MAIN" ? MAIN : presetPanels(PRESETS[name]);
+  const ids = new Set(base.map(p => p.id));
+  return base.concat(EXTRAS.filter(p => !ids.has(p.id)));
+}
+
+// ---------- Layout storage (one saved layout per screen) ----------
+const ROWS = 38;                 // every default layout fills exactly 38 rows of the visible height
+const KEY = "mt-layout-v3";      // bumped when default layouts change, so old saved layouts start fresh
+const PKEY = "mt-preset";
+const ls = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
+let preset = ls.get(PKEY);
+if (!PRESET_NAMES.includes(preset)) preset = "MAIN";
+let PANELS = [], BY_ID = {}, busy = false;
+const layoutKey = () => preset === "MAIN" ? KEY : KEY + ":" + preset;
 
 const wrap = document.getElementById("wrap");
 const cell = () => Math.max(18, Math.floor((wrap.clientHeight - 1) / ROWS));
@@ -110,48 +285,62 @@ const grid = GridStack.init({
   handle: ".h", resizable: { handles: "se" }, disableOneColumnMode: true, columnOpts: { breakpoints: [] }
 }, "#grid");
 
-function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
 
 function addPanel(id, pos) {
   const p = BY_ID[id];
   if (!p || grid.engine.nodes.some(n => n.id === id)) return;
   const el = document.createElement("div");
-  el.className = "grid-stack-item";
-  el.innerHTML = '<div class="grid-stack-item-content"><div class="h"><b>' + esc(p.title) + '</b><span class="x" title="Close panel">×</span></div>' +
-                 '<iframe src="' + p.src + '" loading="lazy" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe></div>';
+  el.className = "grid-stack-item" + (p.bare ? " bare" : "");
+  el.innerHTML = '<div class="grid-stack-item-content"><div class="h" title="' + esc(p.title) + '"><b>' + esc(p.title) + '</b><span class="x" title="Close panel">×</span></div>' +
+                 '<iframe src="' + esc(p.src) + '" loading="lazy" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe></div>';
   el.querySelector(".x").addEventListener("click", () => { grid.removeWidget(el); save(); refreshMenu(); });
   const o = pos || (p.d ? { x: p.d[0], y: p.d[1], w: p.d[2], h: p.d[3] } : { w: p.s[0], h: p.s[1], autoPosition: true });
   grid.addWidget(el, { id, ...o });
 }
 
-function save() { store.set(grid.save(false).map(n => ({ id: n.id, x: n.x, y: n.y, w: n.w, h: n.h }))); }
+function save() {
+  if (busy) return;
+  ls.set(layoutKey(), grid.save(false).map(n => ({ id: n.id, x: n.x, y: n.y, w: n.w, h: n.h })));
+}
 
 function refreshMenu() {
   const shown = new Set(grid.engine.nodes.map(n => n.id));
-  const sel = document.getElementById("add");
-  sel.innerHTML = '<option value="">+ PANEL</option>' +
+  document.getElementById("add").innerHTML = '<option value="">+ PANEL</option>' +
     PANELS.filter(p => !shown.has(p.id)).map(p => '<option value="' + p.id + '">' + esc(p.title) + '</option>').join("");
 }
 
 function loadLayout() {
-  const saved = store.get();
+  busy = true;
+  PANELS = panelsFor(preset);
+  BY_ID = Object.fromEntries(PANELS.map(p => [p.id, p]));
+  grid.removeAll();
+  const saved = ls.get(layoutKey());
   grid.batchUpdate();
   if (Array.isArray(saved) && saved.length) saved.forEach(n => addPanel(n.id, { x: n.x, y: n.y, w: n.w, h: n.h }));
   else PANELS.filter(p => p.d).forEach(p => addPanel(p.id));
   grid.batchUpdate(false);
+  busy = false;
   refreshMenu();
+  wrap.scrollTop = 0;
 }
 
 grid.on("change", save);
 grid.on("dragstart resizestart", () => document.body.classList.add("dragging"));
 grid.on("dragstop resizestop", () => { document.body.classList.remove("dragging"); save(); });
 
+const presetSel = document.getElementById("preset");
+presetSel.innerHTML = PRESET_NAMES.map(n => '<option value="' + n + '">' + (n === "MAIN" ? "MAIN" : PRESETS[n].label) + '</option>').join("");
+presetSel.value = preset;
+presetSel.addEventListener("change", () => { preset = presetSel.value; ls.set(PKEY, preset); loadLayout(); });
+
 document.getElementById("add").addEventListener("change", e => {
-  if (!e.target.value) return;
-  addPanel(e.target.value);
+  const id = e.target.value;
+  if (!id) return;
+  addPanel(id);
   save(); refreshMenu();
-  const last = grid.engine.nodes.find(n => n.id === e.target.value);
-  if (last && last.el) last.el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  const node = grid.engine.nodes.find(n => n.id === id);
+  if (node && node.el) node.el.scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
 
 const lockBtn = document.getElementById("lock");
@@ -164,21 +353,68 @@ lockBtn.addEventListener("click", () => {
   lockBtn.textContent = locked ? "LOCKED" : "LOCK";
 });
 
-document.getElementById("reset").addEventListener("click", () => {
-  store.clear();
-  grid.removeAll();
-  loadLayout();
-  save();
-});
+document.getElementById("reset").addEventListener("click", () => { ls.del(layoutKey()); loadLayout(); save(); });
 
 window.addEventListener("resize", () => grid.cellHeight(cell()));
 
-function tick() {
-  const d = new Date(), f = z => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: z });
-  document.getElementById("clk").textContent = "NY " + f("America/New_York") + "  LDN " + f("Europe/London") + "  PAR " + f("Europe/Paris") +
-    "  DXB " + f("Asia/Dubai") + "  SGP " + f("Asia/Singapore") + "  TYO " + f("Asia/Tokyo");
+// ---------- Market hours strip ----------
+// Regular sessions in each exchange's local time (lunch breaks as two sessions). Public holidays are not included.
+const usDST = d => /EDT/.test(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "short" }).format(d));
+const EXCH = [
+  { c: "NYSE",  n: "New York (NYSE / Nasdaq)", tz: "America/New_York",    s: [["09:30", "16:00"]] },
+  { c: "TSX",   n: "Toronto",                  tz: "America/Toronto",     s: [["09:30", "16:00"]] },
+  { c: "B3",    n: "São Paulo",                tz: "America/Sao_Paulo",   s: d => [["10:00", usDST(d) ? "16:55" : "17:55"]] },
+  { c: "LSE",   n: "London",                   tz: "Europe/London",       s: [["08:00", "16:30"]] },
+  { c: "PAR",   n: "Euronext Paris",           tz: "Europe/Paris",        s: [["09:00", "17:30"]] },
+  { c: "XETRA", n: "Frankfurt (Xetra)",        tz: "Europe/Berlin",       s: [["09:00", "17:30"]] },
+  { c: "DFM",   n: "Dubai",                    tz: "Asia/Dubai",          s: [["10:00", "15:00"]] },
+  { c: "NSE",   n: "Mumbai (NSE)",             tz: "Asia/Kolkata",        s: [["09:15", "15:30"]] },
+  { c: "SSE",   n: "Shanghai",                 tz: "Asia/Shanghai",       s: [["09:30", "11:30"], ["13:00", "15:00"]] },
+  { c: "HKEX",  n: "Hong Kong",                tz: "Asia/Hong_Kong",      s: [["09:30", "12:00"], ["13:00", "16:00"]] },
+  { c: "SGX",   n: "Singapore",                tz: "Asia/Singapore",      s: [["09:00", "12:00"], ["13:00", "17:00"]] },
+  { c: "TSE",   n: "Tokyo",                    tz: "Asia/Tokyo",          s: [["09:00", "11:30"], ["12:30", "15:30"]] },
+  { c: "ASX",   n: "Sydney",                   tz: "Australia/Sydney",    s: [["10:00", "16:00"]] }
+];
+const DAYS = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 0 };
+const mins = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+const dur = m => m >= 1440 ? Math.floor(m / 1440) + "D" + String(Math.floor(m % 1440 / 60)).padStart(2, "0") + "H"
+                           : Math.floor(m / 60) + "H" + String(m % 60).padStart(2, "0");
+
+function status(ex, now) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: ex.tz, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(now).map(p => [p.type, p.value]));
+  const m = Number(parts.hour) * 60 + Number(parts.minute), wd = DAYS[parts.weekday];
+  const sess = (typeof ex.s === "function" ? ex.s(now) : ex.s).map(([a, b]) => [mins(a), mins(b)]);
+  const time = parts.hour + ":" + parts.minute;
+  const weekday = wd >= 1 && wd <= 5;
+  if (weekday) {
+    for (const [a, b] of sess) if (m >= a && m < b) return { cls: "open", time, txt: "CLOSES " + dur(b - m) };
+  }
+  for (let d = 0; d < 8; d++) {                       // next opening, today or a later weekday
+    const day = (wd + d) % 7;
+    if (day < 1 || day > 5) continue;
+    for (const [a] of sess) {
+      const t = d * 1440 + a - m;
+      if (t > 0) {
+        const brk = weekday && d === 0 && m >= sess[0][1];   // between morning and afternoon sessions
+        return { cls: brk ? "brk" : "", time, txt: (brk ? "LUNCH · " : "OPENS ") + dur(t) };
+      }
+    }
+  }
+  return { cls: "", time, txt: "CLOSED" };
 }
-tick(); setInterval(tick, 30000);
+
+const hoursEl = document.getElementById("hours");
+function drawHours() {
+  const now = new Date();
+  hoursEl.innerHTML = EXCH.map(ex => {
+    const st = status(ex, now);
+    const sess = (typeof ex.s === "function" ? ex.s(now) : ex.s).map(x => x.join("–")).join(", ");
+    return '<span class="ex ' + st.cls + '" title="' + esc(ex.n + " · " + sess + " local time · holidays not shown") + '"><b>' + ex.c +
+           '</b><span class="tm">' + st.time + '</span><span class="dot"></span><span class="st">' + st.txt + '</span></span>';
+  }).join("");
+}
+drawHours(); setInterval(drawHours, 20000);
 
 loadLayout();
 </script>

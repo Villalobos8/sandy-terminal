@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>PizzINT · Pentagon Pizza Index</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
+  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
+    --fs-ui:10px; --fs-text:11px; --ls:1px; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:3px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; margin-right:6px; }
+  header a { color:var(--dim); border:1px solid var(--line); padding:1px 6px; text-decoration:none; }
+  header a:hover { color:var(--txt); }
+  #status { margin-left:auto; color:var(--dim); }
+  #main { flex:1; overflow-y:auto; }
+  #main::-webkit-scrollbar { width:6px; } #main::-webkit-scrollbar-thumb { background:#444; }
+  canvas { image-rendering:pixelated; image-rendering:crisp-edges; display:block; }
+
+  /* DOUGHCON block */
+  .dc { display:flex; align-items:center; gap:12px; padding:8px 10px; border-bottom:1px solid var(--line); background:var(--hdr); }
+  .dc .lvl { display:flex; gap:3px; }
+  .dc .lvl span { width:30px; height:30px; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14px;
+    color:#000; opacity:.18; box-shadow:inset -3px -3px 0 rgba(0,0,0,.35), inset 3px 3px 0 rgba(255,255,255,.25); }
+  .dc .lvl span.on { opacity:1; outline:2px solid #fff; outline-offset:1px; }
+  .dc .txt b { display:block; font-size:16px; letter-spacing:2px; }
+  .dc .txt i { font-style:normal; color:var(--dim); font-size:var(--fs-ui); letter-spacing:var(--ls); }
+
+  /* Slices */
+  .slices { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:1px; background:var(--line); border-bottom:1px solid var(--line); }
+  .card { background:var(--bg); padding:8px; display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; }
+  .card .nm { font-size:var(--fs-ui); letter-spacing:var(--ls); color:var(--txt); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  .card .st { font-size:var(--fs-ui); font-weight:700; letter-spacing:2px; padding:0 5px; color:#000; }
+  .card .num { font-size:20px; font-weight:700; line-height:1; }
+  .card .sub { font-size:9px; color:var(--dim); letter-spacing:var(--ls); text-align:center; }
+  .card.spike { animation:flash 1s steps(1) infinite; }
+  @keyframes flash { 50% { background:#2a0000; } }
+
+  /* Info */
+  .info { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:1px; background:var(--line); border-bottom:1px solid var(--line); }
+  .info div { background:var(--bg); padding:5px 8px; }
+  .info i { display:block; font-style:normal; color:var(--dim); font-size:9px; letter-spacing:var(--ls); }
+  .info b { font-weight:400; color:var(--amber); }
+  .legend { display:flex; flex-wrap:wrap; gap:8px; padding:6px 10px; font-size:9px; color:var(--dim); letter-spacing:var(--ls); border-bottom:1px solid var(--rule); }
+  .legend span::before { content:""; display:inline-block; width:8px; height:8px; margin-right:4px; background:var(--c); vertical-align:-1px; }
+  .note { padding:8px 10px; color:var(--dim); font-size:9px; line-height:1.5; }
+  .note a { color:var(--dim); } .note a:hover { color:var(--amber); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">PIZZINT</span>
+  <a href="https://www.pizzint.watch/" target="_blank" rel="noopener">SITE ↗</a>
+  <a href="https://www.pizzint.watch/polyglobe" target="_blank" rel="noopener" title="PizzINT's live map of prediction markets (it can't be shown inside other pages)">POLYGLOBE ↗</a>
+  <span id="status">LOADING…</span>
+</header>
+<div id="main"><div class="note">Loading the Pentagon Pizza Index…</div></div>
+
+<script>
+// Data: PizzINT (pizzint.watch), fetched every 10 minutes by the repository's "Refresh data feeds"
+// GitHub Action and published on the data branch. PizzINT reads Google Maps "Popular Times" for
+// pizzerias near the Pentagon and compares them with their usual level for that hour.
+const DATA = "https://raw.githubusercontent.com/Villalobos8/market-dashboard/data/pizza.json";
+
+// DOUGHCON scale (PizzINT borrows the DEFCON names). 5 is the calmest.
+const DC = {
+  5: { c: "#2f6fdf", n: "FADE OUT",     d: "LOWEST STATE OF READINESS" },
+  4: { c: "#2ebd85", n: "DOUBLE TAKE",  d: "INCREASED INTELLIGENCE WATCH" },
+  3: { c: "#f5d020", n: "ROUND HOUSE",  d: "INCREASED READINESS" },
+  2: { c: "#f23645", n: "FAST PACE",    d: "FURTHER INCREASE IN READINESS" },
+  1: { c: "#ffffff", n: "COCKED PISTOL", d: "MAXIMUM READINESS" }
+};
+// Slice colour by busyness compared with the usual level for this hour
+function level(p) {
+  const pct = p.percentage_of_usual;
+  if (p.is_spike || pct >= 200) return { k: "SPIKE",   c: "#f23645" };
+  if (pct == null) return p.is_closed_now ? { k: "CLOSED", c: "#4a4a4a" } : { k: "NO DATA", c: "#2b2b2b" };
+  if (pct >= 150) return { k: "HIGH",    c: "#ff9f1c" };
+  if (pct >= 120) return { k: "BUSY",    c: "#f5d020" };
+  if (pct >= 70)  return { k: "NORMAL",  c: "#2ebd85" };
+  return              { k: "QUIET",   c: "#2f6fdf" };
+}
+const LEGEND = [["QUIET <70%", "#2f6fdf"], ["NORMAL", "#2ebd85"], ["BUSY 120%+", "#f5d020"], ["HIGH 150%+", "#ff9f1c"],
+                ["SPIKE 200%+", "#f23645"], ["CLOSED", "#4a4a4a"], ["NO DATA", "#2b2b2b"]];
+
+// 16×16 pixel slice: C crust, c crust shade, Y cheese, y cheese shade, P pepperoni, p pepperoni shine
+const SLICE = [
+  "..cCCCCCCCCCCc..",
+  ".cCCCCCCCCCCCCc.",
+  ".cyYYYYYYYYYYyc.",
+  "..yYPPYYYYYYYy..",
+  "..yYPpYYYYPPYy..",
+  "...yYYYYYYPpy...",
+  "...yYYYYYYYYy...",
+  "....yYPPYYYy....",
+  "....yYPpYYYy....",
+  ".....yYYYYy.....",
+  ".....yYYPPy.....",
+  "......yYPp......",
+  "......yYYy......",
+  ".......yy.......",
+  ".......yy.......",
+  "................"
+];
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16), ch = s => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * f)));
+  return "rgb(" + ch(16) + "," + ch(8) + "," + ch(0) + ")";
+}
+function drawSlice(cv, color) {
+  const x = cv.getContext("2d"), pal = { C: "#c8873a", c: "#8a5523", Y: color, y: shade(color, .7), P: "#8e1b1b", p: "#c94444" };
+  x.clearRect(0, 0, 16, 16);
+  SLICE.forEach((row, r) => [...row].forEach((ch, i) => { if (pal[ch]) { x.fillStyle = pal[ch]; x.fillRect(i, r, 1, 1); } }));
+}
+// 24-hour activity as pixel bars
+function drawSpark(cv, pts, color) {
+  const x = cv.getContext("2d"), w = cv.width, h = cv.height;
+  x.clearRect(0, 0, w, h);
+  const vals = pts.slice(-w).map(p => p.v);
+  const max = Math.max(100, ...vals.filter(v => v != null));
+  vals.forEach((v, i) => {
+    x.fillStyle = "#1a1a1a"; x.fillRect(i, 0, 1, h);
+    if (v == null) return;
+    const bh = Math.max(1, Math.round(v / max * h));
+    x.fillStyle = color; x.fillRect(i, h - bh, 1, bh);
+  });
+}
+// Usual busyness for the current hour (PizzINT's Google baseline, keyed by weekday 0 = Sunday, Washington time)
+function usualNow(p) {
+  const et = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" }));
+  const day = (p.baseline || {})[String(et.getDay())] || [];
+  const hit = day.find(b => b.hour === et.getHours());
+  return hit ? hit.popularity : null;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+const ago = t => { const m = Math.round((Date.now() - new Date(t)) / 6e4); return m < 1 ? "JUST NOW" : m < 60 ? m + " MIN AGO" : Math.round(m / 60) + " H AGO"; };
+const hm = (t, tz) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: tz });
+
+async function load() {
+  let d;
+  try {
+    const r = await fetch(DATA + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    d = await r.json();
+  } catch (e) {
+    document.getElementById("status").textContent = "WAITING FOR DATA";
+    document.getElementById("main").innerHTML = '<div class="note">No data published yet. The repository\'s "Refresh data feeds" job runs every 10 minutes; this panel fills in after its first run.</div>';
+    return;
+  }
+  const lvl = DC[d.defcon_level] || DC[5], det = d.defcon_details || {}, places = d.places || [];
+  const open = places.filter(p => !p.is_closed_now && p.data_source !== "none").length;
+  let html = '<div class="dc"><div class="lvl">' + [5, 4, 3, 2, 1].map(n => '<span style="background:' + DC[n].c + '" class="' + (n === d.defcon_level ? "on" : "") + '">' + n + '</span>').join("") + '</div>' +
+    '<div class="txt"><b style="color:' + lvl.c + '">DOUGHCON ' + esc(d.defcon_level) + ' · ' + lvl.n + '</b><i>' + lvl.d + (d.has_active_spikes ? ' · ' + d.active_spikes + ' ACTIVE SPIKE' + (d.active_spikes > 1 ? "S" : "") : "") + '</i></div></div>';
+  html += '<div class="slices">' + places.map((p, i) => {
+    const L = level(p), u = usualNow(p);
+    return '<div class="card' + (L.k === "SPIKE" ? " spike" : "") + '"><canvas class="sl" data-i="' + i + '" width="16" height="16" style="width:80px;height:80px"></canvas>' +
+      '<span class="st" style="background:' + L.c + (L.c === "#2b2b2b" || L.c === "#4a4a4a" ? ";color:#bbb" : "") + '">' + L.k + '</span>' +
+      '<span class="num" style="color:' + (p.percentage_of_usual != null ? L.c : "var(--dim)") + '">' + (p.percentage_of_usual != null ? Math.round(p.percentage_of_usual) + "%" : "—") + '</span>' +
+      '<span class="sub">OF USUAL · LIVE ' + (p.current_popularity != null ? p.current_popularity : "—") + (u != null ? " · USUAL " + u : "") + '</span>' +
+      '<canvas class="sp" data-i="' + i + '" width="24" height="8" style="width:96px;height:24px"></canvas>' +
+      '<span class="nm" title="' + esc(p.name) + '">' + esc(p.name.toUpperCase()) + '</span></div>';
+  }).join("") + '</div>';
+  html += '<div class="legend">' + LEGEND.map(([n, c]) => '<span style="--c:' + c + '">' + n + '</span>').join("") + '</div>';
+  const info = [
+    ["OVERALL INDEX", d.overall_index != null ? Number(d.overall_index).toFixed(1) : "—"],
+    ["ACTIVE SPIKES", d.active_spikes || 0],
+    ["ABOVE 150% / 200%", (det.places_above_150 || 0) + " / " + (det.places_above_200 || 0)],
+    ["REPORTING NOW", open + " / " + (det.total_places || places.length)],
+    ["PEAK VS USUAL", det.max_pct ? Math.round(det.max_pct) + "%" : "—"],
+    ["NIGHT FACTOR", det.night_multiplier != null ? "×" + det.night_multiplier : "—"],
+    ["SUSTAINED", det.sustained ? "YES" : "NO"],
+    ["MODEL NOTE", (det.reason || "—").replace(/^compute_doughcon_v\d+:\s*/, "").toUpperCase()],
+    ["PIZZINT UPDATE", d.timestamp ? hm(d.timestamp, "America/New_York") + " ET · " + ago(d.timestamp) : "—"],
+    ["YOUR TIME", d.timestamp ? hm(d.timestamp) : "—"]
+  ];
+  html += '<div class="info">' + info.map(([k, v]) => '<div><i>' + k + '</i><b>' + esc(v) + '</b></div>').join("") + '</div>';
+  html += '<div class="note">Data: <a href="https://www.pizzint.watch/" target="_blank" rel="noopener">PizzINT</a>, from Google Maps Popular Times for pizzerias near the Pentagon, ' +
+    'compared with each one\'s usual level for the hour. A fun open-source signal: correlation is not causation. Refreshed every 10 minutes.</div>';
+  document.getElementById("main").innerHTML = html;
+  document.querySelectorAll("canvas.sl").forEach(cv => drawSlice(cv, level(places[cv.dataset.i]).c));
+  document.querySelectorAll("canvas.sp").forEach(cv => { const p = places[cv.dataset.i]; drawSpark(cv, p.spark || [], level(p).c === "#2b2b2b" ? "#555" : level(p).c); });
+  document.getElementById("status").textContent = "UPDATED " + (d.timestamp ? ago(d.timestamp) : "—");
+}
+load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>

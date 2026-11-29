@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Polymarket</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
+  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
+    --up:#2ebd85; --fs-ui:10px; --fs-text:11px; --ls:1px; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:3px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; margin-right:6px; }
+  header button, header select, header a { font:inherit; background:transparent; color:var(--dim); border:1px solid var(--line); padding:1px 6px;
+    cursor:pointer; letter-spacing:var(--ls); text-decoration:none; }
+  header select option { background:#000; color:var(--txt); }
+  header button:hover, header a:hover { color:var(--txt); }
+  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  #q { font:inherit; background:#000; color:var(--txt); border:1px solid var(--line); padding:1px 6px; flex:1 1 140px; min-width:100px; letter-spacing:var(--ls); }
+  #q:focus { outline:none; border-color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  #topics { display:flex; flex-wrap:wrap; gap:3px; padding:3px 6px; border-bottom:1px solid var(--rule); font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  #list { flex:1; overflow-y:auto; }
+  #list::-webkit-scrollbar { width:6px; } #list::-webkit-scrollbar-thumb { background:#444; }
+  .ev { display:block; padding:5px 8px; border-bottom:1px solid var(--rule); color:var(--txt); text-decoration:none; }
+  .ev:hover { background:#111; }
+  .top { display:flex; gap:8px; align-items:baseline; }
+  .ttl { flex:1; line-height:1.35; }
+  .big { color:var(--amber); font-weight:700; white-space:nowrap; }
+  .big small { color:var(--dim); font-weight:400; font-size:var(--fs-ui); margin-left:3px; }
+  .outs { display:flex; flex-wrap:wrap; gap:2px 12px; margin-top:3px; font-size:var(--fs-ui); color:var(--dim); }
+  .outs b { color:var(--txt); font-weight:400; }
+  .bar { display:inline-block; height:6px; background:var(--amber); vertical-align:0; margin-right:4px; opacity:.8; }
+  .meta { margin-top:2px; font-size:9px; color:var(--dim); letter-spacing:var(--ls); }
+  .meta .tg { color:#6f6f6f; }
+  mark { background:none; color:var(--amber); }
+  .note { padding:10px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">POLYMARKET</span>
+  <input id="q" placeholder="FILTER: words, e.g. iran oil  (all words must match)" autocomplete="off">
+  <select id="sort" title="Sort">
+    <option value="v24">24H VOLUME</option>
+    <option value="vol">TOTAL VOLUME</option>
+    <option value="end">ENDING SOON</option>
+  </select>
+  <a href="https://www.pizzint.watch/polyglobe" target="_blank" rel="noopener" title="PizzINT's live map of prediction markets">POLYGLOBE ↗</a>
+  <span id="status">LOADING…</span>
+</header>
+<div id="topics"></div>
+<div id="list"><div class="note">Loading markets…</div></div>
+
+<script>
+// Data: the 500 most active open Polymarket events (by 24h volume), fetched every 10 minutes by the
+// repository's "Refresh data feeds" GitHub Action and published on the data branch.
+const DATA = "https://raw.githubusercontent.com/Villalobos8/market-dashboard/data/polymarket.json";
+const PREF = "mt-poly-v1";
+const HIDE_TAGS = new Set(["All", "Featured", "Hide From New", "Recurring", "Earn 4%", "Trending", "New"]);
+const ls = { get(d) { try { return Object.assign(d, JSON.parse(localStorage.getItem(PREF)) || {}); } catch (e) { return d; } },
+             set(v) { try { localStorage.setItem(PREF, JSON.stringify(v)); } catch (e) {} } };
+const pref = ls.get({ topic: "ALL", q: "", sort: "v24" });
+let events = [], fetchedAt = null;
+
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+const money = n => !n ? "$0" : n >= 1e9 ? "$" + (n / 1e9).toFixed(1) + "B" : n >= 1e6 ? "$" + (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? "$" + (n / 1e3).toFixed(0) + "K" : "$" + Math.round(n);
+const pc = p => { const v = parseFloat(p); return isNaN(v) ? "—" : v < .01 && v > 0 ? "<1%" : Math.round(v * 100) + "%"; };
+const words = () => pref.q.toLowerCase().split(/\s+/).filter(Boolean);
+function hl(text) {
+  let t = esc(text);
+  for (const w of words()) t = t.replace(new RegExp("(" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "gi"), "<mark>$1</mark>");
+  return t;
+}
+
+function topics() {
+  const n = {};
+  events.forEach(e => (e.tags || []).forEach(t => { if (!HIDE_TAGS.has(t)) n[t] = (n[t] || 0) + 1; }));
+  return Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 14).map(x => x[0]);
+}
+
+function drawTopics() {
+  const list = ["ALL", ...topics()];
+  if (!list.includes(pref.topic)) pref.topic = "ALL";
+  document.getElementById("topics").innerHTML = list.map(t => '<button data-t="' + esc(t) + '" class="' + (t === pref.topic ? "on" : "") + '">' + esc(t.toUpperCase()) + '</button>').join("");
+  document.querySelectorAll("#topics button").forEach(b => b.addEventListener("click", () => { pref.topic = b.dataset.t; ls.set(pref); drawTopics(); draw(); }));
+}
+
+function draw() {
+  const ws = words();
+  let rows = events.filter(e => {
+    if (pref.topic !== "ALL" && !(e.tags || []).includes(pref.topic)) return false;
+    if (!ws.length) return true;
+    const hay = (e.title + " " + (e.tags || []).join(" ") + " " + (e.markets || []).map(m => m.q).join(" ")).toLowerCase();
+    return ws.every(w => hay.includes(w));
+  });
+  if (pref.sort === "vol") rows.sort((a, b) => b.volume - a.volume);
+  else if (pref.sort === "end") rows.sort((a, b) => (a.endDate || "9999").localeCompare(b.endDate || "9999"));
+  else rows.sort((a, b) => b.volume24hr - a.volume24hr);
+  const shown = rows.slice(0, 150);
+  document.getElementById("status").textContent = rows.length + " / " + events.length + " MARKETS" + (fetchedAt ? " · " + new Date(fetchedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "");
+  if (!shown.length) { document.getElementById("list").innerHTML = '<div class="note">No open market matches this filter.</div>'; return; }
+  document.getElementById("list").innerHTML = shown.map(e => {
+    const ms = e.markets || [];
+    const single = ms.length === 1;
+    const m0 = ms[0] || { outcomes: [], prices: [] };
+    // One market: show its first outcome's probability (YES for yes/no markets). Several: list the leaders.
+    const big = single && m0.prices.length ? '<span class="big">' + pc(m0.prices[0]) + '<small>' + esc((m0.outcomes[0] || "").toUpperCase()) + '</small></span>' : "";
+    const outs = single
+      ? (m0.outcomes.length > 2 ? m0.outcomes.slice(1, 4).map((o, i) => '<span>' + esc(o) + ' <b>' + pc(m0.prices[i + 1]) + '</b></span>').join("") : "")
+      : ms.slice(0, 4).map(m => '<span><i class="bar" style="width:' + Math.round((parseFloat(m.prices[0]) || 0) * 40) + 'px"></i>' + hl(m.q) + ' <b>' + pc(m.prices[0]) + '</b></span>').join("");
+    const end = e.endDate ? new Date(e.endDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit" }).toUpperCase() : "—";
+    return '<a class="ev" href="https://polymarket.com/event/' + encodeURIComponent(e.slug || "") + '" target="_blank" rel="noopener">' +
+      '<div class="top"><span class="ttl">' + hl(e.title) + '</span>' + big + '</div>' +
+      (outs ? '<div class="outs">' + outs + '</div>' : "") +
+      '<div class="meta">24H ' + money(e.volume24hr) + ' · VOL ' + money(e.volume) + ' · ENDS ' + end +
+      ' <span class="tg">· ' + esc((e.tags || []).filter(t => !HIDE_TAGS.has(t)).slice(0, 3).join(" · ").toUpperCase()) + '</span></div></a>';
+  }).join("") + (rows.length > shown.length ? '<div class="note">Showing the first 150. Narrow the filter to see the rest.</div>' : "");
+}
+
+async function load() {
+  try {
+    const r = await fetch(DATA + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    events = d.events || []; fetchedAt = d.fetched_at;
+    drawTopics(); draw();
+  } catch (e) {
+    document.getElementById("status").textContent = "WAITING FOR DATA";
+    document.getElementById("list").innerHTML = '<div class="note">No data published yet. The repository\'s "Refresh data feeds" job runs every 10 minutes; this panel fills in after its first run.</div>';
+  }
+}
+
+const q = document.getElementById("q"), sortSel = document.getElementById("sort");
+q.value = pref.q; sortSel.value = pref.sort;
+let t = null;
+q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { pref.q = q.value.trim(); ls.set(pref); draw(); }, 200); });
+sortSel.addEventListener("change", () => { pref.sort = sortSel.value; ls.set(pref); draw(); });
+load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>

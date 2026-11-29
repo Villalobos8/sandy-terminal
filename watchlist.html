@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Watchlist · Portfolio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
+  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
+    --up:#2ebd85; --dn:#f23645; --fs-ui:10px; --fs-text:11px; --ls:1px; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:3px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; margin-right:6px; }
+  button, input { font:inherit; }
+  header button, .btn { background:transparent; color:var(--dim); border:1px solid var(--line); padding:1px 6px; cursor:pointer; letter-spacing:var(--ls); }
+  header button:hover, .btn:hover { color:var(--txt); }
+  header button.on, .btn.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; }
+  #view iframe { flex:1; min-height:0; width:100%; border:0; display:block; }
+  .scroll { overflow-y:auto; min-height:0; }
+  .scroll::-webkit-scrollbar { width:6px; } .scroll::-webkit-scrollbar-thumb { background:#444; }
+  .note { padding:8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  /* Portfolio rows: two lines per holding */
+  .pos { display:grid; grid-template-columns:1fr auto auto; gap:2px 10px; padding:4px 8px; border-bottom:1px solid var(--rule); align-items:baseline; }
+  .pos .sym { color:var(--amber); }
+  .pos .sub { color:var(--dim); font-size:var(--fs-ui); }
+  .pos .r { text-align:right; }
+  .up { color:var(--up); } .dn { color:var(--dn); }
+  .tot { background:var(--hdr); border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  /* Edit view */
+  .sec { padding:6px 8px; border-bottom:1px solid var(--rule); }
+  .sec h3 { margin:0 0 5px; font-size:var(--fs-ui); font-weight:400; color:var(--amber); letter-spacing:var(--ls); }
+  .chips { display:flex; flex-wrap:wrap; gap:3px; margin-bottom:6px; }
+  .chip { border:1px solid var(--line); padding:1px 4px 1px 6px; font-size:var(--fs-ui); display:inline-flex; gap:4px; align-items:center; }
+  .chip i { font-style:normal; color:var(--dim); cursor:pointer; padding:0 2px; } .chip i:hover { color:var(--dn); }
+  .row { display:flex; gap:3px; flex-wrap:wrap; }
+  input { background:#000; color:var(--txt); border:1px solid var(--line); padding:2px 5px; font-size:var(--fs-ui); min-width:0; }
+  input:focus { outline:none; border-color:var(--amber); }
+  input.sym { flex:1 1 120px; text-transform:uppercase; } input.num { flex:0 1 70px; }
+  .hold { display:grid; grid-template-columns:1fr auto auto auto; gap:8px; font-size:var(--fs-ui); padding:2px 0; border-bottom:1px solid var(--rule); }
+  .hold i { font-style:normal; color:var(--dim); cursor:pointer; } .hold i:hover { color:var(--dn); }
+  .err { color:var(--dn); font-size:var(--fs-ui); min-height:12px; margin-top:3px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">WATCH</span>
+  <button data-tab="WATCH" class="on">WATCHLIST</button>
+  <button data-tab="PORT">PORTFOLIO</button>
+  <button data-tab="EDIT">EDIT</button>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+
+<script>
+const BASE = "https://villalobos8.github.io/market-dashboard/";
+const W = (w, c) => BASE + "w.html#" + encodeURIComponent(JSON.stringify({ w, c }));
+const KEY = "mt-watch-v1";          // watchlist + holdings, kept in this browser only
+const FKEY = "mt-finnhub-key";      // optional free Finnhub key for live portfolio values (shared with earnings.html)
+const DEF = { watch: ["NASDAQ:TTD", "NASDAQ:MGNI", "NASDAQ:PUBM", "NASDAQ:NFLX", "NASDAQ:NVDA", "NASDAQ:MSFT", "NASDAQ:GOOGL", "NASDAQ:AMZN"], port: [] };
+
+const ls = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+let state = ls.get(KEY, DEF);
+if (!Array.isArray(state.watch)) state.watch = [];
+if (!Array.isArray(state.port)) state.port = [];
+let tab = "WATCH", quotes = {}, timer = null;
+const save = () => { if (!ls.set(KEY, state)) setStatus("NOT SAVED: BROWSER STORAGE IS OFF"); };
+const key = () => ls.get(FKEY, "");
+const view = document.getElementById("view");
+const setStatus = t => document.getElementById("status").textContent = t;
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+const short = s => s.split(":").pop();
+// Finnhub's free plan covers US listings, which it names without the exchange prefix.
+const usTicker = s => { const [ex, t] = s.includes(":") ? s.split(":") : ["", s];
+  return !ex || /^(NASDAQ|NYSE|AMEX|ARCA|NYSEARCA|BATS|CBOE)$/.test(ex) ? t : null; };
+const fmt = (n, d = 2) => n == null || isNaN(n) ? "—" : Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = n => n == null || isNaN(n) ? "—" : (n > 0 ? "+" : "") + fmt(n) + "%";
+const cls = n => n > 0 ? "up" : n < 0 ? "dn" : "";
+const quotesFrame = (name, syms) => '<iframe src="' + esc(W("market-quotes", { showSymbolLogo: true,
+  symbolsGroups: [{ name, symbols: syms.map(s => ({ name: s, displayName: short(s) })) }] })) + '"></iframe>';
+
+function cleanSym(v) {
+  v = String(v || "").trim().toUpperCase().replace(/\s+/g, "");
+  return /^([A-Z0-9_]+:)?[A-Z0-9._!&-]+$/.test(v) ? v : null;
+}
+
+// ---------- Views ----------
+function render() {
+  document.querySelectorAll("header button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  clearInterval(timer); timer = null;
+  if (tab === "WATCH") renderWatch();
+  else if (tab === "PORT") { renderPort(); if (key()) { refreshQuotes(); timer = setInterval(refreshQuotes, 60000); } }
+  else renderEdit();
+}
+
+function renderWatch() {
+  setStatus(state.watch.length + " SYMBOLS");
+  view.innerHTML = state.watch.length ? quotesFrame("WATCHLIST", state.watch)
+    : '<div class="note">Your watchlist is empty. Add symbols in <b>EDIT</b>.</div>';
+}
+
+function renderPort() {
+  const k = key();
+  if (!state.port.length) { setStatus(""); view.innerHTML = '<div class="note">No holdings yet. Add them in <b>EDIT</b> (symbol, quantity, average cost).</div>'; return; }
+  let tv = 0, tc = 0, tday = 0, priced = 0;
+  const rows = state.port.map(h => {
+    const q = quotes[h.s], last = q && q.c ? q.c : null;
+    const cost = h.q * h.c, value = last != null ? h.q * last : null;
+    const pl = value != null ? value - cost : null, plp = pl != null && cost ? pl / cost * 100 : null;
+    if (value != null) { tv += value; tc += cost; tday += h.q * (q.d || 0); priced++; }
+    return '<div class="pos"><span class="sym">' + esc(short(h.s)) + '</span><span class="r">' + fmt(last) + '</span><span class="r ' + cls(q && q.dp) + '">' + pct(q && q.dp) + '</span>' +
+      '<span class="sub">' + fmt(h.q, h.q % 1 ? 4 : 0) + ' × ' + fmt(h.c) + '</span><span class="r sub">' + (value != null ? fmt(value) : "") + '</span>' +
+      '<span class="r ' + cls(pl) + '">' + (pl != null ? (pl > 0 ? "+" : "") + fmt(pl) + " (" + pct(plp) + ")" : (usTicker(h.s) ? "" : "n/a")) + '</span></div>';
+  }).join("");
+  const tpl = tv - tc;
+  const total = priced ? '<div class="pos tot"><span class="sym">TOTAL</span><span class="r">' + fmt(tv) + '</span><span class="r ' + cls(tday) + '">' + (tday > 0 ? "+" : "") + fmt(tday) + '</span>' +
+    '<span class="sub">COST ' + fmt(tc) + '</span><span></span><span class="r ' + cls(tpl) + '">' + (tpl > 0 ? "+" : "") + fmt(tpl) + " (" + pct(tc ? tpl / tc * 100 : null) + ')</span></div>' : "";
+  const head = k ? "" : '<div class="note">Live values need a free <b>Finnhub</b> key (add it in EDIT). Prices for these holdings are shown below.</div>';
+  view.innerHTML = '<div class="scroll" style="flex:' + (k ? "1" : "0 1 auto") + ';max-height:' + (k ? "none" : "55%") + '">' + head + total + rows + '</div>' +
+    (k ? "" : quotesFrame("PORTFOLIO", state.port.map(h => h.s)));
+  setStatus(k ? (priced + "/" + state.port.length + " PRICED · USD") : "NO KEY");
+}
+
+async function refreshQuotes() {
+  const k = key();
+  if (!k) return;
+  setStatus("UPDATING…");
+  for (const h of state.port) {
+    const t = usTicker(h.s);
+    if (!t) continue;
+    try {
+      const r = await fetch("https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(t) + "&token=" + encodeURIComponent(k), { cache: "no-store" });
+      if (r.status === 401 || r.status === 403) { setStatus("KEY REJECTED"); return; }
+      if (r.ok) { const q = await r.json(); if (q && q.c) quotes[h.s] = q; }
+    } catch (e) { /* keep the last price */ }
+  }
+  if (tab === "PORT") renderPort();
+}
+
+function renderEdit() {
+  setStatus("SAVED IN THIS BROWSER");
+  const k = key();
+  view.innerHTML = '<div class="scroll" style="flex:1">' +
+    '<div class="sec"><h3>WATCHLIST</h3><div class="chips">' +
+      state.watch.map((s, i) => '<span class="chip">' + esc(s) + '<i data-w="' + i + '" title="Remove">×</i></span>').join("") + '</div>' +
+      '<div class="row"><input class="sym" id="wSym" placeholder="SYMBOL e.g. NASDAQ:AAPL" autocomplete="off"><button class="btn" id="wAdd">ADD</button></div>' +
+      '<div class="err" id="wErr"></div></div>' +
+    '<div class="sec"><h3>PORTFOLIO</h3>' +
+      state.port.map((h, i) => '<div class="hold"><span>' + esc(h.s) + '</span><span>' + fmt(h.q, h.q % 1 ? 4 : 0) + '</span><span>@ ' + fmt(h.c) + '</span><i data-p="' + i + '" title="Remove">×</i></div>').join("") +
+      '<div class="row" style="margin-top:5px"><input class="sym" id="pSym" placeholder="SYMBOL" autocomplete="off"><input class="num" id="pQty" placeholder="QTY" inputmode="decimal">' +
+      '<input class="num" id="pCost" placeholder="AVG COST" inputmode="decimal"><button class="btn" id="pAdd">ADD</button></div>' +
+      '<div class="err" id="pErr"></div>' +
+      '<div class="note" style="padding:2px 0 0">Adding a symbol you already hold merges the lots at a weighted average cost.</div></div>' +
+    '<div class="sec"><h3>LIVE PRICES (OPTIONAL)</h3>' +
+      '<div class="row"><input id="fKey" type="password" placeholder="' + (k ? "KEY SAVED · paste to replace" : "FINNHUB API KEY") + '" style="flex:1" autocomplete="off">' +
+      '<button class="btn" id="fSave">SAVE</button>' + (k ? '<button class="btn" id="fClear">CLEAR</button>' : "") + '</div>' +
+      '<div class="note" style="padding:4px 0 0">A free key from finnhub.io/register gives live portfolio values and the detailed earnings table. ' +
+      'It is stored only in this browser, never in the repository. Free keys cover US listings.</div></div>' +
+    '<div class="note">Symbols use TradingView format, EXCHANGE:TICKER (NYSE:IBM, XETR:SAP, EURONEXT:MC, FX_IDC:EURUSD, BITSTAMP:BTCUSD).</div></div>';
+
+  const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
+  const enter = (id, fn) => on(id, "keydown", e => { if (e.key === "Enter") fn(); });
+  const addW = () => {
+    const s = cleanSym(document.getElementById("wSym").value);
+    if (!s) return document.getElementById("wErr").textContent = "Use EXCHANGE:TICKER, e.g. NASDAQ:AAPL";
+    if (!state.watch.includes(s)) state.watch.push(s);
+    save(); renderEdit(); document.getElementById("wSym").focus();
+  };
+  const addP = () => {
+    const s = cleanSym(document.getElementById("pSym").value);
+    const q = parseFloat(String(document.getElementById("pQty").value).replace(",", "."));
+    const c = parseFloat(String(document.getElementById("pCost").value).replace(",", "."));
+    const err = document.getElementById("pErr");
+    if (!s) return err.textContent = "Symbol: use EXCHANGE:TICKER";
+    if (!(q > 0)) return err.textContent = "Quantity must be a number above 0";
+    if (!(c >= 0)) return err.textContent = "Average cost must be a number";
+    const h = state.port.find(x => x.s === s);
+    if (h) { const nq = h.q + q; h.c = (h.q * h.c + q * c) / nq; h.q = nq; } else state.port.push({ s, q, c });
+    save(); renderEdit(); document.getElementById("pSym").focus();
+  };
+  on("wAdd", "click", addW); enter("wSym", addW);
+  on("pAdd", "click", addP); ["pSym", "pQty", "pCost"].forEach(id => enter(id, addP));
+  view.querySelectorAll("[data-w]").forEach(x => x.addEventListener("click", () => { state.watch.splice(+x.dataset.w, 1); save(); renderEdit(); }));
+  view.querySelectorAll("[data-p]").forEach(x => x.addEventListener("click", () => { state.port.splice(+x.dataset.p, 1); save(); renderEdit(); }));
+  const saveKey = () => { const v = document.getElementById("fKey").value.trim(); if (v) { ls.set(FKEY, v); quotes = {}; renderEdit(); setStatus("KEY SAVED"); } };
+  on("fSave", "click", saveKey); enter("fKey", saveKey);
+  on("fClear", "click", () => { try { localStorage.removeItem(FKEY); } catch (e) {} quotes = {}; renderEdit(); });
+}
+
+document.querySelectorAll("header button").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; render(); }));
+render();
+</script>
+</body>
+</html>

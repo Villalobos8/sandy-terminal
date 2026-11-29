@@ -24,6 +24,10 @@
   header button:hover { color:var(--txt); }
   header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
   header .clock { margin-left:auto; color:var(--amber); }
+  #bbgBox { display:none; gap:3px; align-items:center; }
+  #bbgBox.on { display:inline-flex; }
+  #bbgBox input { font:inherit; background:#000; color:var(--txt); border:1px solid var(--line); padding:1px 5px; width:220px; }
+  #bbgBox input:focus { outline:none; border-color:var(--amber); }
   #grid { flex:1; display:grid; gap:1px; padding:0; background:var(--line); grid-template-columns:repeat(3, 1fr); grid-auto-rows:1fr; min-height:0; }
   .tile { position:relative; background:var(--hdr); min-height:0; }
   .tile iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
@@ -41,6 +45,8 @@
   <button data-set="LATAM">LATAM</button>
   <button data-set="ASIA">ASIA</button>
   <button data-set="MEA">ME/AFRICA</button>
+  <button id="bbgBtn" title="Paste a new Bloomberg TV YouTube link when the stream changes">BBG LINK</button>
+  <span id="bbgBox"><input id="bbgIn" placeholder="paste youtube.com/watch?v=… and press Enter"></span>
   <span class="clock" id="clock"></span>
 </header>
 <div id="grid"></div>
@@ -48,7 +54,12 @@
 <script>
 // YouTube channel IDs. Each tile uses the channel's "current live stream" embed,
 // so it keeps working when a stream restarts with a new video ID.
+// Bloomberg TV only plays when embedded by video ID, and that ID changes when Bloomberg restarts
+// the stream. Use BBG LINK to paste the new YouTube link; it is saved in this browser.
+const BBG_DEFAULT = "ISFLe4s81_0";   // checked playing on 30 Nov 2026
+let bbgId = (() => { try { return localStorage.getItem("tv-bbg-video") || BBG_DEFAULT; } catch (e) { return BBG_DEFAULT; } })();
 const CH = {
+  bbg:         { name: "BLOOMBERG TV",     vid: () => bbgId },
   yahoo:       { name: "YAHOO FINANCE",    id: "UCEAZeUIeJs0IjQiqTCdVSIg" },
   f24en:       { name: "FRANCE 24 EN",     id: "UCQfwfsi5VrQ8yKZ-UWmAEFg" },
   dw:          { name: "DW NEWS",          id: "UCknLrEdhRCp1aegoMqRaCZg" },
@@ -62,11 +73,11 @@ const CH = {
   trt:         { name: "TRT WORLD",        id: "UC7fWeaHhqgM4Ry-RMpM2YYw" },
   africanews:  { name: "AFRICANEWS",       id: "UC1_E8NeF5QHY2dtdLRBCCLA" }
 };
-// All channels below were checked playing as embeds on 29 Nov 2026.
-// Bloomberg TV and Sky News don't allow their live streams to be embedded.
+// All channels below were checked playing as embeds on 29 Nov 2026 (Bloomberg on 30 Nov).
+// Sky News doesn't allow its live stream to be embedded.
 const SETS = {
-  TOP:    ["yahoo", "f24en", "dwes", "cna", "aje", "africanews"],
-  GLOBAL: ["yahoo", "f24en", "dw"],
+  TOP:    ["bbg", "yahoo", "f24en", "dwes", "cna", "aje"],
+  GLOBAL: ["bbg", "yahoo", "f24en", "dw"],
   EUROPE: ["f24en", "dw", "euronews"],
   LATAM:  ["dwes", "euronewses"],
   ASIA:   ["cna", "nhk", "abcau"],
@@ -74,18 +85,21 @@ const SETS = {
 };
 
 const grid = document.getElementById("grid");
+let current = "TOP";
 function show(set) {
+  current = set;
   const keys = SETS[set];
-  grid.style.gridTemplateColumns = keys.length <= 2 ? "repeat(2, 1fr)" : "repeat(3, 1fr)";
+  grid.style.gridTemplateColumns = keys.length <= 2 || keys.length === 4 ? "repeat(2, 1fr)" : "repeat(3, 1fr)";
   grid.innerHTML = keys.map(k => {
     const c = CH[k];
-    const src = "https://www.youtube.com/embed/live_stream?channel=" + c.id + "&autoplay=1&mute=1&playsinline=1";
+    const src = c.vid ? "https://www.youtube.com/embed/" + encodeURIComponent(c.vid()) + "?autoplay=1&mute=1&playsinline=1"
+                      : "https://www.youtube.com/embed/live_stream?channel=" + c.id + "&autoplay=1&mute=1&playsinline=1";
     return '<div class="tile"><span class="tag">' + c.name + '</span>' +
            '<iframe src="' + src + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe></div>';
   }).join("");
-  document.querySelectorAll("header button").forEach(b => b.classList.toggle("on", b.dataset.set === set));
+  document.querySelectorAll("header button[data-set]").forEach(b => b.classList.toggle("on", b.dataset.set === set));
 }
-document.querySelectorAll("header button").forEach(b => b.addEventListener("click", () => show(b.dataset.set)));
+document.querySelectorAll("header button[data-set]").forEach(b => b.addEventListener("click", () => show(b.dataset.set)));
 show("TOP");
 
 function tick() {
@@ -96,6 +110,21 @@ function tick() {
     "  DXB " + f("Asia/Dubai") + "  SGP " + f("Asia/Singapore") + "  TYO " + f("Asia/Tokyo");
 }
 tick(); setInterval(tick, 30000);
+
+// Paste a new Bloomberg link: accepts watch?v=, youtu.be/, /live/ and /embed/ links, or a bare video ID.
+const bbgBtn = document.getElementById("bbgBtn"), bbgBox = document.getElementById("bbgBox"), bbgIn = document.getElementById("bbgIn");
+bbgBtn.addEventListener("click", () => { bbgBox.classList.toggle("on"); if (bbgBox.classList.contains("on")) bbgIn.focus(); });
+bbgIn.addEventListener("keydown", e => {
+  if (e.key === "Escape") { bbgBox.classList.remove("on"); return; }
+  if (e.key !== "Enter") return;
+  const v = bbgIn.value.trim();
+  const m = v.match(/(?:v=|youtu\.be\/|\/live\/|\/embed\/)([A-Za-z0-9_-]{11})/) || v.match(/^([A-Za-z0-9_-]{11})$/);
+  if (!m) { bbgIn.value = ""; bbgIn.placeholder = "not a YouTube video link, try again"; return; }
+  bbgId = m[1];
+  try { localStorage.setItem("tv-bbg-video", bbgId); } catch (e) {}
+  bbgIn.value = ""; bbgBox.classList.remove("on");
+  show(current);
+});
 </script>
 </body>
 </html>
