@@ -48,21 +48,29 @@ jobs:
             echo "::warning::PizzINT breaking markets fetch failed, keeping previous data"
           fi
 
-          # Symbol search list: every US-listed company from the SEC, refreshed once a day
+          # Symbol search list: every US-listed stock and ETF (Nasdaq Trader symbol directory), refreshed once a day
           today=$(date -u +%F)
           if [ -s out/symbols.json ] && [ "$(jq -r '.date // ""' out/symbols.json 2>/dev/null)" = "$today" ]; then
             echo "Symbols already refreshed today"
-          elif sec_code=$(curl -sS --max-time 60 -A "market-dashboard (github.com/${GITHUB_REPOSITORY}) ${GITHUB_REPOSITORY_OWNER}@users.noreply.github.com" \
-                   -H "Accept-Encoding: gzip, deflate" --compressed -w "%{http_code}" -o sec.json \
-                   "https://www.sec.gov/files/company_tickers_exchange.json" || echo "000"); \
-               [ "$sec_code" = "200" ] && jq -e '.data | length > 1000' sec.json >/dev/null 2>&1; then
-            jq -c --arg d "$today" '{date: $d, source: "SEC company_tickers_exchange.json",
-                 rows: [ .data[] | {n: (.[1] // ""), t: (.[2] // ""), ex: (.[3] // "")} | select(.t != "" and .ex != "")
-                         | [ ((({"Nasdaq": "NASDAQ", "NYSE": "NYSE", "CBOE": "CBOE", "OTC": "OTC"})[.ex] // .ex) + ":" + (.t | gsub("-"; "."))), .n, "EQ" ] ] }' \
-               sec.json > out/symbols.json
+          elif curl -fsS --compressed --max-time 60 -A "$UA" "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt" -o nq.txt \
+               && curl -fsS --compressed --max-time 60 -A "$UA" "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt" -o ot.txt \
+               && [ "$(wc -l < nq.txt)" -gt 1000 ] && [ "$(wc -l < ot.txt)" -gt 1000 ]; then
+            # Nasdaq listings: Symbol|Security Name|Market Category|Test Issue|Financial Status|Round Lot|ETF|NextShares
+            jq -R -s -c '[split("\n")[] | select(length > 0) | split("|")
+               | select(.[0] != "Symbol" and (.[0] | startswith("File Creation") | not) and .[3] == "N"
+                        and (.[1] | test("Warrant|Rights?$| Units?$") | not))
+               | ["NASDAQ:" + .[0], (.[1] | sub(" - .*$"; "")), (if .[6] == "Y" then "ETF" else "EQ" end)]]' nq.txt > nq.json
+            # Other listings: ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot|Test Issue|NASDAQ Symbol
+            # Exchange A = NYSE American, N = NYSE, P = NYSE Arca, Z = Cboe BZX (TradingView: AMEX, NYSE, AMEX, CBOE)
+            jq -R -s -c '{"A": "AMEX", "N": "NYSE", "P": "AMEX", "Z": "CBOE"} as $m
+               | [split("\n")[] | select(length > 0) | split("|")
+               | select(.[0] != "ACT Symbol" and (.[0] | startswith("File Creation") | not) and .[6] == "N"
+                        and ($m[.[2]] != null) and (.[0] | test("^[A-Z.]+$")) and (.[1] | test("Warrant|Rights?$| Units?$") | not))
+               | [$m[.[2]] + ":" + .[0], (.[1] | sub(" (Common Stock|Common Shares|Ordinary Shares)$"; "")), (if .[4] == "Y" then "ETF" else "EQ" end)]]' ot.txt > ot.json
+            jq -s -c --arg d "$today" '{date: $d, source: "Nasdaq Trader symbol directory", rows: (.[0] + .[1])}' nq.json ot.json > out/symbols.json
             echo "Symbols ok: $(jq '.rows | length' out/symbols.json)"
           else
-            echo "::warning::SEC symbol list fetch failed (HTTP ${sec_code:-?}: $(head -c 160 sec.json 2>/dev/null | tr -d '\n\r')), keeping previous list"
+            echo "::warning::Nasdaq Trader symbol directory fetch failed, keeping previous list"
           fi
 
           # PizzINT: Pentagon-area pizzeria activity and DOUGHCON level
@@ -84,7 +92,7 @@ jobs:
           : > all.ndjson
           pm_err=""
           for off in 0 100 200 300 400; do
-            code=$(curl -sS --max-time 30 -A "$UA" -H "Accept: application/json" -w "%{http_code}" -o page.json \
+            code=$(curl -sS --compressed --max-time 30 -A "$UA" -H "Accept: application/json" -w "%{http_code}" -o page.json \
               "https://gamma-api.polymarket.com/events?active=true&closed=false&archived=false&order=volume24hr&ascending=false&limit=100&offset=$off" || echo "000")
             if [ "$code" != "200" ] || ! jq -e 'type == "array"' page.json >/dev/null 2>&1; then
               pm_err="HTTP $code: $(head -c 160 page.json 2>/dev/null | tr -d '\n\r')"; break

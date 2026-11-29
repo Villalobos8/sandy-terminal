@@ -2,7 +2,7 @@
 // arrow keys move, Enter picks (the top hit if none is highlighted), Esc closes.
 //
 // Universe: symbols-extra.json (ETFs, indices, rates, FX, crypto, commodities, non-US stocks) plus
-// every US-listed company from the SEC, which the "Refresh data feeds" job publishes daily on the data branch.
+// every US-listed stock and ETF (Nasdaq Trader symbol directory), which the "Refresh data feeds" job publishes daily on the data branch.
 //
 //   SymSearch.attach(inputElement, { onPick(item), extra(query) -> [items], filter(item) -> bool })
 //   item = { s: "NASDAQ:NVDA", n: "NVIDIA CORP", t: "EQ", ex: "NASDAQ", tk: "NVDA" }
@@ -29,10 +29,12 @@
     const get = u => fetch(u).then(r => (r.ok ? r.json() : null)).catch(() => null);
     loading = Promise.all([get(EXTRA), get(RAW)]).then(([x, sec]) => {
       const map = new Map();
-      const put = (r, rank) => { if (r && r[0] && !map.has(r[0])) map.set(r[0], make(r, rank)); };
+      // One entry per symbol; US tickers are de-duplicated across NYSE / NASDAQ / NYSE Arca / Cboe prefixes (first source wins).
+      const key = s => /^(NASDAQ|NYSE|AMEX|CBOE):/.test(s) ? "US:" + s.split(":")[1] : s;
+      const put = (r, rank) => { if (r && r[0] && !map.has(key(r[0]))) map.set(key(r[0]), make(r, rank)); };
       ((x && x.rows) || []).forEach(r => put(r, 3));          // curated list first: it has the right type labels
       added.forEach(r => put(r, 3));
-      ((sec && sec.rows) || []).forEach(r => put(r, r[0].startsWith("OTC:") ? 0 : 2));
+      ((sec && sec.rows) || []).forEach(r => put(r, 2));
       rows = [...map.values()];
       return rows;
     });
@@ -41,7 +43,7 @@
   // Extra symbols a page knows about (e.g. the presets' lists): [[symbol, name, type], …]
   function addSymbols(list) {
     added = added.concat(list);
-    if (rows) list.forEach(r => { if (!rows.some(x => x.s === r[0])) rows.push(make(r, 4)); });
+    if (rows) list.forEach(r => { if (!rows.some(x => x.s === r[0] || (x.tk === r[0].split(":").pop() && /^(NASDAQ|NYSE|AMEX|CBOE)$/.test(x.ex)))) rows.push(make(r, 3)); });
   }
 
   function score(it, q, qs) {
