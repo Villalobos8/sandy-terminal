@@ -76,7 +76,14 @@ if (!Array.isArray(state.watch)) state.watch = [];
 if (!Array.isArray(state.port)) state.port = [];
 let tab = "WATCH", quotes = {}, timer = null;
 const save = () => { if (!ls.set(KEY, state)) setStatus("NOT SAVED: BROWSER STORAGE IS OFF"); };
-const key = () => ls.get(FKEY, "");
+const key = () => ls.get(FKEY, "") || "relay";   // the relay works without a personal key
+// Finnhub through Sandy's relay (a Cloudflare Worker that adds the key server-side), or directly with a
+// personal key if one is saved in WATCHLIST › EDIT.
+const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/";
+const fh = (path, k) => k && k !== "relay"
+  ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
+  : RELAY + path;
+
 const view = document.getElementById("view");
 const setStatus = t => document.getElementById("status").textContent = t;
 
@@ -149,7 +156,7 @@ async function refreshQuotes() {
     const t = usTicker(h.s);
     if (!t) continue;
     try {
-      const r = await fetch("https://finnhub.io/api/v1/quote?symbol=" + encodeURIComponent(t) + "&token=" + encodeURIComponent(k), { cache: "no-store" });
+      const r = await fetch(fh("quote?symbol=" + encodeURIComponent(t), k), { cache: "no-store" });
       if (r.status === 401 || r.status === 403) { setStatus("KEY REJECTED"); return; }
       if (r.ok) { const q = await r.json(); if (q && q.c) quotes[h.s] = q; }
     } catch (e) { /* keep the last price */ }
@@ -161,7 +168,7 @@ let picked = null;   // security chosen in the portfolio search box
 function renderEdit() {
   dropSearch();
   setStatus("SAVED IN THIS BROWSER");
-  const k = key();
+  const k = ls.get(FKEY, "");
   view.innerHTML = '<div class="scroll" style="flex:1">' +
     '<div class="sec"><h3>WATCHLIST</h3><div class="chips">' +
       state.watch.map((s, i) => '<span class="chip">' + esc(s) + '<i data-w="' + i + '" title="Remove">×</i></span>').join("") + '</div>' +
@@ -173,11 +180,11 @@ function renderEdit() {
       '<input class="num" id="pCost" placeholder="AVG COST" inputmode="decimal"><button class="btn" id="pAdd">ADD</button></div>' +
       '<div class="err" id="pErr"></div>' +
       '<div class="note" style="padding:2px 0 0">Adding a symbol you already hold merges the lots at a weighted average cost.</div></div>' +
-    '<div class="sec"><h3>LIVE PRICES (OPTIONAL)</h3>' +
+    '<div class="sec"><h3>PERSONAL FINNHUB KEY (OPTIONAL)</h3>' +
       '<div class="row"><input id="fKey" type="password" placeholder="' + (k ? "KEY SAVED · paste to replace" : "FINNHUB API KEY") + '" style="flex:1" autocomplete="off">' +
       '<button class="btn" id="fSave">SAVE</button>' + (k ? '<button class="btn" id="fClear">CLEAR</button>' : "") + '</div>' +
-      '<div class="note" style="padding:4px 0 0">A free key from finnhub.io/register gives live portfolio values and the detailed earnings table. ' +
-      'It is stored only in this browser, never in the repository. Free keys cover US listings.</div></div>' +
+      '<div class="note" style="padding:4px 0 0">Live portfolio values and the detailed earnings table already work through Sandy\'s relay. ' +
+      'A personal Finnhub key here is optional (stored only in this browser). Free Finnhub data covers US listings.</div></div>' +
     '<div class="note">Search covers every US listing plus major ETFs, indices, rates, FX, crypto, commodities and European, UK, Swiss, Nordic, Asian, Latin American and Canadian blue chips. ' +
     'Anything else can be typed as EXCHANGE:TICKER (TradingView format) and added with Enter. ' +
     'TradingView\'s free widgets refuse London, Tokyo, Hong Kong, Korea, Taiwan and India listings: use the company\'s US listing instead (e.g. Toyota TM, Shell SHEL).</div></div>';

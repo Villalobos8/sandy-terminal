@@ -58,6 +58,13 @@
 //  - without one: the free dark embed from Regards of Wallstreet (CC BY 4.0, verified US reporting dates).
 // The address can fix a ticker list, e.g. earnings.html#tickers=CAT,DE,HON (used by the sector presets).
 const FKEY = "mt-finnhub-key", WKEY = "mt-watch-v1";
+// Finnhub through Sandy's relay (a Cloudflare Worker that adds the key server-side), or directly with a
+// personal key if one is saved in WATCHLIST › EDIT.
+const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/";
+const fh = (path, k) => k && k !== "relay"
+  ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
+  : RELAY + path;
+
 const ls = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const usTicker = s => { const [ex, t] = s.includes(":") ? s.split(":") : ["", s];
   return !ex || /^(NASDAQ|NYSE|AMEX|ARCA|NYSEARCA|BATS|CBOE)$/.test(ex) ? t : null; };
@@ -95,7 +102,7 @@ async function render() {
       ' yet. Add them in the WATCHLIST panel (EDIT).</div>';
     setStatus(""); src.innerHTML = ""; return;
   }
-  const key = ls(FKEY);
+  const key = ls(FKEY) || "relay";   // Sandy's relay works without a personal key
   if (!key) {
     const u = "https://www.regardsofwallstreet.com/embed/earnings-week?theme=dark&days=" + days + (list ? "&tickers=" + encodeURIComponent(list.join(",")) : "");
     view.innerHTML = '<iframe src="' + esc(u) + '" loading="lazy" title="Upcoming earnings"></iframe>';
@@ -108,7 +115,7 @@ async function render() {
   try {
     if (!cache[ck] || Date.now() - cache[ck].at > 30 * 6e4) {
       setStatus("LOADING…");
-      const r = await fetch("https://finnhub.io/api/v1/calendar/earnings?from=" + iso(from) + "&to=" + iso(to) + "&token=" + encodeURIComponent(key), { cache: "no-store" });
+      const r = await fetch(fh("calendar/earnings?from=" + iso(from) + "&to=" + iso(to), key), { cache: "no-store" });
       if (r.status === 401 || r.status === 403) { view.innerHTML = '<div class="note">Finnhub rejected the saved key. Replace it in WATCHLIST › EDIT.</div>'; setStatus("KEY REJECTED"); return; }
       const j = await r.json();
       cache[ck] = { at: Date.now(), rows: j.earningsCalendar || [] };

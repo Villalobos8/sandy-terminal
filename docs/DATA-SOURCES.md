@@ -26,7 +26,7 @@ The key is pasted into the terminal (WATCHLIST › EDIT), stays in the user's br
 
 | Source | Use | Notes |
 |---|---|---|
-| **Finnhub** | Quotes, metrics, peers, recommendations, surprises, IPO/earnings calendars | ✅ supported; free tier 60 calls/min |
+| **Finnhub** | Quotes, metrics, peers, recommendations, surprises, IPO/earnings calendars | ✅ via **Sandy's relay** (below), or a personal key pasted in WATCHLIST › EDIT; free tier 60 calls/min |
 | **Nasdaq Data Link** | Selected datasets (e.g. retail activity) | Free and premium datasets; terms per dataset |
 | **Trading Economics** API | Global macro calendar and indicators | Paid API; the free guest access is very limited |
 
@@ -55,3 +55,7 @@ Used by a person (or by Claude in the browser with the user's own login, when as
 ## Secrets
 
 API keys the job needs are stored as **GitHub repository secrets** (Settings → Secrets and variables → Actions), never in files. Only the repository owner can add them. Current secrets: `FRED_API_KEY` (used by the job) and `FINNHUB_API_KEY` (available to the job, but Finnhub data is never published on the data branch: it stays browser-only per Tier B).
+
+## Finnhub relay (Cloudflare Worker)
+
+`https://sandy-finnhub.fabiovillalobos2005.workers.dev/<finnhub path>` forwards requests to Finnhub and adds the key, stored as the Worker secret `FINNHUB_API_KEY` in Cloudflare (Workers & Pages → sandy-finnhub → Settings → Variables and Secrets). It only answers requests whose `Origin` is the Sandy site, and only for the free endpoints Sandy uses (`quote`, `search`, `company-news`, `stock/profile2|metric|peers|recommendation|earnings|insider-transactions|financials-reported`, `calendar/earnings|ipo`). Nothing is stored or published. To add an endpoint, edit `ALLOWED_PATHS` in the Worker's code; to rotate the key, change the secret in Cloudflare. Pages use it through `fh(path)`; a personal key saved in the browser takes precedence.
