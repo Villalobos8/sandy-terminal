@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Help · function directory</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:3px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; margin-right:6px; }
+  header button { font:inherit; background:transparent; color:var(--dim); border:1px solid var(--line); padding:1px 6px; cursor:pointer; letter-spacing:var(--ls); }
+  header button:hover { color:var(--txt); }
+  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  #q { font:inherit; background:#000; color:var(--amber); border:1px solid var(--line); padding:1px 6px; width:160px; letter-spacing:var(--ls); text-transform:uppercase; }
+  #q:focus { outline:none; border-color:var(--amber); }
+  #count { margin-left:auto; color:var(--dim); }
+  #list { flex:1; overflow-y:auto; }
+  #list::-webkit-scrollbar { width:6px; } #list::-webkit-scrollbar-thumb { background:#444; }
+  .grp { position:sticky; top:0; background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px;
+    border-bottom:1px solid var(--rule); }
+  .row { display:grid; grid-template-columns:62px 1fr auto auto; gap:10px; padding:3px 8px; border-bottom:1px solid var(--rule); align-items:baseline; }
+  .row b { color:var(--amber); font-weight:700; }
+  .row .sec { color:var(--dim); font-size:9px; }
+  .row .st { font-size:9px; letter-spacing:var(--ls); border:1px solid var(--line); padding:0 4px; color:var(--dim); }
+  .row .st.live { color:var(--up); border-color:var(--up); }
+  .row.go { cursor:pointer; } .row.go:hover { background:var(--amber); } .row.go:hover * { color:#000 !important; border-color:#000 !important; }
+  .row.off .n { color:var(--dim); }
+  .kv { display:grid; grid-template-columns:150px 1fr; gap:10px; padding:3px 8px; border-bottom:1px solid var(--rule); align-items:baseline; }
+  .kv b { color:var(--amber); font-weight:400; }
+  .kv.go { cursor:pointer; } .kv.go:hover { background:var(--amber); } .kv.go:hover * { color:#000 !important; }
+  .kv span { color:var(--txt); } .kv i { color:var(--dim); font-style:normal; }
+  .note { padding:8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">HELP</span>
+  <span id="tabs">
+    <button data-tab="FN" class="on">FUNCTIONS</button>
+    <button data-tab="GRAMMAR">GRAMMAR</button>
+    <button data-tab="MKT">MARKETS · KEYS</button>
+  </span>
+  <input id="q" placeholder="FILTER" spellcheck="false" autocomplete="off">
+  <button id="liveonly" title="Show only the functions that work today">LIVE ONLY</button>
+  <span id="count"></span>
+</header>
+<div id="list"></div>
+
+<script src="../assets/functions.js"></script>
+<script>
+// The function directory (HELP / FL). The catalogue lives in assets/functions.js, shared with the terminal's command line.
+// Clicking a working function or an example runs it in the terminal (same-site message to the parent page).
+const F = window.SandyFn;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const inTerminal = window.parent !== window;
+let tab = "FN", liveOnly = false;
+try { liveOnly = localStorage.getItem("mt-help-live") === "1"; } catch (e) {}
+$("liveonly").classList.toggle("on", liveOnly);
+
+function run(cmd) {
+  if (inTerminal) window.parent.postMessage({ sandy: "run", cmd }, location.origin);
+}
+const STATUS = f => f.st === "live" ? "LIVE" : f.st === "paid" ? "PAID DATA" : "STEP " + f.step;
+
+function drawFunctions(q) {
+  const list = F.FUNCTIONS.filter(f => (!liveOnly || f.st === "live") &&
+    (!q || f.c.startsWith(q) || f.n.toUpperCase().includes(q) || f.g.includes(q)));
+  let html = "", last = "";
+  list.forEach(f => {
+    if (f.g !== last) { html += '<div class="grp">' + esc(f.g) + "</div>"; last = f.g; }
+    const go = f.st === "live" && inTerminal;
+    html += '<div class="row' + (go ? " go" : "") + (f.st === "live" ? "" : " off") + '" data-cmd="' + esc(f.c) + '" title="' +
+      (go ? "Run " + esc(f.c) : f.st === "paid" ? "Needs paid data: not planned" : "Planned: build step " + f.step) + '">' +
+      "<b>" + esc(f.c) + '</b><span class="n">' + esc(f.n) + '</span><span class="sec">' + (f.sec ? "SECURITY" : "") +
+      '</span><span class="st' + (f.st === "live" ? " live" : "") + '">' + STATUS(f) + "</span></div>";
+  });
+  $("list").innerHTML = html || '<div class="note">No function matches.</div>';
+  const live = F.FUNCTIONS.filter(f => f.st === "live").length;
+  $("count").textContent = list.length + " SHOWN · " + live + " LIVE OF " + F.FUNCTIONS.length;
+}
+
+const EXAMPLES = [
+  ["NVDA US EQUITY GP", "Chart of NVIDIA, typed the Bloomberg way"],
+  ["NVDA GP", "Same: the market and yellow key are optional"],
+  ["GP", "Chart of the screen's linked security"],
+  ["NVDA", "Link the screen's chart, technicals and info to NVIDIA"],
+  ["SIE GY GIP", "Intraday chart of Siemens on Xetra"],
+  ["EURUSD CURNCY GP", "EUR/USD"],
+  ["SPX INDEX GP", "S&P 500 (Bloomberg index tickers work)"],
+  ["USGG10YR INDEX GP", "US 10-year yield"],
+  ["CL1 COMDTY GP", "WTI crude (front month → spot)"],
+  ["XBTUSD CURNCY GP", "Bitcoin"],
+  ["WM US EQUITY TECH", "Waste Management technicals. Without US EQUITY, WM is the world markets function"],
+  ["DEFENSE BI", "Switch to the Defense screen"],
+  ["WEI", "World equity indices"],
+  ["TOP", "Top news"]
+];
+function drawGrammar(q) {
+  let html = '<div class="note">Type in the command line, left to right like Bloomberg: <b>SECURITY</b> &nbsp;<b>MARKET</b> &nbsp;<b>YELLOW KEY</b> &nbsp;<b>FUNCTION</b> &nbsp;then Enter (= &lt;GO&gt;). ' +
+    "Everything except what's needed is optional. A function typed alone uses the screen's linked security. " +
+    "Each function opens as its own movable panel, titled like Bloomberg (GP &lt;NVDA US&gt;); closing it removes it from the layout.</div>" +
+    '<div class="grp">EXAMPLES' + (inTerminal ? " · CLICK TO RUN" : "") + "</div>";
+  EXAMPLES.filter(([c, d]) => !q || c.includes(q) || d.toUpperCase().includes(q)).forEach(([c, d]) => {
+    html += '<div class="kv' + (inTerminal ? " go" : "") + '" data-cmd="' + esc(c) + '"><b>' + esc(c) + "</b><span>" + esc(d) + "</span></div>";
+  });
+  html += '<div class="grp">KEYS</div>' +
+    '<div class="kv"><b>ENTER</b><span>&lt;GO&gt;: runs the highlighted line (the top one by default)</span></div>' +
+    '<div class="kv"><b>↑ ↓ · TAB</b><span>Move in the suggestions · pick</span></div>' +
+    '<div class="kv"><b>ESC</b><span>&lt;CANCEL&gt;: close the suggestions</span></div>' +
+    '<div class="note">F-keys and more shortcuts come last in the build order, once the functions exist.</div>';
+  $("list").innerHTML = html;
+  $("count").textContent = "";
+}
+
+function drawMarkets(q) {
+  const has = (...t) => !q || t.some(x => String(x).toUpperCase().includes(q));
+  let html = '<div class="grp">YELLOW KEYS · NARROW THE SEARCH</div>';
+  Object.entries(F.YELLOW).forEach(([k, v]) => { if (has(k, v.d)) html += '<div class="kv"><b>' + k + "</b><span>" + esc(v.d) + "</span></div>"; });
+  html += '<div class="grp">MARKET CODES · TYPED AFTER THE TICKER</div>';
+  Object.entries(F.MARKETS).forEach(([k, v]) => {
+    if (has(k, v.d, (v.ex || []).join(" "))) html += '<div class="kv"><b>' + k + "</b><span>" + esc(v.d) + " <i>· " +
+      (v.no ? "refused by the free widgets: use the US listing (ADR)" : v.ex.join(" / ")) + "</i></span></div>";
+  });
+  html += '<div class="grp">BLOOMBERG TICKERS UNDERSTOOD' + (inTerminal ? " · CLICK FOR A CHART" : "") + "</div>";
+  Object.entries(F.ALIASES).forEach(([k, v]) => {
+    if (has(k, v[0], v[1])) html += '<div class="kv' + (inTerminal ? " go" : "") + '" data-cmd="' + esc(k + " GP") + '"><b>' + esc(k) + "</b><span>" + esc(v[1]) + " <i>· " + esc(v[0]) + "</i></span></div>";
+  });
+  $("list").innerHTML = html;
+  $("count").textContent = "";
+}
+
+function draw() {
+  const q = $("q").value.trim().toUpperCase();
+  $("liveonly").style.display = tab === "FN" ? "" : "none";
+  (tab === "FN" ? drawFunctions : tab === "GRAMMAR" ? drawGrammar : drawMarkets)(q);
+}
+$("tabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  tab = b.dataset.tab;
+  $("tabs").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  $("list").scrollTop = 0; draw();
+});
+$("liveonly").addEventListener("click", () => {
+  liveOnly = !liveOnly; $("liveonly").classList.toggle("on", liveOnly);
+  try { localStorage.setItem("mt-help-live", liveOnly ? "1" : "0"); } catch (e) {}
+  draw();
+});
+$("q").addEventListener("input", draw);
+$("list").addEventListener("click", e => {
+  const el = e.target.closest(".go"); if (el) run(el.dataset.cmd);
+});
+// The terminal can open the directory on a tab or filter: help.html#q=GP or #tab=MKT
+const h = new URLSearchParams(location.hash.slice(1));
+if (h.get("q")) $("q").value = h.get("q");
+if (h.get("tab") && $("tabs").querySelector('[data-tab="' + h.get("tab") + '"]')) $("tabs").querySelector('[data-tab="' + h.get("tab") + '"]').click();
+else draw();
+</script>
+</body>
+</html>

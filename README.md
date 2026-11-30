@@ -12,7 +12,7 @@ Sandy is the name of the wider platform; this repository is its terminal. Other 
 
 | Area | What it does |
 |---|---|
-| **Command line** (top bar) | Type a ticker, company, screen or panel. Securities link the screen's chart, technicals and symbol info; screens switch presets; panels open; `LOCK` / `RESET` run. |
+| **Command line** (top bar) | Bloomberg grammar: `SECURITY MARKET YELLOW-KEY FUNCTION <GO>`, e.g. `NVDA US EQUITY GP`, `SIE GY GIP`, `SPX INDEX GP`, `WEI`, `DEFENSE BI`. Each function opens as its own panel. A bare ticker links the screen's chart, technicals and symbol info. `HELP` lists every function. |
 | **Screens (presets)** | MAIN, INTEL, Industrial manufacturing, Commodities, Macro, FX, Defense, Energy, Mining, Quantum, Cryptography, AI. Each remembers its own layout. |
 | **Panels** | Every box can be dragged by its title bar, resized from its corner, closed with `×`, and re-added from `+ PANEL` or the command line. |
 | **Top of every screen** | Market hours (13 exchanges), breaking prediction markets, news crawl, PizzINT Pentagon Pizza Index, globe (world events / weather / wind). |
@@ -25,7 +25,7 @@ Sandy is the name of the wider platform; this repository is its terminal. Other 
 ## Using it
 
 - **Open it:** the live link above, or embed it in Notion (`/embed` → paste the link) and drag the block to full height (Notion caps embeds at about 1100 px). One embed is all you need: every other view is a panel you add with `+ PANEL` or the command line.
-- **Find anything:** start typing in the command line. Arrow keys move, Enter picks, Esc closes.
+- **Find anything:** start typing in the command line. Arrow keys move, Enter picks, Esc closes. Type `HELP` for the function directory.
 - **Arrange a screen:** drag and resize panels; the layout is saved per screen in your browser. `RESET` restores the default; `LOCK` freezes it.
 - **Watchlist / portfolio:** use the search box in the WATCHLIST panel; in EDIT add holdings (security → quantity → average cost).
 - **Optional live prices:** paste a free key from finnhub.io/register in WATCHLIST › EDIT. It stays in your browser only.
@@ -49,12 +49,14 @@ panels/              Sandy's own panels (built here, use the shared theme)
   watchlist.html       Watchlist and portfolio
   earnings.html        Earnings calendar
   tv-wall.html         YouTube live news grid (incl. Bloomberg TV)
+  help.html            HELP / FL function directory
 widgets/             TradingView widgets
   w.html               Generic builder: any TradingView widget from settings in the address
   *.html               Fixed widgets used by the MAIN screen (chart, heatmap, minis, …)
 assets/
   theme.css            Shared fonts, colours and sizes
   symsearch.js         Shared security search (suggestions as you type)
+  functions.js         Function catalogue and Bloomberg command grammar
   symbols-extra.json   Curated symbols the US directory lacks (ETFs, FX, crypto, non-US stocks…)
 docs/
   HOW-IT-WORKS.md      Architecture, data flow, storage, limits

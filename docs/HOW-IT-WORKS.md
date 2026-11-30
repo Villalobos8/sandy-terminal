@@ -35,7 +35,8 @@ Key pieces inside `terminal.html`, in order:
 | `TOP` | Boxes placed at the top of every screen: hours, breaking markets, news crawl, PizzINT, globe. |
 | `panelsFor(screen)` | Combines `TOP` + the screen + `EXTRAS`, shifts the screen below the top block, applies the linked security. |
 | Layout storage | One saved layout per screen (`mt-layout-v4`, `mt-layout-v4:DEFENSE`, …). Only panel ids and positions are stored. |
-| Command line | `assets/symsearch.js` for securities, plus `functions()` for screens, panels and commands. Picking a security calls `linkTo()`. |
+| Command line | `assets/symsearch.js` for securities, `assets/functions.js` for the Bloomberg grammar (`SandyFn.parse`), plus `functions()` for the suggestion list (command line, function codes, screens, panels, commands). Picking a security calls `linkTo()`; a command calls `runCommand()`. |
+| Functions | `FN_OPEN` maps function codes to existing panels (`ECO` → calendar…); `FN_PANELS` builds the panels a function creates (`GP`, `GIP`, `TECH`, `BQ`, `WEI`, `MRR`). `fnPanel(id)` rebuilds them from a saved layout. The HELP panel runs commands by `postMessage` (same site only). |
 
 **Panel definition.** Every panel is one object:
 
@@ -47,7 +48,9 @@ Key pieces inside `terminal.html`, in order:
 
 The grid has 12 columns. Row height is set so that 38 rows fill the visible height; anything below scrolls.
 
-**Linked security.** Picking a security in the command line stores `{ s, tk }` under `mt-link:<screen>`. `panelsFor` then rewrites the `chart`, `tech` and `info` panels of that screen to that symbol. The `<TICKER> ×` button in the top bar unlinks.
+**Function panels** have ids of the form `fn|CODE` or `fn|CODE|TRADINGVIEW-SYMBOL|LABEL` (e.g. `fn|GP|XETR:SIE|SIE GY`), so they are saved and restored like any panel without extra storage.
+
+**Linked security.** Picking a security in the command line stores `{ s, tk, lb }` under `mt-link:<screen>` (`lb` is the Bloomberg-style label, e.g. `NVDA US`). `panelsFor` then rewrites the `chart`, `tech` and `info` panels of that screen to that symbol. The `<TICKER> ×` button in the top bar unlinks.
 
 ## 2. Panels (`panels/`)
 
@@ -65,6 +68,7 @@ Each panel is a standalone page you can also open on its own. They share `assets
 | `watchlist.html` | TradingView quotes widget; Finnhub `/quote` with a key | 60 s (portfolio) |
 | `earnings.html` | Regards of Wallstreet embed; Finnhub `/calendar/earnings` with a key | 30 min |
 | `tv-wall.html` | YouTube live embeds by channel; Bloomberg by video ID (BBG LINK to update) | n/a |
+| `help.html` | `assets/functions.js` (function catalogue, market codes, aliases); clicks run commands in the terminal | n/a |
 
 **Addresses are worked out from the page's own location**, never hard-coded: `BASE` is the site root and the data address is built from the host and first path segment. Renaming the repository or forking it therefore breaks nothing.
 
@@ -114,6 +118,7 @@ Everything personal stays in the browser (per site address, per browser; Notion 
 | `mt-watch-v1` | Watchlist and holdings |
 | `mt-finnhub-key` | Optional Finnhub key |
 | `mt-poly-v1` | Polymarket filter, topic and sort |
+| `mt-help-live` | HELP panel's LIVE ONLY toggle |
 | `mt-globe` | Selected globe tab |
 | `tv-bbg-video` | Current Bloomberg TV video ID |
 

@@ -2,7 +2,7 @@
 
 How Sandy will accept Bloomberg-style commands, which Bloomberg functions it can reproduce with free data, and in what order to build them.
 
-Reference material: Bloomberg equity research and equity options function sheets, and a CFA Level I formula sheet (for the calculators). Status: **design, nothing below is built yet** unless marked ✅ *exists*.
+Reference material: Bloomberg equity research and equity options function sheets, and a CFA Level I formula sheet (for the calculators). Status: **step 1 (grammar + directory) is built** (30 Nov 2026). Everything else below is design unless marked ✅ *exists*. The catalogue the terminal uses lives in `assets/functions.js`; type `HELP` for the live directory.
 
 ## 1. Command grammar
 
@@ -18,7 +18,11 @@ Bloomberg's command line reads left to right: `SECURITY  MARKET  YELLOW-KEY  FUN
 | `EURUSD CURNCY GP` | Chart of EUR/USD |
 | `SIE GY EQUITY FA` | Financials for Siemens on Xetra |
 
-**Yellow keys → symbol type:** `EQUITY` (EQ/ETF), `INDEX`, `CURNCY` (FX, crypto), `CMDTY`, `GOVT` (rates). They narrow the search; they don't have to be typed.
+**Yellow keys → symbol type:** `EQUITY` (EQ/ETF), `INDEX`, `CURNCY` (FX, crypto), `COMDTY` (Bloomberg's spelling; `CMDTY` also accepted), `GOVT` (rates). They narrow the search; they don't have to be typed.
+
+**Bloomberg tickers understood** (mapped to symbols the free widgets accept): `SPX` `NDX` `CCMP` `INDU` `SX5E` `DAX` `CAC` `UKX` `NKY` `VIX` `INDEX`; `USGG2YR`/`5YR`/`10YR`/`30YR INDEX` and `GT2`/`5`/`10`/`30 GOVT` → FRED yields; `CL1` `CO1` `GC1` `SI1` `HG1` `NG1` `PL1 COMDTY` → spot/CFD; `XBT`, `XET`, `XAU`, `XAG CURNCY`; any `EURUSD CURNCY` pair. The list is `ALIASES` in `assets/functions.js`.
+
+**Function or ticker?** Read right to left, like Bloomberg: a function code typed alone is the function (`WM` = world markets); with a market code or yellow key it is a security (`WM US` = Waste Management). In the suggestions, an exact ticker comes before function and panel suggestions unless a function or screen name was typed exactly.
 
 **Market codes → TradingView exchange prefix** (the widgets need the prefix):
 
@@ -33,11 +37,11 @@ Bloomberg's command line reads left to right: `SECURITY  MARKET  YELLOW-KEY  FUN
 | `SS` `DC` `NO` | `OMXSTO` `OMXCOP` `OSL` | |
 | `BZ` | `BMFBOVESPA` | |
 | `CN` | `TSX` | |
-| `LN` `JP` `HK` `KS` `TT` `IN` | refused by the free widgets | Sandy suggests the US listing (ADR) instead |
+| `LN` `JP` `HK` `KS` `TT` `IN` | refused by the free widgets | Sandy says so and asks for the company name to find the US listing (ADR) |
 
 **Keys** (with the keyboard-shortcut work): Enter = `<GO>`, Esc = `<CANCEL>`, `/` = focus the command line, `F1` = `HELP` (function directory). The yellow keys can map to F-keys later as on a Bloomberg keyboard.
 
-**Each function opens as a panel** named like Bloomberg (`DES <NVDA>`), linked to its security, movable like any other panel. Typing a new security into a function panel's header re-points it.
+**Each function opens as a panel** named like Bloomberg (`GP <NVDA US>`), linked to its security, movable like any other panel. Its panel id carries the function and security (`fn|GP|NASDAQ:NVDA|NVDA US`), so saved layouts rebuild it. A function typed without a security uses the screen's linked one (else the screen's lead symbol). *Not built yet:* re-pointing a function panel by typing a new security into its header.
 
 ## 2. Data we can reach
 
@@ -58,14 +62,16 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 
 | Function | What it does | Sandy | How |
 |---|---|---|---|
+| `HELP` / `FL` | Function directory | ✅ | `panels/help.html`: every function with its status, grammar examples, market codes; click to run |
 | `SECF` | Find a security | ✅ | Command-line search |
 | `EQS` | Equity screener | ✅◐ | TradingView screener panel; no saved custom screens |
-| `BI` | Industry dashboards | ✅ | The sector screens (Defense, AI, Energy…) |
-| `WEI` | World equity indices | ✅ | Market overview / world indices panels |
-| `WM` | Indices on a world map | ✅ | TradingView world market summary |
+| `BI` | Industry dashboards | ✅ | The sector screens: `DEFENSE BI`, `AI BI`… |
+| `WEI` | World equity indices | ✅ | Quotes table: index CFDs where the free widgets allow, country ETFs elsewhere (Hong Kong, Korea, Taiwan, India…) |
+| `WM` | World markets summary | ✅ | TradingView world market summary |
 | `EMEQ` | Emerging-market indices | ● | Market-overview widget with an EM list |
-| `MRR` | Best/worst performers | ◐ | Market summary gainers/losers; heatmap per index |
-| `EVTS` | Earnings & events calendar | ✅ | Earnings panel + economic calendar |
+| `MRR` | Best/worst performers | ✅◐ | TradingView US hot lists (gainers, losers, most active); US only |
+| `EVTS` | Earnings & events calendar | ✅ | Earnings panel (`ECO` opens the economic calendar) |
+| `TOP` / `N` | News | ✅ | News wire |
 | `DES` | Company tear sheet | ● | One panel: TradingView profile + symbol info + key stats; Finnhub metrics with a key |
 | `BICO` | Company primer | ◐ | Same as DES plus company news |
 | `FA` | Financial statements | ● | Finnhub SEC-reported statements (audited, as filed) with the TradingView financials widget for charts; no forward estimates |
@@ -96,7 +102,8 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 
 | Function | What it does | Sandy | How |
 |---|---|---|---|
-| `GIP` | Intraday chart | ✅ | Chart panel with intraday interval |
+| `GP` | Price chart | ✅ | Advanced chart, daily |
+| `GIP` | Intraday chart | ✅ | Advanced chart, 5-minute (European listings: daily data only) |
 | `GV` | Compare up to four securities | ● | TradingView symbol-overview with several symbols (like CTV WATCH) |
 | `OVME` | Option pricer | ● | Black-Scholes calculator with Greeks; put-call parity check (formula sheet #194–198) |
 | `OMON` | Option chain monitor | ◐ | Cboe's free delayed (15-min) chains via the data job, for a chosen list of US underlyings; to be confirmed technically |
@@ -117,11 +124,13 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 | `YAS` | Bond price, yield, current yield, Macaulay/modified duration, convexity, PVBP (#175–189) |
 | `PORT` | Your portfolio's return, volatility, Sharpe, Treynor, Jensen's alpha, beta (#21, #159–162) |
 
-`HELP` / `FL` will list every function with its status, searchable from the command line.
+### Sandy additions with function codes ✅
+
+`TECH` technicals · `BQ` quote and symbol info · `IMAP` S&P 500 heatmap · `FXC` FX cross rates · `ECO` economic calendar · `BTV` TV wall · `WATCH` watchlist and portfolio · `POLY` Polymarket · `PIZZA` PizzINT · `GLOBE` globe. (`IMAP`, `FXC`, `BTV`, `TECH` and `ECO` are real Bloomberg codes for the same idea.)
 
 ## 4. Build order
 
-1. **Grammar and directory.** Parser for `SECURITY MARKET YELLOW-KEY FUNCTION`, market-code mapping, the `HELP` directory, and function names for what already exists (`GP`, `GIP`, `WEI`, `WM`, `EVTS`, `ECO`, `EQS`, `TOP`/`N`, `MRR`, `BI` screens).
+1. ✅ **Grammar and directory** (built 30 Nov 2026). Parser for `SECURITY MARKET YELLOW-KEY FUNCTION`, market-code mapping, the `HELP` directory, and function names for what already exists (`GP`, `GIP`, `WEI`, `WM`, `EVTS`, `ECO`, `EQS`, `TOP`/`N`, `MRR`, `BI` screens).
 2. **Security pages with free widgets:** `DES`, `FA`, `GV`, `EMEQ`.
 3. **With a Finnhub key:** `ANR`, `EM`/`SURP`, `RV` + `RVC`, `IPOTRA`, `EVT`, `SPLC`, `INS`, `BETA` value. Each panel says clearly when a key is missing or an endpoint is premium.
 4. **Calculators:** `WACC`, `OVME`, `DDM`, `YAS`, `TVM`, `PORT`, `DUPONT`/`RATIO`. These connect to the options-modelling and volatility-surface work.

@@ -33,6 +33,15 @@ Any widget from [TradingView's widget catalogue](https://www.tradingview.com/wid
    Add `bare: true` for a slim strip without a title bar.
 4. It now appears in `+ PANEL` and in the command line (type its id or title).
 
+## Add a function
+
+1. Add it to `FUNCTIONS` in `assets/functions.js`: `{ c: "CODE", n: "What it does", g: "GROUP", st: "live", sec: true }` (`sec` if it works on a security; `st: "plan", step: N` while it isn't built). HELP and the command line pick it up automatically.
+2. In `terminal.html`, either map it to an existing panel in `FN_OPEN` (`CODE: "panel-id"`), or add a builder to `FN_PANELS`:
+   ```js
+   CODE: x => ({ title: "CODE <" + x.lb + "> · NAME", src: W("symbol-profile", { symbol: x.s }), s: [4, 10] })   // x = { s, lb } or null
+   ```
+3. Test the grammar cases in the command line (`NVDA US EQUITY CODE`, `CODE` alone, `SIE GY CODE`) and that the panel survives a reload.
+
 ## Add a screen (preset)
 
 In `PRESETS` in `terminal.html`, add an entry. The template builds the whole screen from symbol groups:
@@ -76,6 +85,7 @@ Use this route for any source that blocks cross-site reads (no CORS) or rate-lim
 1. Work on the `preview` branch and push it; `main` (the live site) stays untouched.
 2. Load a changed page from the preview branch (e.g. via `raw.githubusercontent.com/<owner>/sandy-terminal/preview/<file>` injected into a test page, or a fork's Pages site) and check it renders.
 3. Syntax-check scripts before pushing: extract the `<script>` blocks and run `node --check`.
+   For logic, the terminal also runs headless (Chrome + Playwright) from a local server with GridStack stubbed and `symbols.json` taken from the `data` branch; TradingView frames stay blank offline but the command line, panels and layout storage can all be driven.
 4. When it works, fast-forward `main` to `preview` and push. GitHub Pages updates in 1–2 minutes and browsers may cache for up to 10; reload Notion afterwards.
 
 ## Ideas queued

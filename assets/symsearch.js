@@ -4,7 +4,8 @@
 // Universe: symbols-extra.json (ETFs, indices, rates, FX, crypto, commodities, non-US stocks) plus
 // every US-listed stock and ETF (Nasdaq Trader symbol directory), which the "Refresh data feeds" job publishes daily on the data branch.
 //
-//   SymSearch.attach(inputElement, { onPick(item), extra(query) -> [items], filter(item) -> bool })
+//   SymSearch.attach(inputElement, { onPick(item), extra(query) -> [items], filter(item) -> bool,
+//                                   merge(extraItems, securities, query) -> [items] (default: extra first) })
 //   item = { s: "NASDAQ:NVDA", n: "NVIDIA CORP", t: "EQ", ex: "NASDAQ", tk: "NVDA" }
 (function () {
   const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/" + "symbols.json";
@@ -99,12 +100,12 @@
     document.head.appendChild(css);
   }
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  // Highlight on the raw text, then escape each piece (highlighting escaped text broke entities such as &gt;).
   function mark(text, q) {
-    const t = esc(text);
     const words = norm(q).split(/\s+/).filter(w => w.length > 0);
-    if (!words.length) return t;
+    if (!words.length) return esc(text);
     const re = new RegExp("(" + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
-    return t.replace(re, "<mark>$1</mark>");
+    return String(text).split(re).map((part, i) => i % 2 ? "<mark>" + esc(part) + "</mark>" : esc(part)).join("");
   }
 
   function attach(input, opts) {
@@ -133,7 +134,7 @@
       if (!q.trim()) { close(); return; }
       const fn = opts.extra ? opts.extra(q) || [] : [];
       const sec = search(q, opts.limit || 12, opts.filter);
-      items = fn.concat(sec);
+      items = opts.merge ? opts.merge(fn, sec, q) : fn.concat(sec);
       if (!items.length) {
         dd.innerHTML = '<div class="ss-none">' + (rows ? "No match. Try a ticker or a company name." : "Loading symbol list…") + "</div>";
       } else {
