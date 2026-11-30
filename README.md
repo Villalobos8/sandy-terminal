@@ -60,6 +60,7 @@ docs/
   HOW-IT-WORKS.md      Architecture, data flow, storage, limits
   EXTENDING.md         How to add panels, screens, data feeds and symbols
   FUNCTIONS.md         Bloomberg-style functions: design and build order
+  DATA-SOURCES.md      Data sources, licensing tiers and reliability rules
 .github/workflows/
   data-feeds.yml       Scheduled job that publishes the data feeds on the `data` branch
 ```
@@ -71,6 +72,7 @@ The `data` branch holds the generated JSON (`pizza.json`, `breaking.json`, `poly
 - [How it works](docs/HOW-IT-WORKS.md): architecture, data flow, the scheduled job, storage, known limits.
 - [Extending Sandy](docs/EXTENDING.md): step-by-step recipes for new panels, screens, feeds and symbols, plus the testing routine.
 - [Functions (design)](docs/FUNCTIONS.md): Bloomberg-style command grammar, function map and build order.
+- [Data sources and policy](docs/DATA-SOURCES.md): which sources Sandy uses, how (public feed, personal key, analysis only) and the reliability rules.
 
 ## Sources and terms
 

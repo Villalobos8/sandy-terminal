@@ -41,6 +41,8 @@ Bloomberg's command line reads left to right: `SECURITY  MARKET  YELLOW-KEY  FUN
 
 ## 2. Data we can reach
 
+See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources added there upgrade several functions: **SEC EDGAR** filings feed `FA`, `EV`, `RATIO`, `DUPONT`, `WACC`, `DDM` and `DVD` with audited figures; **FRED / US Treasury** feed the risk-free rate, the yield curve and `ECO`; **IMF / World Bank** feed country data and `CRP` inputs.
+
 | Source | Gives | Cost |
 |---|---|---|
 | TradingView widgets | charts (any interval), symbol info, company profile, financial statements and ratios, screener, heatmaps, quotes, technicals, economic calendar, world indices | free, display only (we can't read the numbers) |
