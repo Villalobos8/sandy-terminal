@@ -52,7 +52,7 @@
 // with hard pixel edges. Layers: submarine cables + landing points (TeleGeography, refreshed daily by the
 // repository's data job), earthquakes M2.5+ in the last 24 h (USGS, live), shipping chokepoints, day/night.
 const PX = 3;
-const CABLES = "https://raw.githubusercontent.com/Villalobos8/market-dashboard/data/cables.json";
+const CABLES = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/" + "cables.json";
 const QUAKES = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson";
 const WORLD = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
 const CHOKE = [

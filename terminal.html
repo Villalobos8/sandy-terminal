@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark">
-<title>Market Terminal</title>
+<title>Sandy</title>
 <link href="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack.min.css" rel="stylesheet">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -107,7 +107,7 @@
 </head>
 <body>
 <div class="bar">
-  MARKET TERMINAL
+  SANDY
   <input id="cmd" placeholder="SECURITY OR FUNCTION <GO>" title="Type a ticker, company, screen or panel">
   <span id="link" title="Charts are linked to this security. Click to unlink."></span>
   <select id="preset" title="Screen preset"></select>
@@ -135,7 +135,8 @@
 <script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
 <script src="symsearch.js"></script>
 <script>
-const BASE = "https://villalobos8.github.io/market-dashboard/";
+// Addresses are worked out from where the page is served, so renaming the repository breaks nothing.
+const BASE = new URL(".", location.href).href;
 
 // ---------- Widget builders (all go through w.html, which adds TradingView's attribution line) ----------
 const W = (w, c) => BASE + "w.html#" + encodeURIComponent(JSON.stringify({ w, c }));
@@ -551,7 +552,7 @@ function drawHours() {
 drawHours(); setInterval(drawHours, 20000);
 
 // ---------- INTEL strip ----------
-const RAW = "https://raw.githubusercontent.com/Villalobos8/market-dashboard/data/";
+const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/";
 const intelEl = document.getElementById("intel");
 const DC_COL = { 5: "#2f6fdf", 4: "#2ebd85", 3: "#f5d020", 2: "#f23645", 1: "#ffffff" };
 const DC_NAME = { 5: "FADE OUT", 4: "DOUBLE TAKE", 3: "ROUND HOUSE", 2: "FAST PACE", 1: "COCKED PISTOL" };

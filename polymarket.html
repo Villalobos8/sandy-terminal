@@ -63,7 +63,7 @@
 <script>
 // Data: the 500 most active open Polymarket events (by 24h volume), fetched every 10 minutes by the
 // repository's "Refresh data feeds" GitHub Action and published on the data branch.
-const DATA = "https://raw.githubusercontent.com/Villalobos8/market-dashboard/data/polymarket.json";
+const DATA = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/" + "polymarket.json";
 const PREF = "mt-poly-v1";
 const HIDE_TAGS = new Set(["All", "Featured", "Hide From New", "Recurring", "Earn 4%", "Trending", "New"]);
 const ls = { get(d) { try { return Object.assign(d, JSON.parse(localStorage.getItem(PREF)) || {}); } catch (e) { return d; } },

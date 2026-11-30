@@ -67,7 +67,7 @@
 <div id="view"></div>
 
 <script>
-const BASE = "https://villalobos8.github.io/market-dashboard/";
+const BASE = new URL(".", location.href).href;
 const W = (w, c) => BASE + "w.html#" + encodeURIComponent(JSON.stringify({ w, c }));
 const KEY = "mt-watch-v1";          // watchlist + holdings, kept in this browser only
 const FKEY = "mt-finnhub-key";      // optional free Finnhub key for live portfolio values (shared with earnings.html)
