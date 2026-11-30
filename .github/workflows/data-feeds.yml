@@ -1,11 +1,11 @@
-# Every 10 minutes: fetch the PizzINT index and the most active Polymarket events,
+# Every 10 minutes (inside one long run per ~6 hours): fetch the PizzINT index and the most active Polymarket events,
 # and publish them as small JSON files on the "data" branch (one commit, replaced each run).
 # The terminal pages read them from raw.githubusercontent.com, which allows cross-site reads.
 name: Refresh data feeds
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "7 * * * *"      # hourly start; each run refreshes every 10 minutes (see below)
   workflow_dispatch:
   push:                      # also run right away when this file changes
     branches: [main]
@@ -21,131 +21,144 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 350
     steps:
-      - name: Fetch feeds
-        run: |
-          set -uo pipefail
-          mkdir -p out
-          UA="Mozilla/5.0 (personal market terminal; github.com/${GITHUB_REPOSITORY})"
-          RAW="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/data"
-          # Start from the last published files, so a failed fetch keeps the previous data.
-          curl -fsS --max-time 20 "$RAW/pizza.json" -o out/pizza.json || true
-          curl -fsS --max-time 20 "$RAW/polymarket.json" -o out/polymarket.json || true
-          curl -fsS --max-time 20 "$RAW/symbols.json" -o out/symbols.json || true
-          curl -fsS --max-time 20 "$RAW/breaking.json" -o out/breaking.json || true
-          curl -fsS --max-time 20 "$RAW/cables.json" -o out/cables.json || true
-
-          # Submarine cables + landing points for the retro globe (TeleGeography, CC BY-NC-SA 3.0), refreshed once a day
-          cdate=$(date -u +%F)
-          if [ -s out/cables.json ] && [ "$(jq -r '.date // ""' out/cables.json 2>/dev/null)" = "$cdate" ]; then
-            echo "Cables already refreshed today"
-          elif curl -fsS --compressed --max-time 60 -A "$UA" "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json" -o cg.json \
-               && curl -fsS --compressed --max-time 60 -A "$UA" "https://www.submarinecablemap.com/api/v3/landing-point/landing-point-geo.json" -o lp.json \
-               && jq -e '.features | length > 100' cg.json >/dev/null; then
-            jq -c --slurpfile lp lp.json --arg d "$cdate" 'def r: (. * 10 | round) / 10;
-              {date: $d, source: "TeleGeography Submarine Cable Map (CC BY-NC-SA 3.0)",
-               cables: [ .features[] | {n: .properties.name, l: [ .geometry.coordinates[] | [ .[] | [(.[0] | r), (.[1] | r)] ]
-                                                                  | reduce .[] as $p ([]; if length > 0 and .[-1] == $p then . else . + [$p] end)
-                                                                  | select(length > 1) ] } | select(.l | length > 0) ],
-               landing: [ $lp[0].features[] | [(.geometry.coordinates[0] | r), (.geometry.coordinates[1] | r), .properties.name] ] }' cg.json > out/cables.json
-            echo "Cables ok: $(jq '.cables | length' out/cables.json) segments, $(jq '.landing | length' out/cables.json) landing points"
-          else
-            echo "::warning::Submarine cable data fetch failed, keeping previous data"
-          fi
-
-          # PizzINT breaking markets: the prediction markets that moved most in the last 6 hours (what Polyglobe plots)
-          if curl -fsS --max-time 30 -A "$UA" "https://www.pizzint.watch/api/markets/breaking?window=6h&final_limit=20" -o raw_breaking.json \
-             && jq -e '.markets | type == "array"' raw_breaking.json >/dev/null; then
-            jq '{fetched_at: (now|todate),
-                 markets: [ .markets[] | {title, slug: (.parent_slug // .event_slug // .slug), market_slug: .slug,
-                                          start: .start_price_24h, last: .latest_price, move: .price_movement, vol: .volume_24h,
-                                          places: [ (.locations // [])[] | if type == "object" then (.name // .label // .country // "") else tostring end ]
-                                                  | map(select(. != "")) } ] }' raw_breaking.json > out/breaking.json
-            echo "Breaking markets ok: $(jq '.markets | length' out/breaking.json)"
-          else
-            echo "::warning::PizzINT breaking markets fetch failed, keeping previous data"
-          fi
-
-          # Symbol search list: every US-listed stock and ETF (Nasdaq Trader symbol directory), refreshed once a day
-          today=$(date -u +%F)
-          if [ -s out/symbols.json ] && [ "$(jq -r '.date // ""' out/symbols.json 2>/dev/null)" = "$today" ]; then
-            echo "Symbols already refreshed today"
-          elif curl -fsS --compressed --max-time 60 -A "$UA" "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt" -o nq.txt \
-               && curl -fsS --compressed --max-time 60 -A "$UA" "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt" -o ot.txt \
-               && [ "$(wc -l < nq.txt)" -gt 1000 ] && [ "$(wc -l < ot.txt)" -gt 1000 ]; then
-            # Nasdaq listings: Symbol|Security Name|Market Category|Test Issue|Financial Status|Round Lot|ETF|NextShares
-            jq -R -s -c '[split("\n")[] | select(length > 0) | split("|")
-               | select(.[0] != "Symbol" and (.[0] | startswith("File Creation") | not) and .[3] == "N"
-                        and (.[1] | test("Warrant|Rights?$| Units?$") | not))
-               | ["NASDAQ:" + .[0], (.[1] | sub(" - .*$"; "")), (if .[6] == "Y" then "ETF" else "EQ" end)]]' nq.txt > nq.json
-            # Other listings: ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot|Test Issue|NASDAQ Symbol
-            # Exchange A = NYSE American, N = NYSE, P = NYSE Arca, Z = Cboe BZX (TradingView: AMEX, NYSE, AMEX, CBOE)
-            jq -R -s -c '{"A": "AMEX", "N": "NYSE", "P": "AMEX", "Z": "CBOE"} as $m
-               | [split("\n")[] | select(length > 0) | split("|")
-               | select(.[0] != "ACT Symbol" and (.[0] | startswith("File Creation") | not) and .[6] == "N"
-                        and ($m[.[2]] != null) and (.[0] | test("^[A-Z.]+$")) and (.[1] | test("Warrant|Rights?$| Units?$") | not))
-               | [$m[.[2]] + ":" + .[0], (.[1] | sub(" (Common Stock|Common Shares|Ordinary Shares)$"; "")), (if .[4] == "Y" then "ETF" else "EQ" end)]]' ot.txt > ot.json
-            jq -s -c --arg d "$today" '{date: $d, source: "Nasdaq Trader symbol directory", rows: (.[0] + .[1])}' nq.json ot.json > out/symbols.json
-            echo "Symbols ok: $(jq '.rows | length' out/symbols.json)"
-          else
-            echo "::warning::Nasdaq Trader symbol directory fetch failed, keeping previous list"
-          fi
-
-          # PizzINT: Pentagon-area pizzeria activity and DOUGHCON level
-          if curl -fsS --max-time 30 -A "$UA" "https://www.pizzint.watch/api/dashboard-data" -o raw_pizza.json \
-             && jq -e '.success == true' raw_pizza.json >/dev/null; then
-            jq '{fetched_at: (now|todate), overall_index, defcon_level, defcon_details, active_spikes, has_active_spikes,
-                 timestamp, data_freshness,
-                 places: [.data[] | {name, current_popularity, percentage_of_usual, is_spike, spike_magnitude,
-                                     data_source, data_freshness, recorded_at, address, is_closed_now,
-                                     baseline: (.baseline_popular_times // {}),
-                                     spark: [.sparkline_24h[]? | {t: .recorded_at, v: .current_popularity}]}]}' \
-               raw_pizza.json > out/pizza.json
-            echo "PizzINT ok"
-          else
-            echo "::warning::PizzINT fetch failed, keeping previous data"
-          fi
-
-          # Polymarket: the 500 most active open events (by 24h volume)
-          : > all.ndjson
-          pm_err=""
-          for off in 0 100 200 300 400; do
-            code=$(curl -sS --compressed --max-time 30 -A "$UA" -H "Accept: application/json" -w "%{http_code}" -o page.json \
-              "https://gamma-api.polymarket.com/events?active=true&closed=false&archived=false&order=volume24hr&ascending=false&limit=100&offset=$off" || echo "000")
-            if [ "$code" != "200" ] || ! jq -e 'type == "array"' page.json >/dev/null 2>&1; then
-              pm_err="HTTP $code: $(head -c 160 page.json 2>/dev/null | tr -d '\n\r')"; break
-            fi
-            jq -c '.[]' page.json >> all.ndjson
-          done
-          [ -n "$pm_err" ] && echo "::warning::Polymarket at offset $off: $pm_err"
-          if [ -s all.ndjson ]; then
-            jq -s '{fetched_at: (now|todate),
-                    events: [ .[] | {id, slug, title, endDate,
-                                     volume24hr: (.volume24hr // 0), volume: (.volume // 0), liquidity: (.liquidity // 0),
-                                     tags: [ .tags[]? | .label ],
-                                     markets: ([ .markets[]? | select(.active == true and .closed != true)
-                                                 | {q: (.groupItemTitle // .question // ""),
-                                                    slug: (.slug // ""),
-                                                    outcomes: ((.outcomes // "[]") | fromjson? // []),
-                                                    prices: ((.outcomePrices // "[]") | fromjson? // [])} ]
-                                               | sort_by(-((.prices[0] // "0") | tonumber? // 0)) | .[:8]) } ] }' \
-               all.ndjson > out/polymarket.json
-            echo "Polymarket ok: $(jq '.events | length' out/polymarket.json) events"
-          else
-            echo "::warning::Polymarket fetch failed, keeping previous data"
-          fi
-          ls -la out
-
-      - name: Publish to data branch
+      - name: Fetch and publish every 10 minutes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
-          cd out
-          ls *.json >/dev/null 2>&1 || { echo "nothing to publish"; exit 0; }
-          git init -q
-          git checkout -q -b data
-          git add -A
-          git -c user.name="data-feeds" -c user.email="actions@users.noreply.github.com" commit -qm "Data $(date -u +%FT%TZ)"
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+          refresh() {
+            set -uo pipefail
+            mkdir -p out
+            UA="Mozilla/5.0 (personal market terminal; github.com/${GITHUB_REPOSITORY})"
+            RAW="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/data"
+            # Start from the last published files, so a failed fetch keeps the previous data.
+            [ -s out/pizza.json ] || curl -fsS --max-time 20 "$RAW/pizza.json" -o out/pizza.json || true
+            [ -s out/polymarket.json ] || curl -fsS --max-time 20 "$RAW/polymarket.json" -o out/polymarket.json || true
+            [ -s out/symbols.json ] || curl -fsS --max-time 20 "$RAW/symbols.json" -o out/symbols.json || true
+            [ -s out/breaking.json ] || curl -fsS --max-time 20 "$RAW/breaking.json" -o out/breaking.json || true
+            [ -s out/cables.json ] || curl -fsS --max-time 20 "$RAW/cables.json" -o out/cables.json || true
+
+            # Submarine cables + landing points for the retro globe (TeleGeography, CC BY-NC-SA 3.0), refreshed once a day
+            cdate=$(date -u +%F)
+            if [ -s out/cables.json ] && [ "$(jq -r '.date // ""' out/cables.json 2>/dev/null)" = "$cdate" ]; then
+              echo "Cables already refreshed today"
+            elif curl -fsS --compressed --max-time 60 -A "$UA" "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json" -o cg.json \
+                 && curl -fsS --compressed --max-time 60 -A "$UA" "https://www.submarinecablemap.com/api/v3/landing-point/landing-point-geo.json" -o lp.json \
+                 && jq -e '.features | length > 100' cg.json >/dev/null; then
+              jq -c --slurpfile lp lp.json --arg d "$cdate" 'def r: (. * 10 | round) / 10;
+                {date: $d, source: "TeleGeography Submarine Cable Map (CC BY-NC-SA 3.0)",
+                 cables: [ .features[] | {n: .properties.name, l: [ .geometry.coordinates[] | [ .[] | [(.[0] | r), (.[1] | r)] ]
+                                                                    | reduce .[] as $p ([]; if length > 0 and .[-1] == $p then . else . + [$p] end)
+                                                                    | select(length > 1) ] } | select(.l | length > 0) ],
+                 landing: [ $lp[0].features[] | [(.geometry.coordinates[0] | r), (.geometry.coordinates[1] | r), .properties.name] ] }' cg.json > out/cables.json
+              echo "Cables ok: $(jq '.cables | length' out/cables.json) segments, $(jq '.landing | length' out/cables.json) landing points"
+            else
+              echo "::warning::Submarine cable data fetch failed, keeping previous data"
+            fi
+
+            # PizzINT breaking markets: the prediction markets that moved most in the last 6 hours (what Polyglobe plots)
+            if curl -fsS --max-time 30 -A "$UA" "https://www.pizzint.watch/api/markets/breaking?window=6h&final_limit=20" -o raw_breaking.json \
+               && jq -e '.markets | type == "array"' raw_breaking.json >/dev/null; then
+              jq '{fetched_at: (now|todate),
+                   markets: [ .markets[] | {title, slug: (.parent_slug // .event_slug // .slug), market_slug: .slug,
+                                            start: .start_price_24h, last: .latest_price, move: .price_movement, vol: .volume_24h,
+                                            places: [ (.locations // [])[] | if type == "object" then (.name // .label // .country // "") else tostring end ]
+                                                    | map(select(. != "")) } ] }' raw_breaking.json > out/breaking.json
+              echo "Breaking markets ok: $(jq '.markets | length' out/breaking.json)"
+            else
+              echo "::warning::PizzINT breaking markets fetch failed, keeping previous data"
+            fi
+
+            # Symbol search list: every US-listed stock and ETF (Nasdaq Trader symbol directory), refreshed once a day
+            today=$(date -u +%F)
+            if [ -s out/symbols.json ] && [ "$(jq -r '.date // ""' out/symbols.json 2>/dev/null)" = "$today" ]; then
+              echo "Symbols already refreshed today"
+            elif curl -fsS --compressed --max-time 60 -A "$UA" "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt" -o nq.txt \
+                 && curl -fsS --compressed --max-time 60 -A "$UA" "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt" -o ot.txt \
+                 && [ "$(wc -l < nq.txt)" -gt 1000 ] && [ "$(wc -l < ot.txt)" -gt 1000 ]; then
+              # Nasdaq listings: Symbol|Security Name|Market Category|Test Issue|Financial Status|Round Lot|ETF|NextShares
+              jq -R -s -c '[split("\n")[] | select(length > 0) | split("|")
+                 | select(.[0] != "Symbol" and (.[0] | startswith("File Creation") | not) and .[3] == "N"
+                          and (.[1] | test("Warrant|Rights?$| Units?$") | not))
+                 | ["NASDAQ:" + .[0], (.[1] | sub(" - .*$"; "")), (if .[6] == "Y" then "ETF" else "EQ" end)]]' nq.txt > nq.json
+              # Other listings: ACT Symbol|Security Name|Exchange|CQS Symbol|ETF|Round Lot|Test Issue|NASDAQ Symbol
+              # Exchange A = NYSE American, N = NYSE, P = NYSE Arca, Z = Cboe BZX (TradingView: AMEX, NYSE, AMEX, CBOE)
+              jq -R -s -c '{"A": "AMEX", "N": "NYSE", "P": "AMEX", "Z": "CBOE"} as $m
+                 | [split("\n")[] | select(length > 0) | split("|")
+                 | select(.[0] != "ACT Symbol" and (.[0] | startswith("File Creation") | not) and .[6] == "N"
+                          and ($m[.[2]] != null) and (.[0] | test("^[A-Z.]+$")) and (.[1] | test("Warrant|Rights?$| Units?$") | not))
+                 | [$m[.[2]] + ":" + .[0], (.[1] | sub(" (Common Stock|Common Shares|Ordinary Shares)$"; "")), (if .[4] == "Y" then "ETF" else "EQ" end)]]' ot.txt > ot.json
+              jq -s -c --arg d "$today" '{date: $d, source: "Nasdaq Trader symbol directory", rows: (.[0] + .[1])}' nq.json ot.json > out/symbols.json
+              echo "Symbols ok: $(jq '.rows | length' out/symbols.json)"
+            else
+              echo "::warning::Nasdaq Trader symbol directory fetch failed, keeping previous list"
+            fi
+
+            # PizzINT: Pentagon-area pizzeria activity and DOUGHCON level
+            if curl -fsS --max-time 30 -A "$UA" "https://www.pizzint.watch/api/dashboard-data" -o raw_pizza.json \
+               && jq -e '.success == true' raw_pizza.json >/dev/null; then
+              jq '{fetched_at: (now|todate), overall_index, defcon_level, defcon_details, active_spikes, has_active_spikes,
+                   timestamp, data_freshness,
+                   places: [.data[] | {name, current_popularity, percentage_of_usual, is_spike, spike_magnitude,
+                                       data_source, data_freshness, recorded_at, address, is_closed_now,
+                                       baseline: (.baseline_popular_times // {}),
+                                       spark: [.sparkline_24h[]? | {t: .recorded_at, v: .current_popularity}]}]}' \
+                 raw_pizza.json > out/pizza.json
+              echo "PizzINT ok"
+            else
+              echo "::warning::PizzINT fetch failed, keeping previous data"
+            fi
+
+            # Polymarket: the 500 most active open events (by 24h volume)
+            : > all.ndjson
+            pm_err=""
+            for off in 0 100 200 300 400; do
+              code=$(curl -sS --compressed --max-time 30 -A "$UA" -H "Accept: application/json" -w "%{http_code}" -o page.json \
+                "https://gamma-api.polymarket.com/events?active=true&closed=false&archived=false&order=volume24hr&ascending=false&limit=100&offset=$off" || echo "000")
+              if [ "$code" != "200" ] || ! jq -e 'type == "array"' page.json >/dev/null 2>&1; then
+                pm_err="HTTP $code: $(head -c 160 page.json 2>/dev/null | tr -d '\n\r')"; break
+              fi
+              jq -c '.[]' page.json >> all.ndjson
+            done
+            [ -n "$pm_err" ] && echo "::warning::Polymarket at offset $off: $pm_err"
+            if [ -s all.ndjson ]; then
+              jq -s '{fetched_at: (now|todate),
+                      events: [ .[] | {id, slug, title, endDate,
+                                       volume24hr: (.volume24hr // 0), volume: (.volume // 0), liquidity: (.liquidity // 0),
+                                       tags: [ .tags[]? | .label ],
+                                       markets: ([ .markets[]? | select(.active == true and .closed != true)
+                                                   | {q: (.groupItemTitle // .question // ""),
+                                                      slug: (.slug // ""),
+                                                      outcomes: ((.outcomes // "[]") | fromjson? // []),
+                                                      prices: ((.outcomePrices // "[]") | fromjson? // [])} ]
+                                                 | sort_by(-((.prices[0] // "0") | tonumber? // 0)) | .[:8]) } ] }' \
+                 all.ndjson > out/polymarket.json
+              echo "Polymarket ok: $(jq '.events | length' out/polymarket.json) events"
+            else
+              echo "::warning::Polymarket fetch failed, keeping previous data"
+            fi
+            ls -la out
+
+          }
+          publish() (   # subshell: its "cd" and errors stay inside
+            set -euo pipefail
+            rm -rf out/.git; cd out
+            ls *.json >/dev/null 2>&1 || { echo "nothing to publish"; return 0; }
+            git init -q
+            git checkout -q -b data
+            git add -A
+            git -c user.name="data-feeds" -c user.email="actions@users.noreply.github.com" commit -qm "Data $(date -u +%FT%TZ)"
+            git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+          )
+          # GitHub often drops frequent schedules, so each run keeps refreshing every 10 minutes
+          # for about 5h40; the hourly schedule then starts the next run (concurrency queues it).
+          rounds=34
+          for i in $(seq 1 $rounds); do
+            echo "::group::Round $i of $rounds"
+            refresh
+            publish || echo "::warning::publish failed in round $i"
+            echo "::endgroup::"
+            [ "$i" -lt "$rounds" ] && sleep 600
+          done
+          true
