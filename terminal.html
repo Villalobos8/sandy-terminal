@@ -43,22 +43,33 @@
   #hours .open .dot { background:var(--up); } #hours .open .st { color:var(--up); }
   #hours .brk .dot { background:var(--amber); } #hours .brk .st { color:var(--amber); }
 
-  /* INTEL strip: Pizza Index + breaking prediction markets, pinned above every screen */
-  #intel { flex:0 0 62px; display:flex; background:var(--bg); border-bottom:1px solid var(--line); margin-bottom:6px; overflow:hidden; }
+  /* INTEL section: Pizza Index + live globe + breaking prediction markets, pinned above every screen */
+  #intel { flex:0 0 auto; height:300px; display:flex; flex-direction:column; background:var(--bg); border-bottom:1px solid var(--line); margin-bottom:6px; overflow:hidden; }
   #intel.off { display:none; }
-  #intel .blk { display:flex; flex-direction:column; min-width:0; }
-  #intel .lab { flex:0 0 14px; display:flex; align-items:center; gap:8px; padding:0 8px; font-size:9px; letter-spacing:var(--ls); color:var(--dim);
-    background:var(--hdr); border-bottom:1px solid var(--rule); white-space:nowrap; }
-  #intel .lab b { color:var(--amber); font-weight:400; }
-  #intel .lab a { color:var(--dim); text-decoration:none; } #intel .lab a:hover { color:var(--amber); }
-  #pz { flex:0 0 auto; border-right:1px solid var(--line); cursor:pointer; }
-  #pz .body { flex:1; display:flex; align-items:center; gap:10px; padding:0 10px; }
-  #pz .dcon { font-weight:700; font-size:11px; letter-spacing:1px; padding:3px 7px; color:#000; white-space:nowrap; }
-  #pz .sl { display:flex; flex-direction:column; align-items:center; font-size:9px; line-height:10px; }
-  #pz .sl canvas { width:28px; height:28px; image-rendering:pixelated; }
-  #bk { flex:1; }
+  #intel.small { height:62px; } #intel.small #glb, #intel.small .gtabs { display:none; } #intel.small #pz .slices canvas { width:28px; height:28px; }
+  #intel.small #pz .slices .num { font-size:9px; } #intel.small #pz .dcon { font-size:11px; padding:3px 7px; } #intel.small #pz .nm { display:none; }
+  #intel .ihd { flex:0 0 18px; display:flex; align-items:center; gap:6px; padding:0 4px 0 8px; background:var(--hdr); border-bottom:1px solid var(--rule);
+    font-size:var(--fs-ui); letter-spacing:var(--ls); color:var(--dim); white-space:nowrap; overflow:hidden; }
+  #intel .ihd b { color:var(--amber); font-weight:400; }
+  #intel .ihd button, #intel .ihd a { font:inherit; font-size:9px; background:transparent; color:var(--dim); border:1px solid var(--line); padding:0 5px; cursor:pointer; text-decoration:none; }
+  #intel .ihd button:hover, #intel .ihd a:hover { color:var(--txt); }
+  #intel .ihd button.on { background:var(--amber); color:#000; border-color:var(--amber); }
+  #intel .gtabs { display:inline-flex; gap:3px; margin-left:12px; }
+  #intel .ibody { flex:1; display:flex; min-height:0; }
+  #pz { flex:0 0 auto; display:flex; flex-direction:column; justify-content:center; gap:10px; padding:8px 14px; border-right:1px solid var(--line); cursor:pointer; min-width:0; }
+  #pz .dcon { align-self:flex-start; font-weight:700; font-size:14px; letter-spacing:2px; padding:5px 10px; color:#000; white-space:nowrap; }
+  #pz .slices { display:grid; grid-template-columns:repeat(3, auto); gap:8px 14px; }
+  #intel.small #pz { flex-direction:row; align-items:center; padding:0 10px; gap:10px; } #intel.small #pz .slices { grid-template-columns:repeat(6, auto); gap:0 10px; }
+  #pz .sl { display:flex; flex-direction:column; align-items:center; gap:1px; }
+  #pz .sl canvas { width:64px; height:64px; image-rendering:pixelated; }
+  #pz .num { font-size:13px; font-weight:700; line-height:1.1; }
+  #pz .nm { font-size:8px; color:var(--dim); letter-spacing:.5px; max-width:84px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #glb { flex:1; min-width:0; position:relative; background:#000; }
+  #glb iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  #bk { flex:0 0 22px; display:flex; border-top:1px solid var(--rule); }
   #bk .view { flex:1; position:relative; overflow:hidden; display:flex; align-items:center; }
   #bk .view::after { content:""; position:absolute; top:0; bottom:0; right:0; width:28px; background:linear-gradient(270deg, var(--bg), transparent); pointer-events:none; }
+  #bk .tag { flex:0 0 auto; display:flex; align-items:center; padding:0 8px; font-size:9px; letter-spacing:var(--ls); color:#000; background:var(--amber); font-weight:700; }
   #bk .track { display:flex; white-space:nowrap; animation:bkcrawl linear infinite; will-change:transform; }
   #bk .view:hover .track { animation-play-state:paused; }
   @keyframes bkcrawl { from { transform:translateX(0); } to { transform:translateX(-50%); } }
@@ -67,8 +78,6 @@
   #bk .mv { font-weight:700; } #bk .up { color:var(--up); } #bk .dn { color:#f23645; }
   #bk .px, #bk .vl { color:var(--dim); font-size:var(--fs-ui); }
   #bk .pl { color:var(--amber); font-size:9px; letter-spacing:var(--ls); }
-  #intelX { flex:0 0 14px; display:flex; align-items:flex-start; justify-content:center; color:var(--dim); cursor:pointer; padding-top:1px; border-left:1px solid var(--rule); }
-  #intelX:hover { color:var(--txt); }
 
   #wrap { flex:1; overflow-y:auto; overflow-x:hidden; background:var(--line); }
   #wrap::-webkit-scrollbar { width:6px; } #wrap::-webkit-scrollbar-thumb { background:#444; }
@@ -109,16 +118,17 @@
 </div>
 <div id="hours"></div>
 <div id="intel">
-  <div class="blk" id="pz" title="Open the PizzINT panel">
-    <div class="lab"><b>PIZZINT</b> PENTAGON PIZZA INDEX <span id="pzT"></span></div>
-    <div class="body" id="pzB"><span style="color:var(--dim);font-size:10px">LOADING…</span></div>
+  <div class="ihd"><b>INTEL</b> PIZZINT PENTAGON PIZZA INDEX <span id="pzT"></span> · GLOBE
+    <span class="gtabs" id="gtabs"></span>
+    <span style="margin-left:auto"></span>
+    <a href="https://www.pizzint.watch/polyglobe" target="_blank" rel="noopener" title="PizzINT's prediction-market map (it can't be shown inside other pages)">POLYGLOBE ↗</a>
+    <a href="https://www.worldmonitor.app/" target="_blank" rel="noopener" title="Full World Monitor dashboard (it can't be shown inside other pages)">WORLDMONITOR ↗</a>
+    <button id="intelSz" title="Compact / large">▴</button><button id="intelX" title="Hide (type STRIP in the command line to show again)">×</button></div>
+  <div class="ibody">
+    <div id="pz" title="Open the full PizzINT panel"><span style="color:var(--dim)">LOADING…</span></div>
+    <div id="glb"></div>
   </div>
-  <div class="blk" id="bk">
-    <div class="lab"><b>POLYGLOBE</b> BREAKING PREDICTION MARKETS · BIGGEST MOVES, LAST 6H <span id="bkT"></span>
-      <a href="https://www.pizzint.watch/polyglobe" target="_blank" rel="noopener" style="margin-left:auto">OPEN MAP ↗</a></div>
-    <div class="view"><div class="track" id="bkTrack"><span style="color:var(--dim);padding:0 10px;font-size:10px">LOADING…</span></div></div>
-  </div>
-  <div id="intelX" title="Hide the INTEL strip (type STRIP in the command line to show it again)">×</div>
+  <div id="bk"><span class="tag">BREAKING MARKETS · 6H</span><div class="view"><div class="track" id="bkTrack"><span style="color:var(--dim);padding:0 10px;font-size:10px">LOADING…</span></div></div></div>
 </div>
 <div id="wrap"><div class="grid-stack" id="grid"></div></div>
 
@@ -343,6 +353,7 @@ let PANELS = [], BY_ID = {}, busy = false;
 const layoutKey = () => preset === "MAIN" ? KEY : KEY + ":" + preset;
 
 if (ls.get("mt-intel-off")) document.getElementById("intel").classList.add("off");   // before sizing the grid
+if (ls.get("mt-intel-small")) document.getElementById("intel").classList.add("small");
 const wrap = document.getElementById("wrap");
 const cell = () => Math.max(18, Math.floor((wrap.clientHeight - 1) / ROWS));
 const grid = GridStack.init({
@@ -466,7 +477,7 @@ function functions(q) {
     run: () => { if (!shown.has(p.id)) { addPanel(p.id); save(); refreshMenu(); }
                  const node = grid.engine.nodes.find(x => x.id === p.id); if (node && node.el) node.el.scrollIntoView({ behavior: "smooth", block: "nearest" }); } }));
   [["LOCK", "Lock or unlock the layout", () => lockBtn.click()], ["RESET", "Restore this screen's default layout", resetScreen],
-   ["STRIP", "Show or hide the INTEL strip (Pizza Index · breaking markets)", () => setIntel(intelEl.classList.contains("off"))]]
+   ["STRIP", "Show or hide the INTEL section (Pizza Index · globe · breaking markets)", () => setIntel(intelEl.classList.contains("off"))]]
     .forEach(([c, d, f]) => { if (hit(c, d)) out.push({ group: "COMMANDS", tk: c, n: d, t: "CMD", run: f }); });
   return out.slice(0, 8);
 }
@@ -563,12 +574,13 @@ const agoMin = t => Math.max(0, Math.round((Date.now() - new Date(t)) / 6e4));
 
 async function drawIntel() {
   const [pz, bk] = await Promise.all([getJSON("pizza.json"), getJSON("breaking.json")]);
-  const pzB = document.getElementById("pzB");
+  const pzB = document.getElementById("pz");
   if (pz && pz.places) {
     const lv = pz.defcon_level;
-    pzB.innerHTML = '<span class="dcon" style="background:' + (DC_COL[lv] || "#555") + '">DOUGHCON ' + esc(lv) + ' · ' + (DC_NAME[lv] || "") + '</span>' +
-      pz.places.map((p, i) => '<span class="sl" title="' + esc(p.name) + '"><canvas width="16" height="16" data-i="' + i + '"></canvas><span style="color:' +
-        (p.percentage_of_usual != null ? sliceColor(p) : "var(--dim)") + '">' + (p.percentage_of_usual != null ? Math.round(p.percentage_of_usual) + "%" : "—") + '</span></span>').join("");
+    pzB.innerHTML = '<span class="dcon" style="background:' + (DC_COL[lv] || "#555") + '">DOUGHCON ' + esc(lv) + ' · ' + (DC_NAME[lv] || "") + '</span><div class="slices">' +
+      pz.places.map((p, i) => '<span class="sl" title="' + esc(p.name) + '"><canvas width="16" height="16" data-i="' + i + '"></canvas><span class="num" style="color:' +
+        (p.percentage_of_usual != null ? sliceColor(p) : "var(--dim)") + '">' + (p.percentage_of_usual != null ? Math.round(p.percentage_of_usual) + "%" : "—") + '</span>' +
+        '<span class="nm">' + esc(p.name.replace(/\s*\(.*\)/, "").toUpperCase()) + '</span></span>').join("") + '</div>';
     pzB.querySelectorAll("canvas").forEach(cv => drawSlice(cv, sliceColor(pz.places[cv.dataset.i])));
     document.getElementById("pzT").textContent = pz.timestamp ? "· " + agoMin(pz.timestamp) + " MIN AGO" : "";
   } else pzB.innerHTML = '<span style="color:var(--dim);font-size:10px">WAITING FOR FIRST DATA RUN</span>';
@@ -586,16 +598,31 @@ async function drawIntel() {
     }).join("");
     track.innerHTML = html + html;
     track.style.animationDuration = Math.max(40, track.scrollWidth / 2 / 50) + "s";
-    document.getElementById("bkT").textContent = bk.fetched_at ? "· " + agoMin(bk.fetched_at) + " MIN AGO" : "";
   } else track.innerHTML = '<span style="color:var(--dim);padding:0 10px;font-size:10px">WAITING FOR FIRST DATA RUN</span>';
 }
 function setIntel(on) { intelEl.classList.toggle("off", !on); ls.set("mt-intel-off", !on); grid.cellHeight(cell()); }
+// Globe: sources that allow being shown inside other pages (Polyglobe and worldmonitor.app refuse, so they open in a new tab)
+const GLOBES = {
+  EVENTS:  { n: "WORLD EVENTS", src: "https://world-monitor.com/", t: "world-monitor.com: news events, conflicts, protests, quakes, outbreaks, flights, ships" },
+  WEATHER: { n: "WEATHER", src: "https://embed.windy.com/embed.html?type=map&location=coordinates&metricWind=default&metricTemp=default&zoom=3&overlay=wind&product=ecmwf&level=surface&lat=30&lon=10", t: "Windy: wind, rain, storms (ECMWF)" },
+  WIND:    { n: "WIND GLOBE", src: "https://earth.nullschool.net/#current/wind/surface/level/orthographic=10,30,350", t: "earth.nullschool.net: live wind globe" }
+};
+let globe = ls.get("mt-globe"); if (!GLOBES[globe]) globe = "EVENTS";
+function drawGlobe() {
+  document.getElementById("gtabs").innerHTML = Object.entries(GLOBES).map(([k, g]) => '<button data-g="' + k + '" title="' + esc(g.t) + '" class="' + (k === globe ? "on" : "") + '">' + g.n + '</button>').join("");
+  document.querySelectorAll("#gtabs button").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); globe = b.dataset.g; ls.set("mt-globe", globe); drawGlobe(); }));
+  if (!intelEl.classList.contains("small")) document.getElementById("glb").innerHTML = '<iframe src="' + esc(GLOBES[globe].src) + '" allow="fullscreen" loading="lazy"></iframe>';
+}
+function setSize(small) { intelEl.classList.toggle("small", small); ls.set("mt-intel-small", small); document.getElementById("intelSz").textContent = small ? "▾" : "▴";
+  if (small) document.getElementById("glb").innerHTML = ""; else drawGlobe(); grid.cellHeight(cell()); }
+document.getElementById("intelSz").addEventListener("click", () => setSize(!intelEl.classList.contains("small")));
 document.getElementById("intelX").addEventListener("click", () => setIntel(false));
 document.getElementById("pz").addEventListener("click", () => {
   if (!BY_ID.pizza) return;
   if (!grid.engine.nodes.some(n => n.id === "pizza")) { addPanel("pizza"); save(); refreshMenu(); }
   const node = grid.engine.nodes.find(n => n.id === "pizza"); if (node && node.el) node.el.scrollIntoView({ behavior: "smooth", block: "nearest" });
 });
+setSize(!!ls.get("mt-intel-small"));
 drawIntel(); setInterval(drawIntel, 5 * 60 * 1000);
 
 loadLayout();
