@@ -32,52 +32,6 @@
   #link.on { display:inline-block; } #link:hover { color:#fff; }
   #msg { font-weight:400; margin-left:auto; overflow:hidden; text-overflow:ellipsis; }
 
-  /* Market hours strip */
-  #hours { flex:0 0 18px; display:flex; align-items:center; background:var(--hdr); border-bottom:1px solid var(--line);
-    letter-spacing:.5px; white-space:nowrap; overflow:hidden; }
-  #hours .ex { display:inline-flex; align-items:center; gap:5px; padding:0 8px; border-right:1px solid var(--rule); height:100%; cursor:default; }
-  #hours .ex b { color:var(--amber); font-weight:400; }
-  #hours .ex .tm { color:var(--txt); }
-  #hours .ex .st { color:var(--dim); }
-  #hours .dot { width:6px; height:6px; border-radius:50%; background:#444; }
-  #hours .open .dot { background:var(--up); } #hours .open .st { color:var(--up); }
-  #hours .brk .dot { background:var(--amber); } #hours .brk .st { color:var(--amber); }
-
-  /* INTEL section: Pizza Index + live globe + breaking prediction markets, pinned above every screen */
-  #intel { flex:0 0 auto; height:300px; display:flex; flex-direction:column; background:var(--bg); border-bottom:1px solid var(--line); margin-bottom:6px; overflow:hidden; }
-  #intel.off { display:none; }
-  #intel.small { height:62px; } #intel.small #glb, #intel.small .gtabs { display:none; } #intel.small #pz .slices canvas { width:28px; height:28px; }
-  #intel.small #pz .slices .num { font-size:9px; } #intel.small #pz .dcon { font-size:11px; padding:3px 7px; } #intel.small #pz .nm { display:none; }
-  #intel .ihd { flex:0 0 18px; display:flex; align-items:center; gap:6px; padding:0 4px 0 8px; background:var(--hdr); border-bottom:1px solid var(--rule);
-    font-size:var(--fs-ui); letter-spacing:var(--ls); color:var(--dim); white-space:nowrap; overflow:hidden; }
-  #intel .ihd b { color:var(--amber); font-weight:400; }
-  #intel .ihd button, #intel .ihd a { font:inherit; font-size:9px; background:transparent; color:var(--dim); border:1px solid var(--line); padding:0 5px; cursor:pointer; text-decoration:none; }
-  #intel .ihd button:hover, #intel .ihd a:hover { color:var(--txt); }
-  #intel .ihd button.on { background:var(--amber); color:#000; border-color:var(--amber); }
-  #intel .gtabs { display:inline-flex; gap:3px; margin-left:12px; }
-  #intel .ibody { flex:1; display:flex; min-height:0; }
-  #pz { flex:0 0 auto; display:flex; flex-direction:column; justify-content:center; gap:10px; padding:8px 14px; border-right:1px solid var(--line); cursor:pointer; min-width:0; }
-  #pz .dcon { align-self:flex-start; font-weight:700; font-size:14px; letter-spacing:2px; padding:5px 10px; color:#000; white-space:nowrap; }
-  #pz .slices { display:grid; grid-template-columns:repeat(3, auto); gap:8px 14px; }
-  #intel.small #pz { flex-direction:row; align-items:center; padding:0 10px; gap:10px; } #intel.small #pz .slices { grid-template-columns:repeat(6, auto); gap:0 10px; }
-  #pz .sl { display:flex; flex-direction:column; align-items:center; gap:1px; }
-  #pz .sl canvas { width:64px; height:64px; image-rendering:pixelated; }
-  #pz .num { font-size:13px; font-weight:700; line-height:1.1; }
-  #pz .nm { font-size:8px; color:var(--dim); letter-spacing:.5px; max-width:84px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #glb { flex:1; min-width:0; position:relative; background:#000; }
-  #glb iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
-  #bk { flex:0 0 22px; display:flex; border-top:1px solid var(--rule); }
-  #bk .view { flex:1; position:relative; overflow:hidden; display:flex; align-items:center; }
-  #bk .view::after { content:""; position:absolute; top:0; bottom:0; right:0; width:28px; background:linear-gradient(270deg, var(--bg), transparent); pointer-events:none; }
-  #bk .tag { flex:0 0 auto; display:flex; align-items:center; padding:0 8px; font-size:9px; letter-spacing:var(--ls); color:#000; background:var(--amber); font-weight:700; }
-  #bk .track { display:flex; white-space:nowrap; animation:bkcrawl linear infinite; will-change:transform; }
-  #bk .view:hover .track { animation-play-state:paused; }
-  @keyframes bkcrawl { from { transform:translateX(0); } to { transform:translateX(-50%); } }
-  #bk .it { display:inline-flex; align-items:baseline; gap:6px; padding:0 14px; border-right:1px solid var(--line); color:var(--txt); text-decoration:none; font-size:var(--fs-text); }
-  #bk .it:hover .tt { color:var(--amber); }
-  #bk .mv { font-weight:700; } #bk .up { color:var(--up); } #bk .dn { color:#f23645; }
-  #bk .px, #bk .vl { color:var(--dim); font-size:var(--fs-ui); }
-  #bk .pl { color:var(--amber); font-size:9px; letter-spacing:var(--ls); }
 
   #wrap { flex:1; overflow-y:auto; overflow-x:hidden; background:var(--line); }
   #wrap::-webkit-scrollbar { width:6px; } #wrap::-webkit-scrollbar-thumb { background:#444; }
@@ -116,20 +70,6 @@
   <button id="reset" title="Restore this screen's default layout">RESET</button>
   <span id="msg"></span>
 </div>
-<div id="hours"></div>
-<div id="intel">
-  <div class="ihd"><b>INTEL</b> PIZZINT PENTAGON PIZZA INDEX <span id="pzT"></span> · GLOBE
-    <span class="gtabs" id="gtabs"></span>
-    <span style="margin-left:auto"></span>
-    <a href="https://www.pizzint.watch/polyglobe" target="_blank" rel="noopener" title="PizzINT's prediction-market map (it can't be shown inside other pages)">POLYGLOBE ↗</a>
-    <a href="https://www.worldmonitor.app/" target="_blank" rel="noopener" title="Full World Monitor dashboard (it can't be shown inside other pages)">WORLDMONITOR ↗</a>
-    <button id="intelSz" title="Compact / large">▴</button><button id="intelX" title="Hide (type STRIP in the command line to show again)">×</button></div>
-  <div class="ibody">
-    <div id="pz" title="Open the full PizzINT panel"><span style="color:var(--dim)">LOADING…</span></div>
-    <div id="glb"></div>
-  </div>
-  <div id="bk"><span class="tag">BREAKING MARKETS · 6H</span><div class="view"><div class="track" id="bkTrack"><span style="color:var(--dim);padding:0 10px;font-size:10px">LOADING…</span></div></div></div>
-</div>
 <div id="wrap"><div class="grid-stack" id="grid"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
@@ -157,7 +97,10 @@ const short = s => s.split(":").pop();
 // ---------- Panels that can be added on any screen from + PANEL ----------
 const EXTRAS = [
   { id: "watch",    title: "WATCHLIST · PORTFOLIO",        src: BASE + "watchlist.html",            s: [3, 9] },
-  { id: "pizza",    title: "PIZZINT · PENTAGON PIZZA INDEX", src: BASE + "pizza.html",              s: [5, 16] },
+  { id: "pizza",    title: "PIZZINT · PENTAGON PIZZA INDEX", src: BASE + "pizza.html",              s: [4, 11] },
+  { id: "globe",    title: "GLOBE · WORLD EVENTS · WEATHER", src: BASE + "intel-globe.html",        s: [8, 11] },
+  { id: "hours",    title: "MARKET HOURS",                 src: BASE + "hours.html",                s: [12, 1], bare: true },
+  { id: "breaking", title: "BREAKING MARKETS",             src: BASE + "breaking.html",             s: [12, 1], bare: true },
   { id: "poly",     title: "POLYMARKET",                   src: BASE + "polymarket.html",           s: [5, 16] },
   { id: "earn",     title: "EARNINGS",                     src: BASE + "earnings.html",             s: [3, 9] },
   { id: "news",     title: "NEWS WIRE",                    src: BASE + "news-wire.html",            s: [3, 12] },
@@ -204,11 +147,9 @@ const MAIN = [
 const ECO_CAL = { title: "ECO CALENDAR", src: BASE + "calendar.html" };
 const PRESETS = {
   INTEL: { label: "INTEL", panels: [
-    { id: "crawl", title: "NEWS CRAWL",                     src: BASE + "news-ticker.html", d: [0, 0, 12, 2], bare: true },
-    { id: "pizza", title: "PIZZINT · PENTAGON PIZZA INDEX", src: BASE + "pizza.html",       d: [0, 2, 5, 18] },
-    { id: "poly",  title: "POLYMARKET",                     src: BASE + "polymarket.html",  d: [5, 2, 7, 18] },
-    { id: "news",  title: "NEWS WIRE",                      src: BASE + "news-wire.html",   d: [0, 20, 4, 18] },
-    { id: "tv",    title: "TV WALL",                        src: BASE + "tv-wall.html",     d: [4, 20, 8, 18] }] },
+    { id: "poly",  title: "POLYMARKET",                     src: BASE + "polymarket.html",  d: [0, 0, 7, 18] },
+    { id: "news",  title: "NEWS WIRE",                      src: BASE + "news-wire.html",   d: [7, 0, 5, 18] },
+    { id: "tv",    title: "TV WALL",                        src: BASE + "tv-wall.html",     d: [0, 18, 12, 18] }] },
 
   INDUSTRIAL: { label: "INDUSTRIAL MFG", lead: "AMEX:XLI", tech: "AMEX:XLI", side: ["CAPITALCOM:COPPER", "COPPER"],
     groups: [
@@ -319,8 +260,28 @@ function presetPanels(P) {
   ];
 }
 
+// Boxes at the top of every screen by default. Like every panel they can be dragged, resized or closed.
+const TOP_ROWS = 14;
+const TOP = [
+  { id: "hours",    title: "MARKET HOURS",                 src: BASE + "hours.html",       d: [0, 0, 12, 1], bare: true },
+  { id: "breaking", title: "BREAKING MARKETS",             src: BASE + "breaking.html",    d: [0, 1, 12, 1], bare: true },
+  { id: "crawl",    title: "NEWS CRAWL",                   src: BASE + "news-ticker.html", d: [0, 2, 12, 1], bare: true },
+  { id: "pizza",    title: "PIZZINT · PENTAGON PIZZA INDEX", src: BASE + "pizza.html",     d: [0, 3, 4, 11] },
+  { id: "globe",    title: "GLOBE · WORLD EVENTS · WEATHER", src: BASE + "intel-globe.html", d: [4, 3, 8, 11] }
+];
 function panelsFor(name) {
-  const base = name === "MAIN" ? MAIN : presetPanels(PRESETS[name]);
+  const topIds = new Set(TOP.map(p => p.id));
+  const own = name === "MAIN" ? MAIN : presetPanels(PRESETS[name]);
+  // The screen's own news crawl (and pizza, on INTEL) now live in the top block: drop them, close the
+  // crawl's gap, and place the rest of the screen below the top block.
+  const crawl = own.find(p => p.id === "crawl" && p.d);
+  const gapFrom = crawl ? crawl.d[1] + crawl.d[3] : Infinity, gap = crawl ? crawl.d[3] : 0;
+  const screen = own.filter(p => !topIds.has(p.id)).map(p => {
+    if (!p.d) return p;
+    const y = (p.d[1] >= gapFrom ? p.d[1] - gap : p.d[1]) + TOP_ROWS;
+    return Object.assign({}, p, { d: [p.d[0], y, p.d[2], p.d[3]] });
+  });
+  const base = TOP.concat(screen);
   const ids = new Set(base.map(p => p.id));
   let all = base.concat(EXTRAS.filter(p => !ids.has(p.id)));
   // A security picked in the command line drives this screen's chart, technicals and symbol info.
@@ -339,9 +300,10 @@ function panelsFor(name) {
 }
 const linkKey = name => "mt-link:" + name;
 
+
 // ---------- Layout storage (one saved layout per screen) ----------
 const ROWS = 38;                 // every default layout fills exactly 38 rows of the visible height
-const KEY = "mt-layout-v3";      // bumped when default layouts change, so old saved layouts start fresh
+const KEY = "mt-layout-v4";      // bumped when default layouts change, so old saved layouts start fresh
 const PKEY = "mt-preset";
 const ls = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
@@ -353,8 +315,6 @@ if (!PRESET_NAMES.includes(preset)) preset = "MAIN";
 let PANELS = [], BY_ID = {}, busy = false;
 const layoutKey = () => preset === "MAIN" ? KEY : KEY + ":" + preset;
 
-if (ls.get("mt-intel-off")) document.getElementById("intel").classList.add("off");   // before sizing the grid
-if (ls.get("mt-intel-small")) document.getElementById("intel").classList.add("small");
 const wrap = document.getElementById("wrap");
 const cell = () => Math.max(18, Math.floor((wrap.clientHeight - 1) / ROWS));
 const grid = GridStack.init({
@@ -477,8 +437,8 @@ function functions(q) {
     n: (shown.has(p.id) ? "Go to " : "Open ") + p.title, t: "PANEL",
     run: () => { if (!shown.has(p.id)) { addPanel(p.id); save(); refreshMenu(); }
                  const node = grid.engine.nodes.find(x => x.id === p.id); if (node && node.el) node.el.scrollIntoView({ behavior: "smooth", block: "nearest" }); } }));
-  [["LOCK", "Lock or unlock the layout", () => lockBtn.click()], ["RESET", "Restore this screen's default layout", resetScreen],
-   ["STRIP", "Show or hide the INTEL section (Pizza Index · globe · breaking markets)", () => setIntel(intelEl.classList.contains("off"))]]
+  [["LOCK", "Lock or unlock the layout", () => lockBtn.click()], ["RESET", "Restore this screen's default layout", resetScreen]
+  ]
     .forEach(([c, d, f]) => { if (hit(c, d)) out.push({ group: "COMMANDS", tk: c, n: d, t: "CMD", run: f }); });
   return out.slice(0, 8);
 }
@@ -492,139 +452,7 @@ SymSearch.attach(document.getElementById("cmd"), {
 
 window.addEventListener("resize", () => grid.cellHeight(cell()));
 
-// ---------- Market hours strip ----------
-// Regular sessions in each exchange's local time (lunch breaks as two sessions). Public holidays are not included.
-const usDST = d => /EDT/.test(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "short" }).format(d));
-const EXCH = [
-  { c: "NYSE",  n: "New York (NYSE / Nasdaq)", tz: "America/New_York",    s: [["09:30", "16:00"]] },
-  { c: "TSX",   n: "Toronto",                  tz: "America/Toronto",     s: [["09:30", "16:00"]] },
-  { c: "B3",    n: "São Paulo",                tz: "America/Sao_Paulo",   s: d => [["10:00", usDST(d) ? "16:55" : "17:55"]] },
-  { c: "LSE",   n: "London",                   tz: "Europe/London",       s: [["08:00", "16:30"]] },
-  { c: "PAR",   n: "Euronext Paris",           tz: "Europe/Paris",        s: [["09:00", "17:30"]] },
-  { c: "XETRA", n: "Frankfurt (Xetra)",        tz: "Europe/Berlin",       s: [["09:00", "17:30"]] },
-  { c: "DFM",   n: "Dubai",                    tz: "Asia/Dubai",          s: [["10:00", "15:00"]] },
-  { c: "NSE",   n: "Mumbai (NSE)",             tz: "Asia/Kolkata",        s: [["09:15", "15:30"]] },
-  { c: "SSE",   n: "Shanghai",                 tz: "Asia/Shanghai",       s: [["09:30", "11:30"], ["13:00", "15:00"]] },
-  { c: "HKEX",  n: "Hong Kong",                tz: "Asia/Hong_Kong",      s: [["09:30", "12:00"], ["13:00", "16:00"]] },
-  { c: "SGX",   n: "Singapore",                tz: "Asia/Singapore",      s: [["09:00", "12:00"], ["13:00", "17:00"]] },
-  { c: "TSE",   n: "Tokyo",                    tz: "Asia/Tokyo",          s: [["09:00", "11:30"], ["12:30", "15:30"]] },
-  { c: "ASX",   n: "Sydney",                   tz: "Australia/Sydney",    s: [["10:00", "16:00"]] }
-];
-const DAYS = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 0 };
-const mins = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
-const dur = m => m >= 1440 ? Math.floor(m / 1440) + "D" + String(Math.floor(m % 1440 / 60)).padStart(2, "0") + "H"
-                           : Math.floor(m / 60) + "H" + String(m % 60).padStart(2, "0");
 
-function status(ex, now) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: ex.tz, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-    .formatToParts(now).map(p => [p.type, p.value]));
-  const m = Number(parts.hour) * 60 + Number(parts.minute), wd = DAYS[parts.weekday];
-  const sess = (typeof ex.s === "function" ? ex.s(now) : ex.s).map(([a, b]) => [mins(a), mins(b)]);
-  const time = parts.hour + ":" + parts.minute;
-  const weekday = wd >= 1 && wd <= 5;
-  if (weekday) {
-    for (const [a, b] of sess) if (m >= a && m < b) return { cls: "open", time, txt: "CLOSES " + dur(b - m) };
-  }
-  for (let d = 0; d < 8; d++) {                       // next opening, today or a later weekday
-    const day = (wd + d) % 7;
-    if (day < 1 || day > 5) continue;
-    for (const [a] of sess) {
-      const t = d * 1440 + a - m;
-      if (t > 0) {
-        const brk = weekday && d === 0 && m >= sess[0][1];   // between morning and afternoon sessions
-        return { cls: brk ? "brk" : "", time, txt: (brk ? "LUNCH · " : "OPENS ") + dur(t) };
-      }
-    }
-  }
-  return { cls: "", time, txt: "CLOSED" };
-}
-
-const hoursEl = document.getElementById("hours");
-function drawHours() {
-  const now = new Date();
-  hoursEl.innerHTML = EXCH.map(ex => {
-    const st = status(ex, now);
-    const sess = (typeof ex.s === "function" ? ex.s(now) : ex.s).map(x => x.join("–")).join(", ");
-    return '<span class="ex ' + st.cls + '" title="' + esc(ex.n + " · " + sess + " local time · holidays not shown") + '"><b>' + ex.c +
-           '</b><span class="tm">' + st.time + '</span><span class="dot"></span><span class="st">' + st.txt + '</span></span>';
-  }).join("");
-}
-drawHours(); setInterval(drawHours, 20000);
-
-// ---------- INTEL strip ----------
-const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/";
-const intelEl = document.getElementById("intel");
-const DC_COL = { 5: "#2f6fdf", 4: "#2ebd85", 3: "#f5d020", 2: "#f23645", 1: "#ffffff" };
-const DC_NAME = { 5: "FADE OUT", 4: "DOUBLE TAKE", 3: "ROUND HOUSE", 2: "FAST PACE", 1: "COCKED PISTOL" };
-const SLICE = ["..cCCCCCCCCCCc..", ".cCCCCCCCCCCCCc.", ".cyYYYYYYYYYYyc.", "..yYPPYYYYYYYy..", "..yYPpYYYYPPYy..", "...yYYYYYYPpy...",
-  "...yYYYYYYYYy...", "....yYPPYYYy....", "....yYPpYYYy....", ".....yYYYYy.....", ".....yYYPPy.....", "......yYPp......",
-  "......yYYy......", ".......yy.......", ".......yy.......", "................"];
-function sliceColor(p) {
-  const pct = p.percentage_of_usual;
-  if (p.is_spike || pct >= 200) return "#f23645";
-  if (pct == null) return p.is_closed_now ? "#4a4a4a" : "#2b2b2b";
-  return pct >= 150 ? "#ff9f1c" : pct >= 120 ? "#f5d020" : pct >= 70 ? "#2ebd85" : "#2f6fdf";
-}
-function drawSlice(cv, col) {
-  const x = cv.getContext("2d"), n = parseInt(col.slice(1), 16), dk = s => Math.round(((n >> s) & 255) * .7);
-  const pal = { C: "#c8873a", c: "#8a5523", Y: col, y: "rgb(" + dk(16) + "," + dk(8) + "," + dk(0) + ")", P: "#8e1b1b", p: "#c94444" };
-  SLICE.forEach((row, r) => [...row].forEach((ch, i) => { if (pal[ch]) { x.fillStyle = pal[ch]; x.fillRect(i, r, 1, 1); } }));
-}
-const getJSON = f => fetch(RAW + f + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
-const agoMin = t => Math.max(0, Math.round((Date.now() - new Date(t)) / 6e4));
-
-async function drawIntel() {
-  const [pz, bk] = await Promise.all([getJSON("pizza.json"), getJSON("breaking.json")]);
-  const pzB = document.getElementById("pz");
-  if (pz && pz.places) {
-    const lv = pz.defcon_level;
-    pzB.innerHTML = '<span class="dcon" style="background:' + (DC_COL[lv] || "#555") + '">DOUGHCON ' + esc(lv) + ' · ' + (DC_NAME[lv] || "") + '</span><div class="slices">' +
-      pz.places.map((p, i) => '<span class="sl" title="' + esc(p.name) + '"><canvas width="16" height="16" data-i="' + i + '"></canvas><span class="num" style="color:' +
-        (p.percentage_of_usual != null ? sliceColor(p) : "var(--dim)") + '">' + (p.percentage_of_usual != null ? Math.round(p.percentage_of_usual) + "%" : "—") + '</span>' +
-        '<span class="nm">' + esc(p.name.replace(/\s*\(.*\)/, "").toUpperCase()) + '</span></span>').join("") + '</div>';
-    pzB.querySelectorAll("canvas").forEach(cv => drawSlice(cv, sliceColor(pz.places[cv.dataset.i])));
-    document.getElementById("pzT").textContent = pz.timestamp ? "· " + agoMin(pz.timestamp) + " MIN AGO" : "";
-  } else pzB.innerHTML = '<span style="color:var(--dim);font-size:10px">WAITING FOR FIRST DATA RUN</span>';
-
-  const track = document.getElementById("bkTrack");
-  if (bk && bk.markets && bk.markets.length) {
-    const pc = v => v == null ? "—" : Math.round(v * 100) + "%";
-    const money = n => !n ? "$0" : n >= 1e6 ? "$" + (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? "$" + (n / 1e3).toFixed(0) + "K" : "$" + Math.round(n);
-    const html = bk.markets.map(m => {
-      const d = (m.last || 0) - (m.start || 0), up = d >= 0;
-      const url = "https://polymarket.com/event/" + encodeURIComponent(m.slug || m.market_slug || "") + (m.market_slug && m.market_slug !== m.slug ? "/" + encodeURIComponent(m.market_slug) : "");
-      return '<a class="it" href="' + esc(url) + '" target="_blank" rel="noopener"><span class="mv ' + (up ? "up" : "dn") + '">' + (up ? "▲" : "▼") + " " + Math.round(Math.abs(d) * 100) + 'PT</span>' +
-        '<span class="tt">' + esc(m.title) + '</span><span class="px">' + pc(m.start) + " → " + pc(m.last) + '</span><span class="vl">' + money(m.vol) + ' 24H</span>' +
-        (m.places && m.places.length ? '<span class="pl">' + esc(m.places.slice(0, 2).join(" · ").toUpperCase()) + '</span>' : "") + '</a>';
-    }).join("");
-    track.innerHTML = html + html;
-    track.style.animationDuration = Math.max(40, track.scrollWidth / 2 / 50) + "s";
-  } else track.innerHTML = '<span style="color:var(--dim);padding:0 10px;font-size:10px">WAITING FOR FIRST DATA RUN</span>';
-}
-function setIntel(on) { intelEl.classList.toggle("off", !on); ls.set("mt-intel-off", !on); grid.cellHeight(cell()); }
-// Globe: sources that allow being shown inside other pages (Polyglobe and worldmonitor.app refuse, so they open in a new tab)
-const GLOBES = {
-  EVENTS:  { n: "WORLD EVENTS", src: "https://world-monitor.com/", t: "world-monitor.com: news events, conflicts, protests, quakes, outbreaks, flights, ships" },
-  WEATHER: { n: "WEATHER", src: "https://embed.windy.com/embed.html?type=map&location=coordinates&metricWind=default&metricTemp=default&zoom=3&overlay=wind&product=ecmwf&level=surface&lat=30&lon=10", t: "Windy: wind, rain, storms (ECMWF)" },
-  WIND:    { n: "WIND GLOBE", src: "https://earth.nullschool.net/#current/wind/surface/level/orthographic=10,30,350", t: "earth.nullschool.net: live wind globe" }
-};
-let globe = ls.get("mt-globe"); if (!GLOBES[globe]) globe = "EVENTS";
-function drawGlobe() {
-  document.getElementById("gtabs").innerHTML = Object.entries(GLOBES).map(([k, g]) => '<button data-g="' + k + '" title="' + esc(g.t) + '" class="' + (k === globe ? "on" : "") + '">' + g.n + '</button>').join("");
-  document.querySelectorAll("#gtabs button").forEach(b => b.addEventListener("click", e => { e.stopPropagation(); globe = b.dataset.g; ls.set("mt-globe", globe); drawGlobe(); }));
-  if (!intelEl.classList.contains("small")) document.getElementById("glb").innerHTML = '<iframe src="' + esc(GLOBES[globe].src) + '" allow="fullscreen" loading="lazy"></iframe>';
-}
-function setSize(small) { intelEl.classList.toggle("small", small); ls.set("mt-intel-small", small); document.getElementById("intelSz").textContent = small ? "▾" : "▴";
-  if (small) document.getElementById("glb").innerHTML = ""; else drawGlobe(); grid.cellHeight(cell()); }
-document.getElementById("intelSz").addEventListener("click", () => setSize(!intelEl.classList.contains("small")));
-document.getElementById("intelX").addEventListener("click", () => setIntel(false));
-document.getElementById("pz").addEventListener("click", () => {
-  if (!BY_ID.pizza) return;
-  if (!grid.engine.nodes.some(n => n.id === "pizza")) { addPanel("pizza"); save(); refreshMenu(); }
-  const node = grid.engine.nodes.find(n => n.id === "pizza"); if (node && node.el) node.el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-});
-setSize(!!ls.get("mt-intel-small"));
-drawIntel(); setInterval(drawIntel, 5 * 60 * 1000);
 
 loadLayout();
 showLink();

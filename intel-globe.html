@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Global intel globe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
+  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
+    --up:#2ebd85; --dn:#f23645; --fs-ui:10px; --fs-text:11px; --ls:1px; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-ui); overflow:hidden; }
+  body { display:flex; flex-direction:column; }
+  header { flex:0 0 auto; display:flex; align-items:center; gap:3px; padding:3px 6px; border-bottom:1px solid var(--line); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; margin-right:6px; }
+  header button, header a { font:inherit; background:transparent; color:var(--dim); border:1px solid var(--line); padding:1px 6px; cursor:pointer; text-decoration:none; letter-spacing:var(--ls); }
+  header button:hover, header a:hover { color:var(--txt); }
+  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  .sp { margin-left:auto; }
+  #glb { flex:1; position:relative; min-height:0; }
+  #glb iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">GLOBE</span>
+  <span id="tabs"></span>
+  <span class="sp"></span>
+  <a href="https://www.pizzint.watch/polyglobe" target="_blank" rel="noopener" title="PizzINT's prediction-market map (it can't be shown inside other pages)">POLYGLOBE ↗</a>
+  <a href="https://www.worldmonitor.app/" target="_blank" rel="noopener" title="Full World Monitor dashboard (it can't be shown inside other pages)">WORLDMONITOR ↗</a>
+</header>
+<div id="glb"></div>
+<script>
+// Sources that allow being shown inside other pages. Polyglobe and worldmonitor.app refuse, so they open in a new tab.
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+const GLOBES = {
+  EVENTS:  { n: "WORLD EVENTS", src: "https://world-monitor.com/", t: "world-monitor.com: news events, conflicts, protests, quakes, outbreaks, flights, ships" },
+  WEATHER: { n: "WEATHER", src: "https://embed.windy.com/embed.html?type=map&location=coordinates&metricWind=default&metricTemp=default&zoom=3&overlay=wind&product=ecmwf&level=surface&lat=30&lon=10", t: "Windy: wind, rain, storms (ECMWF)" },
+  WIND:    { n: "WIND GLOBE", src: "https://earth.nullschool.net/#current/wind/surface/level/orthographic=10,30,350", t: "earth.nullschool.net: live wind globe" }
+};
+let g; try { g = localStorage.getItem("mt-globe"); } catch (e) {}
+if (!GLOBES[g]) g = "EVENTS";
+function draw() {
+  document.getElementById("tabs").innerHTML = Object.entries(GLOBES).map(([k, x]) => '<button data-g="' + k + '" title="' + esc(x.t) + '" class="' + (k === g ? "on" : "") + '">' + x.n + '</button>').join(" ");
+  document.querySelectorAll("#tabs button").forEach(b => b.addEventListener("click", () => { g = b.dataset.g; try { localStorage.setItem("mt-globe", g); } catch (e) {} draw(); }));
+  document.getElementById("glb").innerHTML = '<iframe src="' + esc(GLOBES[g].src) + '" allow="fullscreen"></iframe>';
+}
+draw();
+</script>
+</body>
+</html>

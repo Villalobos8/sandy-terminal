@@ -12,25 +12,26 @@
   /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
   :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
     --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
-    --up:#2ebd85; --fs-ui:10px; --fs-text:11px; --ls:1px; }
+    --up:#2ebd85; --dn:#f23645; --fs-ui:10px; --fs-text:11px; --ls:1px; }
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-ui); overflow:hidden; }
-  body { display:flex; align-items:center; }
-  #hours { flex:1; height:100%; display:flex; align-items:center; letter-spacing:.5px; white-space:nowrap; overflow:hidden; background:var(--hdr); }
+  body { display:flex; align-items:stretch; }
+  .lbl { flex:0 0 auto; display:flex; align-items:center; padding:0 8px; background:var(--amber); color:#000; font-weight:700; letter-spacing:var(--ls); }
+  #hours { flex:1; display:flex; align-items:center; letter-spacing:.5px; white-space:nowrap; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+  #hours::-webkit-scrollbar { display:none; }
   #hours .ex { display:inline-flex; align-items:center; gap:5px; padding:0 8px; border-right:1px solid var(--rule); height:100%; cursor:default; }
   #hours .ex b { color:var(--amber); font-weight:400; }
-  #hours .ex .tm { color:var(--txt); }
-  #hours .ex .st { color:var(--dim); }
+  #hours .ex .tm { color:var(--txt); } #hours .ex .st { color:var(--dim); }
   #hours .dot { width:6px; height:6px; border-radius:50%; background:#444; }
   #hours .open .dot { background:var(--up); } #hours .open .st { color:var(--up); }
   #hours .brk .dot { background:var(--amber); } #hours .brk .st { color:var(--amber); }
 </style>
 </head>
 <body>
+<span class="lbl">MARKETS</span>
 <div id="hours"></div>
 <script>
-function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
-// Market hours: each exchange's local time, open / lunch / closed, and a countdown.
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 // Regular sessions in each exchange's local time (lunch breaks as two sessions). Public holidays are not included.
 const usDST = d => /EDT/.test(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "short" }).format(d));
 const EXCH = [
