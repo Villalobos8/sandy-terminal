@@ -80,11 +80,11 @@ widgets/w.html#{"w":"mini-symbol-overview","c":{"symbol":"NASDAQ:NVDA","dateRang
 
 ## 4. Data job (`.github/workflows/data-feeds.yml`)
 
-GitHub drops most frequent schedules, so the job starts **hourly** and each run **refreshes every 10 minutes for about 5h40** (34 rounds). Runs queue rather than overlap. It also runs whenever the workflow file changes, or on demand (Actions → Refresh data feeds → Run workflow).
+GitHub drops most frequent schedules, so the job starts **hourly** and each run **refreshes every 10 minutes for about 5h40** (34 rounds). A new run replaces the running one, so a dropped schedule never stops the data and workflow changes apply immediately. It also runs whenever the workflow file changes, or on demand (Actions → Refresh data feeds → Run workflow).
 
 Each round:
 1. Keeps the previous files (restored from the `data` branch when missing), so a failed source never blanks a panel.
-2. Fetches PizzINT dashboard and breaking markets, Polymarket's 500 most active events (gzip required), and once a day the Nasdaq Trader symbol directory.
+2. Fetches PizzINT dashboard and breaking markets, Polymarket's 500 most active events (gzip required), the FRED yield curve hourly, and once a day the Nasdaq Trader symbol directory.
 3. Trims each to a small JSON file with `jq`.
 4. Force-pushes the files as a single commit to `data` (the branch never grows).
 
@@ -96,6 +96,7 @@ Failures show as **warnings** on the run page (with the HTTP status) and keep th
 | `breaking.json` | `markets[]` (`title`, `slug`, `market_slug`, `start`, `last`, `vol`, `places[]`) |
 | `polymarket.json` | `events[]` (`title`, `slug`, `tags[]`, `volume24hr`, `volume`, `endDate`, `markets[]` with `q`, `outcomes[]`, `prices[]`) |
 | `symbols.json` | `date`, `rows[]` as `[TradingView symbol, name, "EQ"|"ETF"]` |
+| `rates.json` | `fetched_at`, `source`, `series` keyed by FRED id (`DGS1MO` … `DGS30`, `DFF`, `T10Y2Y`), each the 5 latest `{d, v}` observations. Hourly; needs the `FRED_API_KEY` secret |
 
 ## 5. Security search (`assets/symsearch.js`)
 

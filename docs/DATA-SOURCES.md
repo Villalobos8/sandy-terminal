@@ -11,7 +11,7 @@ Official or openly licensed. The data job may fetch these and publish trimmed fi
 | Source | Use in Sandy | Access |
 |---|---|---|
 | **SEC EDGAR** (XBRL company facts) | Financial statements, debt, cash, shares, dividends per share: `FA`, `EV`, `RATIO`, `DUPONT`, `WACC`, `DDM`, `DVD` | Free; requires a descriptive User-Agent with contact email; no CORS, so via the job |
-| **FRED** (St. Louis Fed) | Risk-free rates, yield curve, macro series (`ECO`, `WACC`, `YAS`) | Free API key (stored as a GitHub secret). Most series are public domain; a few third-party series are copyrighted and flagged on FRED: skip those |
+| **FRED** (St. Louis Fed) | Risk-free rates, yield curve, macro series (`ECO`, `WACC`, `YAS`) | ✅ `rates.json` (Treasury curve + fed funds, hourly). Key in the `FRED_API_KEY` secret. Most series are public domain; a few third-party series are copyrighted and flagged on FRED: skip those |
 | **US Treasury** (Fiscal Data, daily par yield curve) | Yield curve, bills/notes/bonds | Free, no key |
 | **BLS / BEA** (via Data.gov) | CPI, jobs, GDP, PCE | Free; BEA needs a key |
 | **IMF** (SDMX / DataMapper) | Country macro: GDP, inflation, debt, current account; inputs for `CRP` | Free, no key |
@@ -54,4 +54,4 @@ Used by a person (or by Claude in the browser with the user's own login, when as
 
 ## Secrets
 
-API keys the job needs (FRED, BEA, Nasdaq Data Link) are stored as **GitHub repository secrets** (Settings → Secrets and variables → Actions), never in files. Only the repository owner can add them.
+API keys the job needs are stored as **GitHub repository secrets** (Settings → Secrets and variables → Actions), never in files. Only the repository owner can add them. Current secrets: `FRED_API_KEY` (used by the job) and `FINNHUB_API_KEY` (available to the job, but Finnhub data is never published on the data branch: it stays browser-only per Tier B).
