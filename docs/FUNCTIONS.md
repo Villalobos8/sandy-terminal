@@ -46,7 +46,7 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 | Source | Gives | Cost |
 |---|---|---|
 | TradingView widgets | charts (any interval), symbol info, company profile, financial statements and ratios, screener, heatmaps, quotes, technicals, economic calendar, world indices | free, display only (we can't read the numbers) |
-| Finnhub (user's free key) | quote, company profile, basic metrics (P/E, beta, margins, 52-week…), peers, analyst recommendation trends, earnings surprises, earnings and IPO calendars, company news | free tier, 60 calls/min; some endpoints are premium (checked endpoint by endpoint at build time) |
+| Finnhub (user's free key) | quote, company profile, basic metrics (P/E, beta, margins, 52-week…), peers, analyst recommendation trends, earnings surprises, earnings and IPO calendars, company news, SEC-reported financial statements, insider transactions | free tier, 60 calls/min, browser requests allowed. **Premium (refused on the free tier, checked 30 Nov 2026):** price history (candles), dividends, price targets, EPS estimates |
 | Data job (GitHub Action) | anything without CORS: PizzINT, Polymarket, Nasdaq directory today; candidates: Cboe delayed options chains, FRED rates, Damodaran country risk premiums | free |
 | Calculators | pure math from the formula sheet | free |
 
@@ -68,7 +68,7 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 | `EVTS` | Earnings & events calendar | ✅ | Earnings panel + economic calendar |
 | `DES` | Company tear sheet | ● | One panel: TradingView profile + symbol info + key stats; Finnhub metrics with a key |
 | `BICO` | Company primer | ◐ | Same as DES plus company news |
-| `FA` | Financial statements | ● | TradingView financials widget (history; no forward estimates) |
+| `FA` | Financial statements | ● | Finnhub SEC-reported statements (audited, as filed) with the TradingView financials widget for charts; no forward estimates |
 | `GF` | Graph fundamentals | ◐ | Financials widget charts only |
 | `EM` | Earnings actuals vs estimates | ◐ | Finnhub earnings surprises (recent quarters) |
 | `SURP` | Surprise impact | ◐ | Surprise table; price reaction needs history (see HVG) |
@@ -76,6 +76,7 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 | `RV` | Comparable valuation table | ● | Finnhub peers + metrics, one row per peer |
 | `RVC` | Valuation bubble chart | ● | Same data as RV, drawn as a scatter (e.g. P/E vs growth, bubble = market cap) |
 | `SPLC` | Suppliers / customers / competitors | ◐ | Competitors only (Finnhub peers) |
+| `INS` *(Sandy)* | Insider transactions | ● | Finnhub insider transactions (Form 4 filings) |
 | `EVT` | One company's events | ◐ | Finnhub earnings dates + company news |
 | `IPOTRA` | IPO monitor | ● | Finnhub IPO calendar |
 | `BETA` | Beta regression | ◐ | Beta value from Finnhub; full regression needs price history |
@@ -83,7 +84,7 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 | `WACC` | Cost of capital | ● | Calculator: CAPM cost of equity (beta, 10Y yield, equity premium), after-tax cost of debt, weights (formula sheet #138–141, #147); inputs editable |
 | `CRP` | Country risk premiums | ◐ | Damodaran's yearly dataset via the data job (annual, not live) |
 | `MEMB` | Index members | ◐ | Heatmap per index; curated lists for majors |
-| `DVD` | Dividend history | ◐ | Financials widget dividend section; Finnhub dividends may be premium |
+| `DVD` | Dividend history | ◐ | SEC filings (dividends per share) via EDGAR; Finnhub dividends are premium |
 | `PEBD` | P/E bands | ✗ | Needs long EPS and price history |
 | `EEG` | Estimate revisions over time | ✗ | Premium estimates history |
 | `CCB` | Revenue by segment | ✗ | No free source |
@@ -122,7 +123,7 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 
 1. **Grammar and directory.** Parser for `SECURITY MARKET YELLOW-KEY FUNCTION`, market-code mapping, the `HELP` directory, and function names for what already exists (`GP`, `GIP`, `WEI`, `WM`, `EVTS`, `ECO`, `EQS`, `TOP`/`N`, `MRR`, `BI` screens).
 2. **Security pages with free widgets:** `DES`, `FA`, `GV`, `EMEQ`.
-3. **With a Finnhub key:** `ANR`, `EM`/`SURP`, `RV` + `RVC`, `IPOTRA`, `EVT`, `SPLC`, `BETA` value. Each panel says clearly when a key is missing or an endpoint is premium.
+3. **With a Finnhub key:** `ANR`, `EM`/`SURP`, `RV` + `RVC`, `IPOTRA`, `EVT`, `SPLC`, `INS`, `BETA` value. Each panel says clearly when a key is missing or an endpoint is premium.
 4. **Calculators:** `WACC`, `OVME`, `DDM`, `YAS`, `TVM`, `PORT`, `DUPONT`/`RATIO`. These connect to the options-modelling and volatility-surface work.
 5. **New data-job feeds:** Cboe option chains (`OMON`, `OMST`, implied vol), daily history for a chosen list (`HVG`, `BETA` regression, `SURP` reaction), Damodaran `CRP`.
 6. **Keyboard:** shortcuts and F-key mapping once the functions exist.
