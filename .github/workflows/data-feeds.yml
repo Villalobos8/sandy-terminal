@@ -34,6 +34,25 @@ jobs:
           curl -fsS --max-time 20 "$RAW/polymarket.json" -o out/polymarket.json || true
           curl -fsS --max-time 20 "$RAW/symbols.json" -o out/symbols.json || true
           curl -fsS --max-time 20 "$RAW/breaking.json" -o out/breaking.json || true
+          curl -fsS --max-time 20 "$RAW/cables.json" -o out/cables.json || true
+
+          # Submarine cables + landing points for the retro globe (TeleGeography, CC BY-NC-SA 3.0), refreshed once a day
+          cdate=$(date -u +%F)
+          if [ -s out/cables.json ] && [ "$(jq -r '.date // ""' out/cables.json 2>/dev/null)" = "$cdate" ]; then
+            echo "Cables already refreshed today"
+          elif curl -fsS --compressed --max-time 60 -A "$UA" "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json" -o cg.json \
+               && curl -fsS --compressed --max-time 60 -A "$UA" "https://www.submarinecablemap.com/api/v3/landing-point/landing-point-geo.json" -o lp.json \
+               && jq -e '.features | length > 100' cg.json >/dev/null; then
+            jq -c --slurpfile lp lp.json --arg d "$cdate" 'def r: (. * 10 | round) / 10;
+              {date: $d, source: "TeleGeography Submarine Cable Map (CC BY-NC-SA 3.0)",
+               cables: [ .features[] | {n: .properties.name, l: [ .geometry.coordinates[] | [ .[] | [(.[0] | r), (.[1] | r)] ]
+                                                                  | reduce .[] as $p ([]; if length > 0 and .[-1] == $p then . else . + [$p] end)
+                                                                  | select(length > 1) ] } | select(.l | length > 0) ],
+               landing: [ $lp[0].features[] | [(.geometry.coordinates[0] | r), (.geometry.coordinates[1] | r), .properties.name] ] }' cg.json > out/cables.json
+            echo "Cables ok: $(jq '.cables | length' out/cables.json) segments, $(jq '.landing | length' out/cables.json) landing points"
+          else
+            echo "::warning::Submarine cable data fetch failed, keeping previous data"
+          fi
 
           # PizzINT breaking markets: the prediction markets that moved most in the last 6 hours (what Polyglobe plots)
           if curl -fsS --max-time 30 -A "$UA" "https://www.pizzint.watch/api/markets/breaking?window=6h&final_limit=20" -o raw_breaking.json \
