@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>PizzINT slices</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
+  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
+    --up:#2ebd85; --fs-ui:10px; --fs-text:11px; --ls:1px; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-ui); overflow:hidden; }
+  #pz { height:100%; display:flex; align-items:center; gap:18px; padding:6px 14px; cursor:pointer; overflow:hidden; }
+  #pz .dcon { flex:0 0 auto; font-weight:700; font-size:14px; letter-spacing:2px; padding:6px 10px; color:#000; white-space:nowrap; writing-mode:horizontal-tb; }
+  #pz .slices { display:grid; grid-template-columns:repeat(3, auto); gap:8px 16px; }
+  #pz .sl { display:flex; flex-direction:column; align-items:center; gap:1px; }
+  #pz .sl canvas { width:64px; height:64px; image-rendering:pixelated; }
+  #pz .num { font-size:13px; font-weight:700; line-height:1.1; }
+  #pz .nm { font-size:8px; color:var(--dim); letter-spacing:.5px; max-width:84px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #ago { position:absolute; right:8px; bottom:4px; font-size:9px; color:var(--dim); letter-spacing:var(--ls); }
+  @media (max-width:520px) { #pz { flex-direction:column; align-items:flex-start; } }
+  @media (min-width:760px) { #pz .slices { grid-template-columns:repeat(6, auto); } }
+</style>
+</head>
+<body>
+<div id="pz" title="Open PizzINT"><span style="color:var(--dim)">LOADING…</span></div><span id="ago"></span>
+<script>
+// Pentagon Pizza Index as big pixel slices. Data: PizzINT, via the repository's data job.
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/";
+const DC_COL = { 5: "#2f6fdf", 4: "#2ebd85", 3: "#f5d020", 2: "#f23645", 1: "#ffffff" };
+const DC_NAME = { 5: "FADE OUT", 4: "DOUBLE TAKE", 3: "ROUND HOUSE", 2: "FAST PACE", 1: "COCKED PISTOL" };
+const SLICE = ["..cCCCCCCCCCCc..", ".cCCCCCCCCCCCCc.", ".cyYYYYYYYYYYyc.", "..yYPPYYYYYYYy..", "..yYPpYYYYPPYy..", "...yYYYYYYPpy...",
+  "...yYYYYYYYYy...", "....yYPPYYYy....", "....yYPpYYYy....", ".....yYYYYy.....", ".....yYYPPy.....", "......yYPp......",
+  "......yYYy......", ".......yy.......", ".......yy.......", "................"];
+function sliceColor(p) {
+  const pct = p.percentage_of_usual;
+  if (p.is_spike || pct >= 200) return "#f23645";
+  if (pct == null) return p.is_closed_now ? "#4a4a4a" : "#2b2b2b";
+  return pct >= 150 ? "#ff9f1c" : pct >= 120 ? "#f5d020" : pct >= 70 ? "#2ebd85" : "#2f6fdf";
+}
+function drawSlice(cv, col) {
+  const x = cv.getContext("2d"), n = parseInt(col.slice(1), 16), dk = s => Math.round(((n >> s) & 255) * .7);
+  const pal = { C: "#c8873a", c: "#8a5523", Y: col, y: "rgb(" + dk(16) + "," + dk(8) + "," + dk(0) + ")", P: "#8e1b1b", p: "#c94444" };
+  SLICE.forEach((row, r) => [...row].forEach((ch, i) => { if (pal[ch]) { x.fillStyle = pal[ch]; x.fillRect(i, r, 1, 1); } }));
+}
+const getJSON = f => fetch(RAW + f + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
+const agoMin = t => Math.max(0, Math.round((Date.now() - new Date(t)) / 6e4));
+
+async function draw() {
+  const pz = await getJSON("pizza.json");
+  const pzB = document.getElementById("pz");
+  if (pz && pz.places) {
+    const lv = pz.defcon_level;
+    pzB.innerHTML = '<span class="dcon" style="background:' + (DC_COL[lv] || "#555") + '">DOUGHCON ' + esc(lv) + ' · ' + (DC_NAME[lv] || "") + '</span><div class="slices">' +
+      pz.places.map((p, i) => '<span class="sl" title="' + esc(p.name) + '"><canvas width="16" height="16" data-i="' + i + '"></canvas><span class="num" style="color:' +
+        (p.percentage_of_usual != null ? sliceColor(p) : "var(--dim)") + '">' + (p.percentage_of_usual != null ? Math.round(p.percentage_of_usual) + "%" : "—") + '</span>' +
+        '<span class="nm">' + esc(p.name.replace(/\s*\(.*\)/, "").toUpperCase()) + '</span></span>').join("") + '</div>';
+    pzB.querySelectorAll("canvas").forEach(cv => drawSlice(cv, sliceColor(pz.places[cv.dataset.i])));
+    document.getElementById("ago").textContent = pz.timestamp ? "PIZZINT · " + agoMin(pz.timestamp) + " MIN AGO" : "";
+  } else pzB.innerHTML = '<span style="color:var(--dim)">WAITING FOR DATA</span>';
+}
+document.getElementById("pz").addEventListener("click", () => window.open("https://www.pizzint.watch/", "_blank", "noopener"));
+draw(); setInterval(draw, 5 * 60 * 1000);
+</script>
+</body>
+</html>

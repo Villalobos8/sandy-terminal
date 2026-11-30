@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Breaking markets</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
+  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
+    --up:#2ebd85; --fs-ui:10px; --fs-text:11px; --ls:1px; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-ui); overflow:hidden; }
+  body { display:flex; align-items:stretch; }
+  .tag { flex:0 0 auto; display:flex; align-items:center; padding:0 8px; font-size:9px; letter-spacing:var(--ls); color:#000; background:var(--amber); font-weight:700; white-space:nowrap; }
+  .view { flex:1; position:relative; overflow:hidden; display:flex; align-items:center; }
+  .view::after { content:""; position:absolute; top:0; bottom:0; right:0; width:28px; background:linear-gradient(270deg, var(--bg), transparent); pointer-events:none; }
+  .track { display:flex; white-space:nowrap; animation:bkcrawl linear infinite; will-change:transform; }
+  .view:hover .track { animation-play-state:paused; }
+  @keyframes bkcrawl { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+  .it { display:inline-flex; align-items:baseline; gap:6px; padding:0 14px; border-right:1px solid var(--line); color:var(--txt); text-decoration:none; font-size:var(--fs-text); }
+  .it:hover .tt { color:var(--amber); }
+  .mv { font-weight:700; } .up { color:var(--up); } .dn { color:#f23645; }
+  .px, .vl { color:var(--dim); font-size:var(--fs-ui); }
+  .pl { color:var(--amber); font-size:9px; letter-spacing:var(--ls); }
+</style>
+</head>
+<body>
+<span class="tag">BREAKING MARKETS · 6H</span><div class="view"><div class="track" id="bkTrack"><span style="color:var(--dim);padding:0 10px">LOADING…</span></div></div>
+<script>
+// Prediction markets that moved most in the last 6 hours (PizzINT's feed, the events Polyglobe plots).
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/";
+const DC_COL = { 5: "#2f6fdf", 4: "#2ebd85", 3: "#f5d020", 2: "#f23645", 1: "#ffffff" };
+const DC_NAME = { 5: "FADE OUT", 4: "DOUBLE TAKE", 3: "ROUND HOUSE", 2: "FAST PACE", 1: "COCKED PISTOL" };
+const SLICE = ["..cCCCCCCCCCCc..", ".cCCCCCCCCCCCCc.", ".cyYYYYYYYYYYyc.", "..yYPPYYYYYYYy..", "..yYPpYYYYPPYy..", "...yYYYYYYPpy...",
+  "...yYYYYYYYYy...", "....yYPPYYYy....", "....yYPpYYYy....", ".....yYYYYy.....", ".....yYYPPy.....", "......yYPp......",
+  "......yYYy......", ".......yy.......", ".......yy.......", "................"];
+function sliceColor(p) {
+  const pct = p.percentage_of_usual;
+  if (p.is_spike || pct >= 200) return "#f23645";
+  if (pct == null) return p.is_closed_now ? "#4a4a4a" : "#2b2b2b";
+  return pct >= 150 ? "#ff9f1c" : pct >= 120 ? "#f5d020" : pct >= 70 ? "#2ebd85" : "#2f6fdf";
+}
+function drawSlice(cv, col) {
+  const x = cv.getContext("2d"), n = parseInt(col.slice(1), 16), dk = s => Math.round(((n >> s) & 255) * .7);
+  const pal = { C: "#c8873a", c: "#8a5523", Y: col, y: "rgb(" + dk(16) + "," + dk(8) + "," + dk(0) + ")", P: "#8e1b1b", p: "#c94444" };
+  SLICE.forEach((row, r) => [...row].forEach((ch, i) => { if (pal[ch]) { x.fillStyle = pal[ch]; x.fillRect(i, r, 1, 1); } }));
+}
+const getJSON = f => fetch(RAW + f + "?t=" + Math.floor(Date.now() / 60000), { cache: "no-store" }).then(r => r.ok ? r.json() : null).catch(() => null);
+const agoMin = t => Math.max(0, Math.round((Date.now() - new Date(t)) / 6e4));
+
+async function draw() {
+  const bk = await getJSON("breaking.json");
+  const track = document.getElementById("bkTrack");
+  if (bk && bk.markets && bk.markets.length) {
+    const pc = v => v == null ? "—" : Math.round(v * 100) + "%";
+    const money = n => !n ? "$0" : n >= 1e6 ? "$" + (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? "$" + (n / 1e3).toFixed(0) + "K" : "$" + Math.round(n);
+    const html = bk.markets.map(m => {
+      const d = (m.last || 0) - (m.start || 0), up = d >= 0;
+      const url = "https://polymarket.com/event/" + encodeURIComponent(m.slug || m.market_slug || "") + (m.market_slug && m.market_slug !== m.slug ? "/" + encodeURIComponent(m.market_slug) : "");
+      return '<a class="it" href="' + esc(url) + '" target="_blank" rel="noopener"><span class="mv ' + (up ? "up" : "dn") + '">' + (up ? "▲" : "▼") + " " + Math.round(Math.abs(d) * 100) + 'PT</span>' +
+        '<span class="tt">' + esc(m.title) + '</span><span class="px">' + pc(m.start) + " → " + pc(m.last) + '</span><span class="vl">' + money(m.vol) + ' 24H</span>' +
+        (m.places && m.places.length ? '<span class="pl">' + esc(m.places.slice(0, 2).join(" · ").toUpperCase()) + '</span>' : "") + '</a>';
+    }).join("");
+    track.innerHTML = html + html;
+    track.style.animationDuration = Math.max(40, track.scrollWidth / 2 / 50) + "s";
+  } else track.innerHTML = '<span style="color:var(--dim);padding:0 10px;font-size:10px">WAITING FOR FIRST DATA RUN</span>';
+}
+draw(); setInterval(draw, 5 * 60 * 1000);
+</script>
+</body>
+</html>

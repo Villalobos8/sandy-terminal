@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Market hours</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
+  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
+    --up:#2ebd85; --fs-ui:10px; --fs-text:11px; --ls:1px; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-ui); overflow:hidden; }
+  body { display:flex; align-items:center; }
+  #hours { flex:1; height:100%; display:flex; align-items:center; letter-spacing:.5px; white-space:nowrap; overflow:hidden; background:var(--hdr); }
+  #hours .ex { display:inline-flex; align-items:center; gap:5px; padding:0 8px; border-right:1px solid var(--rule); height:100%; cursor:default; }
+  #hours .ex b { color:var(--amber); font-weight:400; }
+  #hours .ex .tm { color:var(--txt); }
+  #hours .ex .st { color:var(--dim); }
+  #hours .dot { width:6px; height:6px; border-radius:50%; background:#444; }
+  #hours .open .dot { background:var(--up); } #hours .open .st { color:var(--up); }
+  #hours .brk .dot { background:var(--amber); } #hours .brk .st { color:var(--amber); }
+</style>
+</head>
+<body>
+<div id="hours"></div>
+<script>
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+// Market hours: each exchange's local time, open / lunch / closed, and a countdown.
+// Regular sessions in each exchange's local time (lunch breaks as two sessions). Public holidays are not included.
+const usDST = d => /EDT/.test(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeZoneName: "short" }).format(d));
+const EXCH = [
+  { c: "NYSE",  n: "New York (NYSE / Nasdaq)", tz: "America/New_York",    s: [["09:30", "16:00"]] },
+  { c: "TSX",   n: "Toronto",                  tz: "America/Toronto",     s: [["09:30", "16:00"]] },
+  { c: "B3",    n: "São Paulo",                tz: "America/Sao_Paulo",   s: d => [["10:00", usDST(d) ? "16:55" : "17:55"]] },
+  { c: "LSE",   n: "London",                   tz: "Europe/London",       s: [["08:00", "16:30"]] },
+  { c: "PAR",   n: "Euronext Paris",           tz: "Europe/Paris",        s: [["09:00", "17:30"]] },
+  { c: "XETRA", n: "Frankfurt (Xetra)",        tz: "Europe/Berlin",       s: [["09:00", "17:30"]] },
+  { c: "DFM",   n: "Dubai",                    tz: "Asia/Dubai",          s: [["10:00", "15:00"]] },
+  { c: "NSE",   n: "Mumbai (NSE)",             tz: "Asia/Kolkata",        s: [["09:15", "15:30"]] },
+  { c: "SSE",   n: "Shanghai",                 tz: "Asia/Shanghai",       s: [["09:30", "11:30"], ["13:00", "15:00"]] },
+  { c: "HKEX",  n: "Hong Kong",                tz: "Asia/Hong_Kong",      s: [["09:30", "12:00"], ["13:00", "16:00"]] },
+  { c: "SGX",   n: "Singapore",                tz: "Asia/Singapore",      s: [["09:00", "12:00"], ["13:00", "17:00"]] },
+  { c: "TSE",   n: "Tokyo",                    tz: "Asia/Tokyo",          s: [["09:00", "11:30"], ["12:30", "15:30"]] },
+  { c: "ASX",   n: "Sydney",                   tz: "Australia/Sydney",    s: [["10:00", "16:00"]] }
+];
+const DAYS = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 0 };
+const mins = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+const dur = m => m >= 1440 ? Math.floor(m / 1440) + "D" + String(Math.floor(m % 1440 / 60)).padStart(2, "0") + "H"
+                           : Math.floor(m / 60) + "H" + String(m % 60).padStart(2, "0");
+
+function status(ex, now) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: ex.tz, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(now).map(p => [p.type, p.value]));
+  const m = Number(parts.hour) * 60 + Number(parts.minute), wd = DAYS[parts.weekday];
+  const sess = (typeof ex.s === "function" ? ex.s(now) : ex.s).map(([a, b]) => [mins(a), mins(b)]);
+  const time = parts.hour + ":" + parts.minute;
+  const weekday = wd >= 1 && wd <= 5;
+  if (weekday) {
+    for (const [a, b] of sess) if (m >= a && m < b) return { cls: "open", time, txt: "CLOSES " + dur(b - m) };
+  }
+  for (let d = 0; d < 8; d++) {                       // next opening, today or a later weekday
+    const day = (wd + d) % 7;
+    if (day < 1 || day > 5) continue;
+    for (const [a] of sess) {
+      const t = d * 1440 + a - m;
+      if (t > 0) {
+        const brk = weekday && d === 0 && m >= sess[0][1];   // between morning and afternoon sessions
+        return { cls: brk ? "brk" : "", time, txt: (brk ? "LUNCH · " : "OPENS ") + dur(t) };
+      }
+    }
+  }
+  return { cls: "", time, txt: "CLOSED" };
+}
+
+const hoursEl = document.getElementById("hours");
+function drawHours() {
+  const now = new Date();
+  hoursEl.innerHTML = EXCH.map(ex => {
+    const st = status(ex, now);
+    const sess = (typeof ex.s === "function" ? ex.s(now) : ex.s).map(x => x.join("–")).join(", ");
+    return '<span class="ex ' + st.cls + '" title="' + esc(ex.n + " · " + sess + " local time · holidays not shown") + '"><b>' + ex.c +
+           '</b><span class="tm">' + st.time + '</span><span class="dot"></span><span class="st">' + st.txt + '</span></span>';
+  }).join("");
+}
+drawHours(); setInterval(drawHours, 20000);
+</script>
+</body>
+</html>
