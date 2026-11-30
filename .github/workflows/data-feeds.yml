@@ -3,6 +3,7 @@
 #   breaking.json    PizzINT breaking prediction markets (biggest moves, last 6h)
 #   polymarket.json  the 500 most active open Polymarket events
 #   symbols.json     every US-listed stock and ETF (Nasdaq Trader directory), once a day
+#   rates.json       US Treasury yield curve + fed funds from FRED (needs the FRED_API_KEY secret), hourly
 # and publishes them on the "data" branch (one commit, replaced each round).
 # Pages read them from raw.githubusercontent.com, which allows cross-site reads. See docs/HOW-IT-WORKS.md.
 name: Refresh data feeds
@@ -20,7 +21,7 @@ permissions:
 
 concurrency:
   group: data-feeds
-  cancel-in-progress: false
+  cancel-in-progress: true   # a new run (hourly start or workflow change) replaces the running loop
 
 jobs:
   refresh:
@@ -30,6 +31,7 @@ jobs:
       - name: Fetch and publish every 10 minutes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}   # masked in logs; never written to files
         run: |
           refresh() {
             set -uo pipefail
@@ -41,6 +43,30 @@ jobs:
             [ -s out/polymarket.json ] || curl -fsS --max-time 20 "$RAW/polymarket.json" -o out/polymarket.json || true
             [ -s out/symbols.json ] || curl -fsS --max-time 20 "$RAW/symbols.json" -o out/symbols.json || true
             [ -s out/breaking.json ] || curl -fsS --max-time 20 "$RAW/breaking.json" -o out/breaking.json || true
+            [ -s out/rates.json ] || curl -fsS --max-time 20 "$RAW/rates.json" -o out/rates.json || true
+
+            # FRED: US Treasury yield curve and fed funds (public-domain H.15 series), refreshed hourly
+            if [ -n "${FRED_API_KEY:-}" ]; then
+              last=$(jq -r '.fetched_at // ""' out/rates.json 2>/dev/null || true)
+              age=999999; [ -n "$last" ] && age=$(( $(date -u +%s) - $(date -u -d "$last" +%s 2>/dev/null || echo 0) ))
+              if [ "$age" -gt 3600 ]; then
+                : > rates.ndjson; fred_ok=1
+                for s in DGS1MO DGS3MO DGS6MO DGS1 DGS2 DGS3 DGS5 DGS7 DGS10 DGS20 DGS30 DFF T10Y2Y; do
+                  if curl -fsS --max-time 20 "https://api.stlouisfed.org/fred/series/observations?series_id=$s&api_key=$FRED_API_KEY&file_type=json&sort_order=desc&limit=10" -o fr.json \
+                     && jq -e '.observations | type == "array"' fr.json >/dev/null; then
+                    jq -c --arg s "$s" '{id: $s, obs: ([.observations[] | select(.value != ".") | {d: .date, v: (.value | tonumber)}] | .[:5])}' fr.json >> rates.ndjson
+                  else fred_ok=0; fi
+                done
+                if [ "$fred_ok" = 1 ]; then
+                  jq -s '{fetched_at: (now|todate), source: "FRED, Federal Reserve Bank of St. Louis (H.15 selected interest rates)", series: (map({(.id): .obs}) | add)}' rates.ndjson > out/rates.json
+                  echo "FRED ok: $(jq '.series | length' out/rates.json) series, 10Y $(jq -r '.series.DGS10[0].v' out/rates.json)% on $(jq -r '.series.DGS10[0].d' out/rates.json)"
+                else
+                  echo "::warning::FRED fetch failed: check the FRED_API_KEY secret"
+                fi
+              fi
+            else
+              echo "::warning::FRED_API_KEY secret is not set"
+            fi
 
 
             # PizzINT breaking markets: the prediction markets that moved most in the last 6 hours (what Polyglobe plots)
@@ -138,7 +164,7 @@ jobs:
             git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
           )
           # GitHub often drops frequent schedules, so each run keeps refreshing every 10 minutes
-          # for about 5h40; the hourly schedule then starts the next run (concurrency queues it).
+          # for about 5h40; each hourly start replaces the running loop, so a dropped schedule never stops the data.
           rounds=34
           for i in $(seq 1 $rounds); do
             echo "::group::Round $i of $rounds"
