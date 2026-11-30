@@ -5,15 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark">
 <title>Watchlist · Portfolio</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
-<script src="symsearch.js"></script>
+<script src="../assets/symsearch.js"></script>
+<link rel="stylesheet" href="../assets/theme.css">
 <style>
-  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
-  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
-    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
-    --up:#2ebd85; --dn:#f23645; --fs-ui:10px; --fs-text:11px; --ls:1px; }
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
   body { display:flex; flex-direction:column; overflow:hidden; }
@@ -67,8 +61,8 @@
 <div id="view"></div>
 
 <script>
-const BASE = new URL(".", location.href).href;
-const W = (w, c) => BASE + "w.html#" + encodeURIComponent(JSON.stringify({ w, c }));
+const BASE = new URL("../", location.href).href;   // site root (this page lives in panels/)
+const W = (w, c) => BASE + "widgets/w.html#" + encodeURIComponent(JSON.stringify({ w, c }));
 const KEY = "mt-watch-v1";          // watchlist + holdings, kept in this browser only
 const FKEY = "mt-finnhub-key";      // optional free Finnhub key for live portfolio values (shared with earnings.html)
 const DEF = { watch: [], port: [] };   // starts empty: add securities from the search boxes

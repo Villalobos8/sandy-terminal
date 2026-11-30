@@ -6,14 +6,8 @@
 <meta name="color-scheme" content="dark">
 <title>Sandy · Terminal</title>
 <link href="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack.min.css" rel="stylesheet">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/theme.css">
 <style>
-  /* Shared look: the same values are used in terminal.html, news-wire.html and tv-wall.html */
-  :root { --font:"IBM Plex Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
-    --amber:#ff9f1c; --bg:#000; --hdr:#0d0d0d; --txt:#e6e6e6; --dim:#8a8a8a; --line:#333; --rule:#1f1f1f;
-    --up:#2ebd85; --fs-ui:10px; --fs-text:11px; --ls:1px; }
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-ui); }
   body { display:flex; flex-direction:column; overflow:hidden; }
@@ -73,13 +67,13 @@
 <div id="wrap"><div class="grid-stack" id="grid"></div></div>
 
 <script src="https://cdn.jsdelivr.net/npm/gridstack@10.3.1/dist/gridstack-all.js"></script>
-<script src="symsearch.js"></script>
+<script src="assets/symsearch.js"></script>
 <script>
 // Addresses are worked out from where the page is served, so renaming the repository breaks nothing.
 const BASE = new URL(".", location.href).href;
 
 // ---------- Widget builders (all go through w.html, which adds TradingView's attribution line) ----------
-const W = (w, c) => BASE + "w.html#" + encodeURIComponent(JSON.stringify({ w, c }));
+const W = (w, c) => BASE + "widgets/w.html#" + encodeURIComponent(JSON.stringify({ w, c }));
 // TradingView's free widgets give these exchanges daily data only, so their mini charts use the 12-month view.
 const DAILY_ONLY = /^(XETR|EURONEXT|MIL|SIX|BME|OMXSTO|OMXCOP|OSL|BMFBOVESPA|TSX):/;
 const mini = (sym, range) => W("mini-symbol-overview", { symbol: sym, dateRange: range || (DAILY_ONLY.test(sym) ? "12M" : "1M"), autosize: true, largeChartUrl: "" });
@@ -96,24 +90,24 @@ const short = s => s.split(":").pop();
 
 // ---------- Panels that can be added on any screen from + PANEL ----------
 const EXTRAS = [
-  { id: "watch",    title: "WATCHLIST · PORTFOLIO",        src: BASE + "watchlist.html",            s: [3, 9] },
-  { id: "pizza",    title: "PIZZINT · PENTAGON PIZZA INDEX", src: BASE + "pizza.html",              s: [4, 11] },
-  { id: "globe",    title: "GLOBE · WORLD EVENTS · WEATHER", src: BASE + "intel-globe.html",        s: [8, 11] },
-  { id: "hours",    title: "MARKET HOURS",                 src: BASE + "hours.html",                s: [12, 1], bare: true },
-  { id: "breaking", title: "BREAKING MARKETS",             src: BASE + "breaking.html",             s: [12, 1], bare: true },
-  { id: "poly",     title: "POLYMARKET",                   src: BASE + "polymarket.html",           s: [5, 16] },
-  { id: "earn",     title: "EARNINGS",                     src: BASE + "earnings.html",             s: [3, 9] },
-  { id: "news",     title: "NEWS WIRE",                    src: BASE + "news-wire.html",            s: [3, 12] },
-  { id: "crawl",    title: "NEWS CRAWL",                   src: BASE + "news-ticker.html",          s: [12, 2], bare: true },
+  { id: "watch",    title: "WATCHLIST · PORTFOLIO",        src: BASE + "panels/watchlist.html",            s: [3, 9] },
+  { id: "pizza",    title: "PIZZINT · PENTAGON PIZZA INDEX", src: BASE + "panels/pizza.html",              s: [4, 11] },
+  { id: "globe",    title: "GLOBE · WORLD EVENTS · WEATHER", src: BASE + "panels/intel-globe.html",        s: [8, 11] },
+  { id: "hours",    title: "MARKET HOURS",                 src: BASE + "panels/hours.html",                s: [12, 1], bare: true },
+  { id: "breaking", title: "BREAKING MARKETS",             src: BASE + "panels/breaking.html",             s: [12, 1], bare: true },
+  { id: "poly",     title: "POLYMARKET",                   src: BASE + "panels/polymarket.html",           s: [5, 16] },
+  { id: "earn",     title: "EARNINGS",                     src: BASE + "panels/earnings.html",             s: [3, 9] },
+  { id: "news",     title: "NEWS WIRE",                    src: BASE + "panels/news-wire.html",            s: [3, 12] },
+  { id: "crawl",    title: "NEWS CRAWL",                   src: BASE + "panels/news-ticker.html",          s: [12, 2], bare: true },
   { id: "tv",       title: "TV WALL",                      src: BASE + "tv-wall.html",              s: [6, 10] },
-  { id: "calendar", title: "ECO CALENDAR",                 src: BASE + "calendar.html",             s: [4, 10] },
-  { id: "screener", title: "EQUITY SCREENER",              src: BASE + "screener.html",             s: [6, 9] },
-  { id: "ecomap",   title: "WORLD ECONOMICS",              src: BASE + "economic-map.html",         s: [6, 9] },
-  { id: "world",    title: "WORLD EQUITY INDICES",         src: BASE + "world-market-summary.html", s: [6, 9] },
-  { id: "heatmap",  title: "HEATMAP · S&P 500",            src: BASE + "heatmap.html",              s: [5, 9] },
-  { id: "fx",       title: "FX CROSS RATES",               src: BASE + "forex-table.html",          s: [3, 9] },
-  { id: "info",     title: "SYMBOL INFO <SPX>",            src: BASE + "symbol-info.html",          s: [3, 7] },
-  { id: "ctv",      title: "CTV WATCH · TTD / MGNI / PUBM / NFLX", src: BASE + "ctv-watch.html",    s: [4, 9] },
+  { id: "calendar", title: "ECO CALENDAR",                 src: BASE + "widgets/calendar.html",             s: [4, 10] },
+  { id: "screener", title: "EQUITY SCREENER",              src: BASE + "widgets/screener.html",             s: [6, 9] },
+  { id: "ecomap",   title: "WORLD ECONOMICS",              src: BASE + "widgets/economic-map.html",         s: [6, 9] },
+  { id: "world",    title: "WORLD EQUITY INDICES",         src: BASE + "widgets/world-market-summary.html", s: [6, 9] },
+  { id: "heatmap",  title: "HEATMAP · S&P 500",            src: BASE + "widgets/heatmap.html",              s: [5, 9] },
+  { id: "fx",       title: "FX CROSS RATES",               src: BASE + "widgets/forex-table.html",          s: [3, 9] },
+  { id: "info",     title: "SYMBOL INFO <SPX>",            src: BASE + "widgets/symbol-info.html",          s: [3, 7] },
+  { id: "ctv",      title: "CTV WATCH · TTD / MGNI / PUBM / NFLX", src: BASE + "widgets/ctv-watch.html",    s: [4, 9] },
   { id: "btc",      title: "BTC/USD",                      src: mini("BITSTAMP:BTCUSD"),            s: [2, 6] },
   { id: "eurgbp",   title: "EUR/GBP",                      src: mini("FX_IDC:EURGBP"),              s: [2, 6] },
   { id: "cac",      title: "CAC 40",                       src: mini("EURONEXT:PX1"),               s: [2, 6] },
@@ -122,21 +116,21 @@ const EXTRAS = [
 
 // ---------- MAIN screen ----------
 const MAIN = [
-  { id: "ticker",   title: "TICKER",                       src: BASE + "ticker-tape.html",          d: [0, 0, 12, 2], bare: true },
-  { id: "crawl",    title: "NEWS CRAWL",                   src: BASE + "news-ticker.html",          d: [0, 2, 12, 2], bare: true },
-  { id: "summary",  title: "MARKET SUMMARY · MOST ACTIVE", src: BASE + "market-summary.html",       d: [0, 4, 12, 5] },
-  { id: "chart",    title: "CHART <SPX> · GP",             src: BASE + "advanced-chart.html",       d: [0, 9, 6, 14] },
-  { id: "news",     title: "NEWS WIRE",                    src: BASE + "news-wire.html",            d: [6, 9, 3, 14] },
-  { id: "tech",     title: "TECHNICALS <SPY>",             src: BASE + "technical-analysis.html",   d: [9, 9, 3, 7] },
-  { id: "earn",     title: "EARNINGS",                     src: BASE + "earnings.html",             d: [9, 16, 3, 7] },
-  { id: "heatmap",  title: "HEATMAP · S&P 500",            src: BASE + "heatmap.html",              d: [0, 23, 5, 9] },
-  { id: "overview", title: "MARKET OVERVIEW",              src: BASE + "market-overview.html",      d: [5, 23, 4, 9] },
-  { id: "watch",    title: "WATCHLIST · PORTFOLIO",        src: BASE + "watchlist.html",            d: [9, 23, 3, 9] },
-  { id: "vix",      title: "VIX",                          src: BASE + "mini-vix.html",             d: [0, 32, 2, 6] },
-  { id: "us10y",    title: "US 10Y",                       src: BASE + "mini-us10y.html",           d: [2, 32, 2, 6] },
-  { id: "dxy",      title: "DXY",                          src: BASE + "mini-dxy.html",             d: [4, 32, 2, 6] },
-  { id: "gold",     title: "GOLD",                         src: BASE + "mini-gold.html",            d: [6, 32, 2, 6] },
-  { id: "oil",      title: "WTI",                          src: BASE + "mini-oil.html",             d: [8, 32, 2, 6] },
+  { id: "ticker",   title: "TICKER",                       src: BASE + "widgets/ticker-tape.html",          d: [0, 0, 12, 2], bare: true },
+  { id: "crawl",    title: "NEWS CRAWL",                   src: BASE + "panels/news-ticker.html",          d: [0, 2, 12, 2], bare: true },
+  { id: "summary",  title: "MARKET SUMMARY · MOST ACTIVE", src: BASE + "widgets/market-summary.html",       d: [0, 4, 12, 5] },
+  { id: "chart",    title: "CHART <SPX> · GP",             src: BASE + "widgets/advanced-chart.html",       d: [0, 9, 6, 14] },
+  { id: "news",     title: "NEWS WIRE",                    src: BASE + "panels/news-wire.html",            d: [6, 9, 3, 14] },
+  { id: "tech",     title: "TECHNICALS <SPY>",             src: BASE + "widgets/technical-analysis.html",   d: [9, 9, 3, 7] },
+  { id: "earn",     title: "EARNINGS",                     src: BASE + "panels/earnings.html",             d: [9, 16, 3, 7] },
+  { id: "heatmap",  title: "HEATMAP · S&P 500",            src: BASE + "widgets/heatmap.html",              d: [0, 23, 5, 9] },
+  { id: "overview", title: "MARKET OVERVIEW",              src: BASE + "widgets/market-overview.html",      d: [5, 23, 4, 9] },
+  { id: "watch",    title: "WATCHLIST · PORTFOLIO",        src: BASE + "panels/watchlist.html",            d: [9, 23, 3, 9] },
+  { id: "vix",      title: "VIX",                          src: BASE + "widgets/mini-vix.html",             d: [0, 32, 2, 6] },
+  { id: "us10y",    title: "US 10Y",                       src: BASE + "widgets/mini-us10y.html",           d: [2, 32, 2, 6] },
+  { id: "dxy",      title: "DXY",                          src: BASE + "widgets/mini-dxy.html",             d: [4, 32, 2, 6] },
+  { id: "gold",     title: "GOLD",                         src: BASE + "widgets/mini-gold.html",            d: [6, 32, 2, 6] },
+  { id: "oil",      title: "WTI",                          src: BASE + "widgets/mini-oil.html",             d: [8, 32, 2, 6] },
   { id: "eurusd",   title: "EUR/USD",                      src: mini("FX_IDC:EURUSD"),              d: [10, 32, 2, 6] }
 ];
 
@@ -144,11 +138,11 @@ const MAIN = [
 // Each preset fills the same screen template: ticker tape, news crawl, chart of the lead symbol,
 // overview and quotes of every group, technicals, one side chart, news wire, earnings for the
 // US-listed names, and six mini charts. "slots" swaps a template panel for something else.
-const ECO_CAL = { title: "ECO CALENDAR", src: BASE + "calendar.html" };
+const ECO_CAL = { title: "ECO CALENDAR", src: BASE + "widgets/calendar.html" };
 const PRESETS = {
   INTEL: { label: "INTEL", panels: [
-    { id: "poly",  title: "POLYMARKET",                     src: BASE + "polymarket.html",  d: [0, 0, 7, 18] },
-    { id: "news",  title: "NEWS WIRE",                      src: BASE + "news-wire.html",   d: [7, 0, 5, 18] },
+    { id: "poly",  title: "POLYMARKET",                     src: BASE + "panels/polymarket.html",  d: [0, 0, 7, 18] },
+    { id: "news",  title: "NEWS WIRE",                      src: BASE + "panels/news-wire.html",   d: [7, 0, 5, 18] },
     { id: "tv",    title: "TV WALL",                        src: BASE + "tv-wall.html",     d: [0, 18, 12, 18] }] },
 
   INDUSTRIAL: { label: "INDUSTRIAL MFG", lead: "AMEX:XLI", tech: "AMEX:XLI", side: ["CAPITALCOM:COPPER", "COPPER"],
@@ -248,13 +242,13 @@ function presetPanels(P) {
   const slot = (id, def) => Object.assign({ id }, def, (P.slots || {})[id] || {});
   return [
     slot("tape",     { title: "TICKER · " + P.label, src: tape(all.slice(0, 18)), d: [0, 0, 12, 2], bare: true }),
-    { id: "crawl",     title: "NEWS CRAWL", src: BASE + "news-ticker.html", d: [0, 2, 12, 2], bare: true },
+    { id: "crawl",     title: "NEWS CRAWL", src: BASE + "panels/news-ticker.html", d: [0, 2, 12, 2], bare: true },
     slot("chart",    { title: "CHART <" + short(P.lead) + ">", src: chart(P.lead), d: [0, 4, 5, 15] }),
     slot("overview", { title: P.label + " · OVERVIEW", src: overview(P.groups), d: [5, 4, 4, 15] }),
     slot("tech",     { title: "TECHNICALS <" + short(P.tech) + ">", src: techs(P.tech), d: [9, 4, 3, 8] }),
     slot("side",     { title: P.side[1], src: mini(P.side[0], P.side[2]), d: [9, 12, 3, 7] }),
     slot("quotes",   { title: P.label + " · QUOTES", src: quotes(P.groups), d: [0, 19, 5, 13] }),
-    { id: "news",      title: "NEWS WIRE", src: BASE + "news-wire.html", d: [5, 19, 4, 13] },
+    { id: "news",      title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [5, 19, 4, 13] },
     slot("earn",     { title: "EARNINGS · " + P.label, src: BASE + "earnings.html#tickers=" + us.join(","), d: [9, 19, 3, 13] }),
     ...P.minis.map(([s, t, r], i) => ({ id: "m" + i, title: t, src: mini(s, r), d: [i * 2, 32, 2, 6] }))
   ];
@@ -263,11 +257,11 @@ function presetPanels(P) {
 // Boxes at the top of every screen by default. Like every panel they can be dragged, resized or closed.
 const TOP_ROWS = 14;
 const TOP = [
-  { id: "hours",    title: "MARKET HOURS",                 src: BASE + "hours.html",       d: [0, 0, 12, 1], bare: true },
-  { id: "breaking", title: "BREAKING MARKETS",             src: BASE + "breaking.html",    d: [0, 1, 12, 1], bare: true },
-  { id: "crawl",    title: "NEWS CRAWL",                   src: BASE + "news-ticker.html", d: [0, 2, 12, 1], bare: true },
-  { id: "pizza",    title: "PIZZINT · PENTAGON PIZZA INDEX", src: BASE + "pizza.html",     d: [0, 3, 4, 11] },
-  { id: "globe",    title: "GLOBE · WORLD EVENTS · WEATHER", src: BASE + "intel-globe.html", d: [4, 3, 8, 11] }
+  { id: "hours",    title: "MARKET HOURS",                 src: BASE + "panels/hours.html",       d: [0, 0, 12, 1], bare: true },
+  { id: "breaking", title: "BREAKING MARKETS",             src: BASE + "panels/breaking.html",    d: [0, 1, 12, 1], bare: true },
+  { id: "crawl",    title: "NEWS CRAWL",                   src: BASE + "panels/news-ticker.html", d: [0, 2, 12, 1], bare: true },
+  { id: "pizza",    title: "PIZZINT · PENTAGON PIZZA INDEX", src: BASE + "panels/pizza.html",     d: [0, 3, 4, 11] },
+  { id: "globe",    title: "GLOBE · WORLD EVENTS · WEATHER", src: BASE + "panels/intel-globe.html", d: [4, 3, 8, 11] }
 ];
 function panelsFor(name) {
   const topIds = new Set(TOP.map(p => p.id));

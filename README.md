@@ -1,0 +1,83 @@
+# Sandy · Terminal
+
+A Bloomberg-style market terminal built from free TradingView widgets, live news, prediction markets and open-source intelligence feeds, served by GitHub Pages and embedded in Notion.
+
+**Live:** https://villalobos8.github.io/sandy-terminal/terminal.html
+
+Sandy is the name of the wider platform; this repository is its terminal. Other Sandy tools can live in their own repositories (`sandy-…`).
+
+---
+
+## What you get
+
+| Area | What it does |
+|---|---|
+| **Command line** (top bar) | Type a ticker, company, screen or panel. Securities link the screen's chart, technicals and symbol info; screens switch presets; panels open; `LOCK` / `RESET` run. |
+| **Screens (presets)** | MAIN, INTEL, Industrial manufacturing, Commodities, Macro, FX, Defense, Energy, Mining, Quantum, Cryptography, AI. Each remembers its own layout. |
+| **Panels** | Every box can be dragged by its title bar, resized from its corner, closed with `×`, and re-added from `+ PANEL` or the command line. |
+| **Top of every screen** | Market hours (13 exchanges), breaking prediction markets, news crawl, PizzINT Pentagon Pizza Index, globe (world events / weather / wind). |
+| **Watchlist & portfolio** | Search-driven; starts empty. Optional free Finnhub key gives live P&L. |
+| **Earnings** | Free embed (no key) or a detailed table with a Finnhub key. |
+| **News** | RSS wire from 21 outlets in 5 regions, plus a scrolling headline crawl with BREAKING tags. |
+| **Polymarket** | 500 most active open markets, filter by topic or words. |
+| **TV wall** | YouTube live news channels, including Bloomberg TV. |
+
+## Using it
+
+- **Open it:** the live link above, or embed it in Notion (`/embed` → paste the link) and drag the block to full height (Notion caps embeds at about 1100 px).
+- **Find anything:** start typing in the command line. Arrow keys move, Enter picks, Esc closes.
+- **Arrange a screen:** drag and resize panels; the layout is saved per screen in your browser. `RESET` restores the default; `LOCK` freezes it.
+- **Watchlist / portfolio:** use the search box in the WATCHLIST panel; in EDIT add holdings (security → quantity → average cost).
+- **Optional live prices:** paste a free key from finnhub.io/register in WATCHLIST › EDIT. It stays in your browser only.
+- **Bloomberg TV stopped?** Bloomberg changes its stream ID. Click **BBG LINK** on the TV wall and paste the current YouTube link.
+
+Settings (layouts, watchlist, keys) live in the browser you use, per site address. They don't sync between devices.
+
+## Repository layout
+
+```
+terminal.html        The terminal: command line, screens, panel grid
+tv-wall.html         Live TV grid (also embedded on its own in Notion)
+index.html           Opens the terminal from the bare site address
+panels/              Sandy's own panels (built here, use the shared theme)
+  news-wire.html       RSS headline wire, 5 regions
+  news-ticker.html     Scrolling headline crawl with BREAKING tags
+  breaking.html        Breaking prediction markets crawl (PizzINT feed)
+  hours.html           Market hours for 13 exchanges
+  pizza.html           PizzINT Pentagon Pizza Index (pixel slices + details)
+  intel-globe.html     Globe with World events / Weather / Wind tabs
+  polymarket.html      Polymarket browser with topic and word filters
+  watchlist.html       Watchlist and portfolio
+  earnings.html        Earnings calendar
+widgets/             TradingView widgets
+  w.html               Generic builder: any TradingView widget from settings in the address
+  *.html               Fixed widgets used by the MAIN screen (chart, heatmap, minis, …)
+assets/
+  theme.css            Shared fonts, colours and sizes
+  symsearch.js         Shared security search (suggestions as you type)
+  symbols-extra.json   Curated symbols the US directory lacks (ETFs, FX, crypto, non-US stocks…)
+docs/
+  HOW-IT-WORKS.md      Architecture, data flow, storage, limits
+  EXTENDING.md         How to add panels, screens, data feeds and symbols
+.github/workflows/
+  data-feeds.yml       Scheduled job that publishes the data feeds on the `data` branch
+```
+
+The `data` branch holds the generated JSON (`pizza.json`, `breaking.json`, `polymarket.json`, `symbols.json`). Never edit it by hand; the job replaces it every 10 minutes.
+
+## Documentation
+
+- [How it works](docs/HOW-IT-WORKS.md): architecture, data flow, the scheduled job, storage, known limits.
+- [Extending Sandy](docs/EXTENDING.md): step-by-step recipes for new panels, screens, feeds and symbols, plus the testing routine.
+
+## Sources and terms
+
+- Market widgets: [TradingView](https://www.tradingview.com/widget/) free widgets. Their attribution line must stay visible.
+- Pizza index and breaking markets: [PizzINT](https://www.pizzint.watch/), read from the site's own data feed (not a published API; it may change).
+- Prediction markets: [Polymarket](https://polymarket.com) public Gamma API.
+- US symbol list: [Nasdaq Trader symbol directory](https://www.nasdaqtrader.com/trader.aspx?id=symboldirdefs).
+- Earnings (no key): [Regards of Wallstreet](https://www.regardsofwallstreet.com/tools/embed) embed, CC BY 4.0. With a key: [Finnhub](https://finnhub.io).
+- Globe: [world-monitor.com](https://world-monitor.com/), [Windy](https://www.windy.com/), [earth.nullschool.net](https://earth.nullschool.net/).
+- News: each outlet's public RSS feed, via rss2json / allorigins.
+
+For personal and research use. Nothing here is investment advice.

@@ -1,0 +1,127 @@
+# How Sandy · Terminal works
+
+Sandy is a static website: plain HTML, CSS and JavaScript, no build step, no server. GitHub Pages serves the files from `main`; a scheduled GitHub Action publishes the data that free sources won't let a browser read directly.
+
+```mermaid
+flowchart LR
+  subgraph GitHub
+    main["main branch<br/>HTML · JS · CSS"] -->|GitHub Pages| site["villalobos8.github.io/sandy-terminal"]
+    job["Action: data-feeds.yml<br/>every 10 min"] -->|force-push| data["data branch<br/>pizza · breaking · polymarket · symbols .json"]
+  end
+  PizzINT --> job
+  Polymarket["Polymarket Gamma API"] --> job
+  Nasdaq["Nasdaq Trader directory"] --> job
+  site --> browser["Browser / Notion embed"]
+  data -->|raw.githubusercontent.com| browser
+  TV["TradingView widgets"] --> browser
+  RSS["RSS via rss2json / allorigins"] --> browser
+  Other["Finnhub · Regards of Wallstreet · YouTube · globes"] --> browser
+```
+
+## 1. The terminal (`terminal.html`)
+
+One page holds the command line, screen selector and a [GridStack](https://gridstackjs.com/) grid. **Every panel is an `<iframe>`** pointing at a page in `panels/` or `widgets/`, so a broken panel never takes down the rest.
+
+Key pieces inside `terminal.html`, in order:
+
+| Name | Role |
+|---|---|
+| `W(name, settings)` and helpers (`mini`, `tape`, `chart`, `overview`, `quotes`, `techs`, `fxHeat`) | Build a `widgets/w.html` address for any TradingView widget. |
+| `DAILY_ONLY` | Exchanges whose free widgets only give daily data: their mini charts use the 12-month view. |
+| `EXTRAS` | Panels that can be added on any screen from `+ PANEL`. |
+| `MAIN` | The MAIN screen's default layout. |
+| `PRESETS` | The sector screens. Most use the template (see below); `INTEL` lists its own panels. |
+| `presetPanels(P)` | The template: ticker tape, chart, overview, technicals, side chart, quotes, news, earnings, six minis. `slots` swaps a template panel. |
+| `TOP` | Boxes placed at the top of every screen: hours, breaking markets, news crawl, PizzINT, globe. |
+| `panelsFor(screen)` | Combines `TOP` + the screen + `EXTRAS`, shifts the screen below the top block, applies the linked security. |
+| Layout storage | One saved layout per screen (`mt-layout-v4`, `mt-layout-v4:DEFENSE`, …). Only panel ids and positions are stored. |
+| Command line | `assets/symsearch.js` for securities, plus `functions()` for screens, panels and commands. Picking a security calls `linkTo()`. |
+
+**Panel definition.** Every panel is one object:
+
+```js
+{ id: "news", title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [x, y, w, h] }   // d: default position
+{ id: "tv",   title: "TV WALL",   src: BASE + "tv-wall.html",          s: [w, h] }         // s: size when added later
+{ id: "crawl", …, bare: true }                                                            // bare: slim, no title bar
+```
+
+The grid has 12 columns. Row height is set so that 38 rows fill the visible height; anything below scrolls.
+
+**Linked security.** Picking a security in the command line stores `{ s, tk }` under `mt-link:<screen>`. `panelsFor` then rewrites the `chart`, `tech` and `info` panels of that screen to that symbol. The `<TICKER> ×` button in the top bar unlinks.
+
+## 2. Panels (`panels/`)
+
+Each panel is a standalone page you can also open on its own. They share `assets/theme.css` (fonts, colours, sizes) and a common header pattern (amber brand chip + buttons).
+
+| Panel | Data | Refresh |
+|---|---|---|
+| `news-wire.html` | 21 outlets' RSS via rss2json, falling back to allorigins | 10 min |
+| `news-ticker.html` | 8 of those feeds; items under 30 min get BREAKING | 10 min |
+| `breaking.html` | `data/breaking.json` | 5 min |
+| `hours.html` | Clock only (session times in the file) | 20 s |
+| `pizza.html` | `data/pizza.json` | 5 min |
+| `intel-globe.html` | Embeds world-monitor.com, Windy, earth.nullschool | n/a |
+| `polymarket.html` | `data/polymarket.json` | 5 min |
+| `watchlist.html` | TradingView quotes widget; Finnhub `/quote` with a key | 60 s (portfolio) |
+| `earnings.html` | Regards of Wallstreet embed; Finnhub `/calendar/earnings` with a key | 30 min |
+
+**Addresses are worked out from the page's own location**, never hard-coded: `BASE` is the site root and the data address is built from the host and first path segment. Renaming the repository or forking it therefore breaks nothing.
+
+## 3. TradingView widgets (`widgets/`)
+
+`widgets/w.html` builds **any** TradingView widget from settings after `#` in its address:
+
+```
+widgets/w.html#{"w":"mini-symbol-overview","c":{"symbol":"NASDAQ:NVDA","dateRange":"1M"}}   (URL-encoded)
+```
+
+`w` is the widget name from TradingView's embed code (`embed-widget-<name>.js`); `c` is its settings. Defaults (dark theme, full size) are added automatically, and the required "Track all markets on TradingView" attribution line is appended. The other files in `widgets/` are fixed widgets used by the MAIN screen; new work should use `w.html`.
+
+## 4. Data job (`.github/workflows/data-feeds.yml`)
+
+GitHub drops most frequent schedules, so the job starts **hourly** and each run **refreshes every 10 minutes for about 5h40** (34 rounds). Runs queue rather than overlap. It also runs whenever the workflow file changes, or on demand (Actions → Refresh data feeds → Run workflow).
+
+Each round:
+1. Keeps the previous files (restored from the `data` branch when missing), so a failed source never blanks a panel.
+2. Fetches PizzINT dashboard and breaking markets, Polymarket's 500 most active events (gzip required), and once a day the Nasdaq Trader symbol directory.
+3. Trims each to a small JSON file with `jq`.
+4. Force-pushes the files as a single commit to `data` (the branch never grows).
+
+Failures show as **warnings** on the run page (with the HTTP status) and keep the previous data.
+
+| File | Main fields |
+|---|---|
+| `pizza.json` | `defcon_level`, `overall_index`, `defcon_details`, `places[]` (`name`, `percentage_of_usual`, `current_popularity`, `is_spike`, `is_closed_now`, `spark[]`, `baseline`) |
+| `breaking.json` | `markets[]` (`title`, `slug`, `market_slug`, `start`, `last`, `vol`, `places[]`) |
+| `polymarket.json` | `events[]` (`title`, `slug`, `tags[]`, `volume24hr`, `volume`, `endDate`, `markets[]` with `q`, `outcomes[]`, `prices[]`) |
+| `symbols.json` | `date`, `rows[]` as `[TradingView symbol, name, "EQ"|"ETF"]` |
+
+## 5. Security search (`assets/symsearch.js`)
+
+Loads `assets/symbols-extra.json` (curated) and `data/symbols.json` (≈12,000 US listings), de-duplicates US tickers across exchanges, and ranks matches: exact ticker → ticker prefix → name words. `SymSearch.attach(input, { onPick, extra, filter })` adds the dropdown to any input. The terminal also adds every preset symbol.
+
+## 6. Browser storage
+
+Everything personal stays in the browser (per site address, per browser; Notion embeds get their own copy).
+
+| Key | Contents |
+|---|---|
+| `mt-layout-v4`, `mt-layout-v4:<SCREEN>` | Saved layout per screen (ids and positions) |
+| `mt-preset` | Last screen |
+| `mt-link:<SCREEN>` | Linked security for that screen |
+| `mt-watch-v1` | Watchlist and holdings |
+| `mt-finnhub-key` | Optional Finnhub key |
+| `mt-poly-v1` | Polymarket filter, topic and sort |
+| `mt-globe` | Selected globe tab |
+| `tv-bbg-video` | Current Bloomberg TV video ID |
+
+Bump `KEY` in `terminal.html` (e.g. `mt-layout-v5`) whenever default layouts change, so old saved layouts don't hide new panels.
+
+## 7. Known limits
+
+- **TradingView free widgets** refuse some symbols ("Permission denied"): London, Tokyo, Hong Kong, Korea, Taiwan and India listings; `TVC:VIX`, `TVC:US10Y`, `TVC:DXY`, `TVC:CAC40`, `TVC:SX5E`; Cboe-listed iShares ETFs in the technicals widget (e.g. `ITA`). European exchanges give daily data only. Working alternatives: `CAPITALCOM:VIX`, `CAPITALCOM:DXY`, `FRED:DGS10` (12M range), US listings/ADRs.
+- **Can't be embedded** (the sites forbid it): PizzINT Polyglobe, worldmonitor.app, Bloomberg TV's channel-wide live link, Sky News, the submarine cable map, Liveuamap, GDACS. They open in a new tab instead.
+- **Polymarket** is blocked in France: the data still arrives (fetched from the US), but polymarket.com links may not open there.
+- **Notion** caps embed height at about 1100 px and caches a failed embed per page; use a fresh URL if a block shows "Click to view content".
+- **RSS**: CNN's feed is frozen, Reuters has none, Google News gets rate-limited through rss2json.
+- **Market hours** ignore public holidays.
