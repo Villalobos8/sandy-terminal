@@ -41,7 +41,7 @@ Key pieces inside `terminal.html`, in order:
 
 ```js
 { id: "news", title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [x, y, w, h] }   // d: default position
-{ id: "tv",   title: "TV WALL",   src: BASE + "tv-wall.html",          s: [w, h] }         // s: size when added later
+{ id: "tv",   title: "TV WALL",   src: BASE + "panels/tv-wall.html",   s: [w, h] }         // s: size when added later
 { id: "crawl", …, bare: true }                                                            // bare: slim, no title bar
 ```
 
@@ -64,6 +64,7 @@ Each panel is a standalone page you can also open on its own. They share `assets
 | `polymarket.html` | `data/polymarket.json` | 5 min |
 | `watchlist.html` | TradingView quotes widget; Finnhub `/quote` with a key | 60 s (portfolio) |
 | `earnings.html` | Regards of Wallstreet embed; Finnhub `/calendar/earnings` with a key | 30 min |
+| `tv-wall.html` | YouTube live embeds by channel; Bloomberg by video ID (BBG LINK to update) | n/a |
 
 **Addresses are worked out from the page's own location**, never hard-coded: `BASE` is the site root and the data address is built from the host and first path segment. Renaming the repository or forking it therefore breaks nothing.
 

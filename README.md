@@ -24,7 +24,7 @@ Sandy is the name of the wider platform; this repository is its terminal. Other 
 
 ## Using it
 
-- **Open it:** the live link above, or embed it in Notion (`/embed` → paste the link) and drag the block to full height (Notion caps embeds at about 1100 px).
+- **Open it:** the live link above, or embed it in Notion (`/embed` → paste the link) and drag the block to full height (Notion caps embeds at about 1100 px). One embed is all you need: every other view is a panel you add with `+ PANEL` or the command line.
 - **Find anything:** start typing in the command line. Arrow keys move, Enter picks, Esc closes.
 - **Arrange a screen:** drag and resize panels; the layout is saved per screen in your browser. `RESET` restores the default; `LOCK` freezes it.
 - **Watchlist / portfolio:** use the search box in the WATCHLIST panel; in EDIT add holdings (security → quantity → average cost).
@@ -37,7 +37,6 @@ Settings (layouts, watchlist, keys) live in the browser you use, per site addres
 
 ```
 terminal.html        The terminal: command line, screens, panel grid
-tv-wall.html         Live TV grid (also embedded on its own in Notion)
 index.html           Opens the terminal from the bare site address
 panels/              Sandy's own panels (built here, use the shared theme)
   news-wire.html       RSS headline wire, 5 regions
@@ -49,6 +48,7 @@ panels/              Sandy's own panels (built here, use the shared theme)
   polymarket.html      Polymarket browser with topic and word filters
   watchlist.html       Watchlist and portfolio
   earnings.html        Earnings calendar
+  tv-wall.html         YouTube live news grid (incl. Bloomberg TV)
 widgets/             TradingView widgets
   w.html               Generic builder: any TradingView widget from settings in the address
   *.html               Fixed widgets used by the MAIN screen (chart, heatmap, minis, …)
