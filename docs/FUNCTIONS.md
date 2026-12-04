@@ -2,7 +2,7 @@
 
 How Sandy will accept Bloomberg-style commands, which Bloomberg functions it can reproduce with free data, and in what order to build them.
 
-Reference material: Bloomberg equity research and equity options function sheets, a CFA Level I formula booklet (formula numbers `#n` below refer to it) and the 2026 CFA Program Level I curriculum as the theory reference (see §5). Status: **steps 1 (grammar + directory) and 2 (security pages: `DES`, `FA`, `GV`, `EMEQ`) are built** (30 Nov and 4 Dec 2026). Everything else below is design unless marked ✅ *exists*. The catalogue the terminal uses lives in `assets/functions.js`; type `HELP` for the live directory.
+Reference material: Bloomberg equity research and equity options function sheets, a CFA Level I formula booklet (formula numbers `#n` below refer to it) and the 2026 CFA Program Level I curriculum as the theory reference (see §5). Status: **steps 1 (grammar + directory), 2 (security pages: `DES`, `FA`, `GV`, `EMEQ`) and 3 (Finnhub functions) are built** (30 Nov and 4 Dec 2026). Everything else below is design unless marked ✅ *exists*. The catalogue the terminal uses lives in `assets/functions.js`; type `HELP` for the live directory.
 
 ## 1. Command grammar
 
@@ -79,17 +79,17 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 | `BICO` | Company primer | ✅ | Opens `DES` (company news to follow with step 3) |
 | `FA` | Financial statements | ✅◐ | TradingView financials widget (income statement, balance sheet, cash flow, with charts). Audited as-filed statements from SEC EDGAR come with step 5 |
 | `GF` | Graph fundamentals | ◐ | Charts of SEC EDGAR company facts (step 5); until then `FA` shows the widget's charts |
-| `EM` | Earnings actuals vs estimates | ◐ | Finnhub earnings surprises (recent quarters) |
-| `SURP` | Surprise impact | ◐ | Surprise table; price reaction needs history (see HVG) |
-| `ANR` | Analyst recommendations | ● | Finnhub recommendation trends (buy/hold/sell counts by month); price targets are premium |
-| `RV` | Comparable valuation table | ● | Finnhub peers + metrics, one row per peer |
-| `RVC` | Valuation bubble chart | ● | Same data as RV, drawn as a scatter (e.g. P/E vs growth, bubble = market cap) |
-| `SPLC` | Suppliers / customers / competitors | ◐ | Competitors only (Finnhub peers) |
-| `INS` *(Sandy)* | Insider transactions | ● | Finnhub insider transactions (Form 4 filings) |
-| `EVT` | One company's events | ◐ | Finnhub earnings dates + company news |
-| `IPOTRA` | IPO monitor | ● | Finnhub IPO calendar |
-| `BETA` | Beta regression | ◐ | Beta value from Finnhub; full regression needs price history |
-| `EV` | Enterprise value breakdown | ◐ | From Finnhub metrics where available (formula sheet #171) |
+| `EM` | Earnings actuals vs estimates | ✅◐ | Last four quarters (EPS estimate, actual, surprise) and the next report date with EPS and revenue estimates; estimate history is premium |
+| `SURP` | Surprise impact | ✅◐ | Surprise % per quarter as diverging bars; price reaction needs daily history (step 5) |
+| `ANR` | Analyst recommendations | ✅ | Monthly strong buy → strong sell counts with stacked bars, consensus and mean rating; price targets are premium |
+| `RV` | Comparable valuation table | ✅ | Peers (up to 12) with market cap, P/E, forward P/E, P/S, P/B, EV/FCF, revenue growth, net margin, ROE, dividend yield, beta; sortable; median row; ticker opens its DES |
+| `RVC` | Valuation bubble chart | ✅ | Same data as RV: X = a multiple, Y = growth or quality, bubble area = market cap; axes selectable; hover and click |
+| `SPLC` | Suppliers / customers / competitors | ✅◐ | Competitors only (Finnhub peers with industry, country, size) |
+| `INS` *(Sandy)* | Insider transactions | ✅ | SEC Form 4 trades (non-derivative), 90-day open-market net buying/selling, OPEN MARKET ONLY filter |
+| `EVT` | One company's events | ✅◐ | Earnings dates a year back and ahead + the week's company news |
+| `IPOTRA` / `IPO` | IPO monitor | ✅ | Finnhub IPO calendar, 30 days back to 60 ahead: UPCOMING / PRICED / ALL |
+| `BETA` | Beta regression | ✅◐ | Finnhub's beta with 13/26/52-week, YTD and S&P-relative returns and 3-month volatility; the regression itself needs daily history (step 5) |
+| `EV` | Enterprise value breakdown | ✅◐ | Market cap + total debt − cash (formula sheet #171), debt and cash rebuilt from Finnhub's quarterly per-share and ratio figures, next to Finnhub's own EV |
 | `WACC` | Cost of capital | ● | Calculator: CAPM cost of equity (beta, 10Y yield, equity premium), after-tax cost of debt, weights (formula sheet #138–141, #147); inputs editable |
 | `CRP` | Country risk premiums | ◐ | Damodaran's yearly dataset via the data job (annual, not live) |
 | `MEMB` | Index members | ◐ | Heatmap per index; curated lists for majors |
@@ -135,7 +135,7 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 
 1. ✅ **Grammar and directory** (built 30 Nov 2026). Parser for `SECURITY MARKET YELLOW-KEY FUNCTION`, market-code mapping, the `HELP` directory, and function names for what already exists (`GP`, `GIP`, `WEI`, `WM`, `EVTS`, `ECO`, `EQS`, `TOP`/`N`, `MRR`, `BI` screens).
 2. ✅ **Security pages with free widgets** (built 4 Dec 2026): `DES` (and `BICO`), `FA`, `GV`, `EMEQ`. Catalogue also lists `GF`, `MEMB`, `OSA` and `IPO` (= `IPOTRA`).
-3. **With a Finnhub key:** `ANR`, `EM`/`SURP`, `RV` + `RVC`, `IPOTRA`, `EVT`, `SPLC`, `INS`, `BETA` value. Each panel says clearly when a key is missing or an endpoint is premium.
+3. ✅ **Finnhub functions** (built 4 Dec 2026): `ANR`, `EM`/`SURP`, `RV` + `RVC`, `IPOTRA`, `EVT`, `SPLC`, `INS`, `BETA`, `EV`, all in `panels/company.html`, through the relay (no Worker change needed: every endpoint was already allowed). US listings only on the free plan; each panel says so, and says when an endpoint is premium or rate-limited.
 4. **Calculators:** `WACC`, `OVME`, `DDM`, `YAS`, `TVM`, `PORT`, `DUPONT`/`RATIO`. These connect to the options-modelling and volatility-surface work.
 5. **New data-job feeds:** Cboe option chains (`OMON`, `OMST`, implied vol), daily history for a chosen list (`HVG`, `BETA` regression, `SURP` reaction), Damodaran `CRP`.
 6. **Keyboard:** shortcuts and F-key mapping once the functions exist.

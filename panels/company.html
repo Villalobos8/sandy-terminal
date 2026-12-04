@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Company functions</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  header button, header select { font:inherit; background:transparent; color:var(--dim); border:1px solid var(--line); padding:1px 6px; cursor:pointer; letter-spacing:var(--ls); }
+  header select { background:#000; }
+  header button:hover { color:var(--txt); }
+  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  #tools { display:flex; gap:3px; align-items:center; }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; position:relative; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .grp { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px;
+    border-bottom:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  th.sort { cursor:pointer; } th.sort:hover, th.on { color:var(--amber); }
+  td { text-align:right; padding:2px 8px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  td.wrap { white-space:normal; }
+  tr.me td { color:var(--amber); }
+  tr.med td { color:var(--dim); border-top:1px solid var(--line); }
+  .go { cursor:pointer; } .go:hover { color:var(--amber); text-decoration:underline; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); }
+  .note { padding:8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  /* Stat tiles */
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); }
+  .tile { padding:6px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; font-size:var(--fs-text); }
+  .tile.hero b { color:var(--amber); font-weight:700; }
+  /* ANR stacked bars: strong buy → strong sell, diverging green → grey → red */
+  .bar { display:flex; gap:2px; height:10px; min-width:120px; }
+  .bar span { display:block; height:100%; }
+  .bar span:first-child { border-radius:2px 0 0 2px; } .bar span:last-child { border-radius:0 2px 2px 0; }
+  .k-sb { background:#1f8f63; } .k-b { background:#62c59c; } .k-h { background:#5c5c5c; } .k-s { background:#f07a84; } .k-ss { background:#c4202e; }
+  .legend { display:flex; gap:10px; flex-wrap:wrap; padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); border-bottom:1px solid var(--rule); }
+  .legend span::before { content:""; display:inline-block; width:8px; height:8px; margin-right:4px; border-radius:2px; vertical-align:-1px; background:var(--c); }
+  /* Horizontal value bars (EV, SURP) */
+  .hb { position:relative; height:10px; min-width:140px; }
+  .hb .z { position:absolute; top:-2px; bottom:-2px; width:1px; background:var(--line); }
+  .hb .v { position:absolute; top:0; height:100%; border-radius:2px; }
+  svg text { font-family:var(--font); font-size:10px; fill:var(--dim); }
+  svg .lbl { fill:var(--txt); }
+  svg .me { fill:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui);
+    line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  a.nw { color:var(--txt); text-decoration:none; } a.nw:hover { color:var(--amber); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand" id="brand">FN</span>
+  <span id="name"></span>
+  <span id="tools"></span>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+
+<script>
+// Sandy's Finnhub functions (build step 3), one page for all of them:
+//   company.html#f=ANR&s=NASDAQ:NVDA&lb=NVDA US      (IPOTRA needs no security: company.html#f=IPOTRA)
+// ANR recommendations · EM earnings vs estimates · SURP surprises · INS insider transactions · EVT company events
+// BETA beta and returns · EV enterprise value · RV relative valuation · RVC valuation bubble chart · SPLC competitors · IPOTRA IPOs
+// Data: Finnhub through Sandy's relay (Cloudflare Worker, key kept server-side) or a personal key saved in WATCHLIST › EDIT.
+// Finnhub's free plan covers US listings. Responses are cached per tab for 30 minutes; requests are queued (free plan: 60 a minute).
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const F = (H.get("f") || "").toUpperCase(), S = (H.get("s") || "").toUpperCase(), LB = H.get("lb") || S.split(":").pop();
+const TITLES = { ANR: "ANALYST RECOMMENDATIONS", EM: "EARNINGS VS ESTIMATES", SURP: "EARNINGS SURPRISES", INS: "INSIDER TRANSACTIONS",
+  EVT: "COMPANY EVENTS", BETA: "BETA AND RETURNS", EV: "ENTERPRISE VALUE", RV: "RELATIVE VALUATION", RVC: "VALUATION BUBBLE CHART",
+  SPLC: "COMPETITORS", IPOTRA: "IPO MONITOR" };
+$("brand").textContent = F || "FN";
+$("name").textContent = (S ? "<" + LB + "> · " : "") + (TITLES[F] || "");
+
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const pct = (n, d = 1) => ok(n) ? num(n, d) + "%" : "—";
+const sgn = (n, f) => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" : "") + '">' + (n > 0 ? "▲ " : n < 0 ? "▼ " : "") + f(n) + "</span>" : "—";
+// Money in millions (Finnhub's metric and profile units) → 1.23T / 456.7B / 89M
+const mil = m => !ok(m) ? "—" : Math.abs(m) >= 1e6 ? num(m / 1e6) + "T" : Math.abs(m) >= 1e3 ? num(m / 1e3, 1) + "B" : Math.abs(m) >= 1 ? num(m, 1) + "M" : num(m * 1e3, 0) + "K";
+const usd = v => ok(v) ? mil(v / 1e6) : "—";
+const iso = d => d.toISOString().slice(0, 10);
+const day = (n, d = new Date()) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const median = a => { const v = a.filter(ok).sort((x, y) => x - y); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+const setStatus = t => $("status").textContent = t;
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+
+// ---------- Finnhub ----------
+const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/";
+const key = () => { try { return JSON.parse(localStorage.getItem("mt-finnhub-key")) || "relay"; } catch (e) { return "relay"; } };
+const url = (path, k) => k && k !== "relay"
+  ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
+  : RELAY + path;
+const usTicker = s => { const [ex, t] = s.split(":"); return /^(NASDAQ|NYSE|AMEX|CBOE)$/.test(ex) ? t.replace(/_/g, ".") : null; };
+const cache = { get(k) { try { const v = JSON.parse(sessionStorage.getItem("sandy-fh:" + k)); return v && Date.now() - v.at < 30 * 60 * 1000 ? v : null; } catch (e) { return null; } },
+                set(k, d) { try { sessionStorage.setItem("sandy-fh:" + k, JSON.stringify({ at: Date.now(), d })); } catch (e) {} } };
+let fetchedAt = null, active = 0;
+const waiting = [];
+const slot = () => new Promise(r => active < 3 ? (active++, r()) : waiting.push(r));
+const free = () => { const n = waiting.shift(); if (n) n(); else active--; };
+async function fh(path) {
+  const c = cache.get(path);
+  if (c) { fetchedAt = Math.min(fetchedAt || c.at, c.at); return c.d; }
+  await slot();
+  try {
+    for (let i = 0; i < 2; i++) {
+      const r = await fetch(url(path, key()));
+      if (r.status === 429 && i === 0) { await new Promise(w => setTimeout(w, 2500)); continue; }
+      if (r.status === 401) throw new Error("FINNHUB REJECTED THE SAVED KEY (WATCHLIST › EDIT)");
+      if (r.status === 403) throw new Error("PREMIUM ON FINNHUB'S FREE PLAN");
+      if (r.status === 429) throw new Error("FINNHUB RATE LIMIT: TRY AGAIN IN A MINUTE");
+      if (!r.ok) throw new Error("FINNHUB ERROR " + r.status);
+      const d = await r.json();
+      cache.set(path, d);
+      fetchedAt = Math.min(fetchedAt || Date.now(), Date.now());
+      return d;
+    }
+  } finally { free(); }
+}
+function source(endpoints, extra) {
+  const at = fetchedAt ? new Date(fetchedAt).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  $("src").innerHTML = 'Source: <a href="https://finnhub.io/docs/api" target="_blank" rel="noopener">Finnhub</a> (' + esc(endpoints) + ")" +
+    (at ? " · fetched " + esc(at) : "") + (extra ? " · " + extra : "");
+}
+const view = h => $("view").innerHTML = h;
+const note = h => view('<div class="note">' + h + "</div>");
+
+// ---------- Hover tooltip ----------
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - w - 4) + "px";
+  tip.style.top = (e.clientY + 14 + h > innerHeight ? e.clientY - h - 8 : e.clientY + 14) + "px";
+});
+document.addEventListener("mouseleave", () => tip.style.display = "none");
+$("view").addEventListener("click", e => { const g = e.target.closest("[data-cmd]"); if (g) runInTerminal(g.dataset.cmd); });
+
+// ---------- ANR: recommendation trends ----------
+async function ANR(t) {
+  const d = await fh("stock/recommendation?symbol=" + t);
+  if (!d || !d.length) return note("No analyst recommendations for " + esc(LB) + ".");
+  const K = [["strongBuy", "STRONG BUY", "k-sb", "#1f8f63"], ["buy", "BUY", "k-b", "#62c59c"], ["hold", "HOLD", "k-h", "#5c5c5c"],
+             ["sell", "SELL", "k-s", "#f07a84"], ["strongSell", "STRONG SELL", "k-ss", "#c4202e"]];
+  const tot = r => K.reduce((a, [k]) => a + (r[k] || 0), 0);
+  // Mean rating: 1 = strong buy … 5 = strong sell
+  const score = r => tot(r) ? K.reduce((a, [k], i) => a + (r[k] || 0) * (i + 1), 0) / tot(r) : null;
+  const L = d[0], n = tot(L), buys = (L.strongBuy || 0) + (L.buy || 0), sells = (L.sell || 0) + (L.strongSell || 0);
+  const word = s => s == null ? "—" : s < 1.5 ? "STRONG BUY" : s < 2.5 ? "BUY" : s < 3.5 ? "HOLD" : s < 4.5 ? "SELL" : "STRONG SELL";
+  let h = '<div class="tiles">' +
+    '<div class="tile hero"><i>CONSENSUS · ' + esc(L.period.slice(0, 7)) + "</i><b>" + word(score(L)) + "</b></div>" +
+    '<div class="tile"><i>MEAN RATING (1 BUY … 5 SELL)</i><b>' + num(score(L)) + "</b></div>" +
+    '<div class="tile"><i>ANALYSTS</i><b>' + n + "</b></div>" +
+    '<div class="tile"><i>BUY · HOLD · SELL</i><b>' + pct(buys / n * 100, 0) + " · " + pct(L.hold / n * 100, 0) + " · " + pct(sells / n * 100, 0) + "</b></div></div>";
+  h += '<div class="legend">' + K.map(([, l, , c]) => '<span style="--c:' + c + '">' + l + "</span>").join("") + "</div>";
+  h += '<table><tr><th class="l">MONTH</th>' + K.map(([, l]) => "<th>" + l.replace("STRONG ", "S. ") + "</th>").join("") + '<th class="l">MIX</th><th>MEAN</th></tr>';
+  d.forEach(r => {
+    const T = tot(r) || 1;
+    h += '<tr><td class="l">' + esc(r.period.slice(0, 7)) + "</td>" + K.map(([k]) => "<td>" + (r[k] || 0) + "</td>").join("") +
+      '<td class="l"><div class="bar">' + K.filter(([k]) => r[k]).map(([k, l, cl]) =>
+        '<span class="' + cl + '" style="flex:' + r[k] + '" data-tip="<b>' + l + "</b> " + r[k] + " of " + T + " (" + pct(r[k] / T * 100, 0) + ')"></span>').join("") +
+      "</div></td><td>" + num(score(r)) + "</td></tr>";
+  });
+  view(h + '</table><div class="note">Price targets are premium on Finnhub\'s free plan.</div>');
+  source("stock/recommendation", "monthly counts of analyst ratings");
+}
+
+// ---------- EM and SURP: earnings actuals, estimates and surprises ----------
+async function EM(t, surpOnly) {
+  const [e, cal] = await Promise.all([fh("stock/earnings?symbol=" + t), fh("calendar/earnings?symbol=" + t + "&from=" + iso(day(-3)) + "&to=" + iso(day(400)))]);
+  if (!e || !e.length) return note("No reported earnings for " + esc(LB) + ".");
+  const next = ((cal && cal.earningsCalendar) || []).filter(x => x.epsActual == null).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+  const q = r => "FY" + r.year + " Q" + r.quarter;
+  let h = "";
+  if (next) h += '<div class="tiles"><div class="tile hero"><i>NEXT REPORT</i><b>' + esc(next.date) + (next.hour ? " " + esc(next.hour.toUpperCase()) : "") + "</b></div>" +
+    '<div class="tile"><i>' + esc(q(next)) + " EPS EST.</i><b>" + num(next.epsEstimate) + "</b></div>" +
+    '<div class="tile"><i>REVENUE EST.</i><b>' + usd(next.revenueEstimate) + "</b></div>" +
+    '<div class="tile"><i>BEAT RATE (LAST ' + e.length + ")</i><b>" + e.filter(r => r.surprise > 0).length + " of " + e.length + "</b></div></div>";
+  if (surpOnly) {
+    // Diverging bars around zero: beats green, misses red
+    const m = Math.max(1, ...e.map(r => Math.abs(r.surprisePercent || 0)));
+    h += '<div class="grp">EPS SURPRISE % BY QUARTER</div><table><tr><th class="l">QUARTER</th><th>ACTUAL</th><th>ESTIMATE</th><th>SURPRISE %</th><th class="l">MISS ← → BEAT</th></tr>';
+    e.forEach(r => {
+      const v = r.surprisePercent || 0, w = Math.abs(v) / m * 50;
+      h += '<tr><td class="l">' + esc(q(r)) + "</td><td>" + num(r.actual) + "</td><td>" + num(r.estimate) + "</td><td>" + sgn(v, x => pct(Math.abs(x), 2)) + "</td>" +
+        '<td class="l"><div class="hb" data-tip="<b>' + esc(q(r)) + "</b> surprise " + pct(v, 2) + '"><div class="z" style="left:50%"></div>' +
+        '<div class="v" style="background:' + (v >= 0 ? "var(--up)" : "var(--dn)") + ";" + (v >= 0 ? "left:50%" : "left:" + (50 - w) + "%") + ";width:" + Math.max(w, 0.5) + '%"></div></div></td></tr>';
+    });
+    h += '</table><div class="note">The price reaction around each report needs daily price history (build step 5).</div>';
+  } else {
+    h += '<table><tr><th class="l">QUARTER</th><th class="l">PERIOD END</th><th>EPS EST.</th><th>EPS ACTUAL</th><th>SURPRISE</th><th>SURPRISE %</th></tr>';
+    e.forEach(r => h += '<tr><td class="l">' + esc(q(r)) + '</td><td class="l">' + esc(r.period) + "</td><td>" + num(r.estimate) + "</td><td>" + num(r.actual) +
+      "</td><td>" + sgn(r.surprise, x => num(Math.abs(x))) + "</td><td>" + sgn(r.surprisePercent, x => pct(Math.abs(x), 2)) + "</td></tr>");
+    h += '</table><div class="note">The free plan gives the last four quarters; estimate history is premium.</div>';
+  }
+  view(h);
+  source("stock/earnings, calendar/earnings", "EPS as reported, consensus estimates");
+}
+
+// ---------- INS: insider transactions (SEC Form 4) ----------
+const CODES = { P: "Purchase", S: "Sale", A: "Award", M: "Option exercise", F: "Tax withholding", G: "Gift", D: "Disposition to issuer",
+  C: "Conversion", X: "Option exercise", J: "Other", I: "Discretionary", W: "Inheritance", K: "Swap", V: "Voluntary report" };
+let insOpen = false;
+async function INS(t) {
+  const d = await fh("stock/insider-transactions?symbol=" + t);
+  const all = ((d && d.data) || []).filter(r => !r.isDerivative).sort((a, b) => (b.transactionDate || "").localeCompare(a.transactionDate || ""));
+  if (!all.length) return note("No insider transactions reported for " + esc(LB) + ".");
+  $("tools").innerHTML = '<button id="open">OPEN MARKET ONLY</button>';
+  $("open").classList.toggle("on", insOpen);
+  $("open").onclick = () => { insOpen = !insOpen; INS(t); };
+  const since = iso(day(-90));
+  const recent = all.filter(r => r.transactionDate >= since && /^[PS]$/.test(r.transactionCode));
+  const bought = recent.filter(r => r.transactionCode === "P"), sold = recent.filter(r => r.transactionCode === "S");
+  const val = a => a.reduce((s, r) => s + Math.abs(r.change || 0) * (r.transactionPrice || 0), 0);
+  const people = a => new Set(a.map(r => r.name)).size;
+  let h = '<div class="tiles"><div class="tile hero"><i>90 DAYS · OPEN MARKET</i><b>' + (val(bought) > val(sold) ? "NET BUYING" : val(sold) > 0 ? "NET SELLING" : "NO TRADES") + "</b></div>" +
+    '<div class="tile"><i>BOUGHT</i><b class="up">' + usd(val(bought)) + " · " + people(bought) + " insiders</b></div>" +
+    '<div class="tile"><i>SOLD</i><b class="dn">' + usd(val(sold)) + " · " + people(sold) + " insiders</b></div></div>";
+  const rows = (insOpen ? all.filter(r => /^[PS]$/.test(r.transactionCode)) : all).slice(0, 150);
+  h += '<table><tr><th class="l">TRADE</th><th class="l">INSIDER</th><th class="l">TYPE</th><th>SHARES</th><th>PRICE</th><th>VALUE</th><th>HOLDS AFTER</th><th class="l">FILED</th></tr>';
+  rows.forEach(r => {
+    const c = r.change || 0;
+    h += '<tr><td class="l">' + esc(r.transactionDate) + '</td><td class="l">' + esc(r.name) + '</td><td class="l">' + esc(CODES[r.transactionCode] || r.transactionCode) +
+      "</td><td>" + sgn(c, x => num(Math.abs(x), 0)) + "</td><td>" + (r.transactionPrice ? num(r.transactionPrice) : "—") + "</td><td>" +
+      (r.transactionPrice ? usd(Math.abs(c) * r.transactionPrice) : "—") + "</td><td>" + num(r.share, 0) + '</td><td class="l dim">' + esc(r.filingDate) + "</td></tr>";
+  });
+  view(h + "</table>");
+  source("stock/insider-transactions", "SEC Form 4 filings, non-derivative");
+}
+
+// ---------- EVT: one company's events ----------
+async function EVT(t) {
+  const [cal, news] = await Promise.all([fh("calendar/earnings?symbol=" + t + "&from=" + iso(day(-365)) + "&to=" + iso(day(365))),
+                                         fh("company-news?symbol=" + t + "&from=" + iso(day(-7)) + "&to=" + iso(day(0)))]);
+  const ev = ((cal && cal.earningsCalendar) || []).sort((a, b) => b.date.localeCompare(a.date));
+  const today = iso(day(0));
+  let h = '<div class="grp">EARNINGS DATES</div><table><tr><th class="l">DATE</th><th class="l">TIME</th><th class="l">QUARTER</th><th>EPS EST.</th><th>EPS ACTUAL</th><th>REV. EST.</th><th>REV. ACTUAL</th></tr>';
+  if (!ev.length) h += '<tr><td class="l dim" colspan="7">No earnings dates.</td></tr>';
+  ev.forEach(r => h += "<tr" + (r.date >= today ? ' class="me"' : "") + '><td class="l">' + esc(r.date) + '</td><td class="l">' +
+    esc(({ bmo: "BEFORE OPEN", amc: "AFTER CLOSE", dmh: "DURING HOURS" })[r.hour] || "") + '</td><td class="l">FY' + r.year + " Q" + r.quarter + "</td><td>" + num(r.epsEstimate) +
+    "</td><td>" + num(r.epsActual) + "</td><td>" + usd(r.revenueEstimate) + "</td><td>" + usd(r.revenueActual) + "</td></tr>");
+  h += '</table><div class="grp">COMPANY NEWS · 7 DAYS</div><table>';
+  const items = (news || []).sort((a, b) => b.datetime - a.datetime).slice(0, 40);
+  if (!items.length) h += '<tr><td class="l dim">No news this week.</td></tr>';
+  items.forEach(n => {
+    const d = new Date(n.datetime * 1000);
+    h += '<tr><td class="l dim">' + esc(d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })) +
+      '</td><td class="l wrap"><a class="nw" href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.headline) + '</a></td><td class="l dim">' + esc(n.source) + "</td></tr>";
+  });
+  view(h + "</table>");
+  source("calendar/earnings, company-news", "amber rows are upcoming");
+}
+
+// ---------- BETA and EV: from the metric endpoint ----------
+async function metric(t) { const d = await fh("stock/metric?symbol=" + t + "&metric=all"); return (d && d.metric) || {}; }
+async function profile(t) { return (await fh("stock/profile2?symbol=" + t)) || {}; }
+async function BETA(t) {
+  const m = await metric(t);
+  if (!ok(m.beta)) return note("No beta for " + esc(LB) + ".");
+  const b = m.beta;
+  const read = b > 1.2 ? "MORE VOLATILE THAN THE MARKET" : b < 0.8 ? "LESS VOLATILE THAN THE MARKET" : "MOVES ROUGHLY WITH THE MARKET";
+  const r = (k, l) => '<div class="tile"><i>' + l + "</i><b>" + sgn(m[k], x => pct(Math.abs(x), 1)) + "</b></div>";
+  view('<div class="tiles"><div class="tile hero"><i>BETA</i><b>' + num(b) + '</b></div><div class="tile" style="grid-column:span 2"><i>READING</i><b>' + read + "</b></div></div>" +
+    '<div class="grp">PRICE RETURNS</div><div class="tiles">' + r("13WeekPriceReturnDaily", "13 WEEKS") + r("26WeekPriceReturnDaily", "26 WEEKS") +
+    r("52WeekPriceReturnDaily", "52 WEEKS") + r("yearToDatePriceReturnDaily", "YEAR TO DATE") + r("priceRelativeToS&P50052Week", "VS S&P 500 · 52W") +
+    '<div class="tile"><i>VOLATILITY · 3M (ANN.)</i><b>' + pct(m["3MonthADReturnStd"]) + "</b></div>" +
+    '<div class="tile"><i>52W HIGH · LOW</i><b>' + num(m["52WeekHigh"]) + " · " + num(m["52WeekLow"]) + "</b></div></div>" +
+    '<div class="note">Beta measures how much the stock has moved with the market: 1 moves with it, above 1 amplifies it. It feeds the cost of equity in <b>WACC</b> (CAPM). ' +
+    "The full regression against a chosen benchmark needs daily price history (build step 5).</div>");
+  source("stock/metric", "Finnhub's beta");
+}
+async function EV(t) {
+  const [m, p] = await Promise.all([metric(t), profile(t)]);
+  const sh = p.shareOutstanding, cap = m.marketCapitalization;
+  if (!ok(cap)) return note("No valuation data for " + esc(LB) + ".");
+  // EV = market value of equity + total debt − cash and equivalents. Debt and cash rebuilt from per-share and ratio figures.
+  const equity = ok(m.bookValuePerShareQuarterly) && ok(sh) ? m.bookValuePerShareQuarterly * sh : null;
+  const debt = ok(m["totalDebt/totalEquityQuarterly"]) && ok(equity) ? m["totalDebt/totalEquityQuarterly"] * equity : null;
+  const cash = ok(m.cashPerSharePerShareQuarterly) && ok(sh) ? m.cashPerSharePerShareQuarterly * sh : null;
+  const ev = ok(debt) && ok(cash) ? cap + debt - cash : null;
+  const parts = [["MARKET CAP", cap, 1], ["+ TOTAL DEBT", debt, 1], ["− CASH & EQUIVALENTS", cash, -1], ["= ENTERPRISE VALUE", ev, 1]];
+  const top = Math.max(...parts.map(x => Math.abs(x[1] || 0)), 1);
+  let h = '<table><tr><th class="l">COMPONENT</th><th>USD</th><th>% OF EV</th><th class="l"></th></tr>';
+  parts.forEach(([l, v, s], i) => h += "<tr" + (i === 3 ? ' class="me"' : "") + '><td class="l">' + l + "</td><td>" + mil(v) + "</td><td>" + (ok(v) && ok(ev) ? pct(v / ev * 100) : "—") +
+    '</td><td class="l"><div class="hb" data-tip="<b>' + l + "</b> " + mil(v) + '"><div class="v" style="left:0;width:' + (ok(v) ? Math.max(Math.abs(v) / top * 100, 0.5) : 0) +
+    "%;background:" + (s < 0 ? "var(--dn)" : i === 3 ? "var(--amber)" : "#6b6b6b") + '"></div></div></td></tr>');
+  h += '</table><div class="tiles"><div class="tile"><i>FINNHUB EV</i><b>' + mil(m.enterpriseValue) + "</b></div>" +
+    '<div class="tile"><i>EV / FCF TTM</i><b>' + num(m["currentEv/freeCashFlowTTM"]) + "</b></div>" +
+    '<div class="tile"><i>NET DEBT</i><b>' + (ok(debt) && ok(cash) ? mil(debt - cash) : "—") + "</b></div>" +
+    '<div class="tile"><i>DEBT / EQUITY</i><b>' + num(m["totalDebt/totalEquityQuarterly"]) + "</b></div></div>" +
+    '<div class="note">Debt and cash are rebuilt from Finnhub\'s latest quarterly per-share and ratio figures, so the total can differ slightly from Finnhub\'s own EV. ' +
+    "Preferred shares and minority interests are not included. Audited balance-sheet figures from SEC EDGAR come with build step 5.</div>";
+  view(h);
+  source("stock/metric, stock/profile2", "USD, latest quarter");
+}
+
+// ---------- RV, RVC, SPLC: the peer group ----------
+async function peers(t) {
+  const list = (await fh("stock/peers?symbol=" + t)) || [];
+  const ids = [t].concat(list.filter(x => x !== t)).filter((x, i, a) => a.indexOf(x) === i).slice(0, 12);
+  let done = 0;
+  setStatus("LOADING 0/" + ids.length);
+  return Promise.all(ids.map(async s => {
+    const [m, p] = await Promise.all([metric(s).catch(() => ({})), profile(s).catch(() => ({}))]);
+    setStatus("LOADING " + (++done) + "/" + ids.length);
+    return { s, me: s === t, n: p.name || "", ind: p.finnhubIndustry || "", ctry: p.country || "", web: p.weburl || "", m, cap: m.marketCapitalization };
+  }));
+}
+const RV_COLS = [["cap", "MKT CAP", r => r.cap, mil], ["pe", "P/E", r => r.m.peTTM, num], ["fpe", "FWD P/E", r => r.m.forwardPE, num],
+  ["ps", "P/S", r => r.m.psTTM, num], ["pb", "P/B", r => r.m.pbQuarterly, num], ["evfcf", "EV/FCF", r => r["m"]["currentEv/freeCashFlowTTM"], num],
+  ["rg", "REV GR. YOY", r => r.m.revenueGrowthTTMYoy, pct], ["nm", "NET MARGIN", r => r.m.netProfitMarginTTM, pct], ["roe", "ROE", r => r.m.roeTTM, pct],
+  ["dy", "DIV YLD", r => r.m.currentDividendYieldTTM, x => pct(x, 2)], ["beta", "BETA", r => r.m.beta, num]];
+let rvSort = "cap", rvDir = -1;
+async function RV(t) {
+  const P = await peers(t);
+  setStatus("");
+  const draw = () => {
+    const col = RV_COLS.find(c => c[0] === rvSort);
+    const rows = P.slice().sort((a, b) => { const x = col[2](a), y = col[2](b); return !ok(x) ? 1 : !ok(y) ? -1 : (x - y) * rvDir; });
+    let h = '<table><tr><th class="l">TICKER</th><th class="l">NAME</th>' + RV_COLS.map(([k, l]) => '<th class="sort' + (k === rvSort ? " on" : "") + '" data-k="' + k + '">' + l +
+      (k === rvSort ? (rvDir < 0 ? " ▼" : " ▲") : "") + "</th>").join("") + "</tr>";
+    rows.forEach(r => h += "<tr" + (r.me ? ' class="me"' : "") + '><td class="l go" data-cmd="' + esc(r.s) + ' US DES" data-tip="Open DES">' + esc(r.s) + '</td><td class="l">' +
+      esc(r.n.slice(0, 26)) + "</td>" + RV_COLS.map(([, , g, f]) => "<td>" + f(g(r)) + "</td>").join("") + "</tr>");
+    h += '<tr class="med"><td class="l">MEDIAN</td><td class="l">peers excl. ' + esc(LB) + "</td>" +
+      RV_COLS.map(([, , g, f]) => "<td>" + f(median(P.filter(r => !r.me).map(g))) + "</td>").join("") + "</tr></table>";
+    view(h);
+    $("view").querySelectorAll("th.sort").forEach(th => th.onclick = () => { if (rvSort === th.dataset.k) rvDir = -rvDir; else { rvSort = th.dataset.k; rvDir = -1; } draw(); });
+  };
+  draw();
+  source("stock/peers, stock/metric, stock/profile2", "TTM unless noted · click a ticker for its DES · click a column to sort");
+}
+async function SPLC(t) {
+  const P = await peers(t);
+  setStatus("");
+  let h = '<table><tr><th class="l">TICKER</th><th class="l">COMPANY</th><th class="l">INDUSTRY</th><th class="l">COUNTRY</th><th>MKT CAP</th><th>REV GR. YOY</th></tr>';
+  P.sort((a, b) => (b.cap || 0) - (a.cap || 0)).forEach(r => h += "<tr" + (r.me ? ' class="me"' : "") + '><td class="l go" data-cmd="' + esc(r.s) + ' US DES" data-tip="Open DES">' +
+    esc(r.s) + '</td><td class="l">' + esc(r.n) + '</td><td class="l">' + esc(r.ind) + '</td><td class="l">' + esc(r.ctry) + "</td><td>" + mil(r.cap) + "</td><td>" + pct(r.m.revenueGrowthTTMYoy) + "</td></tr>");
+  view(h + '</table><div class="note">Competitors only: Finnhub peers (same industry). Bloomberg\'s supplier and customer links need paid data.</div>');
+  source("stock/peers, stock/profile2, stock/metric", "click a ticker for its DES");
+}
+// RVC: bubble chart, x and y chosen from the valuation and quality measures, bubble area = market cap
+const RVC_X = [["pe", "P/E TTM"], ["fpe", "FWD P/E"], ["ps", "P/S TTM"], ["pb", "P/B"], ["evfcf", "EV/FCF TTM"]];
+const RVC_Y = [["rg", "REV GROWTH YOY %"], ["nm", "NET MARGIN %"], ["roe", "ROE %"], ["dy", "DIV YIELD %"]];
+let rvcX = "pe", rvcY = "rg", rvcP = null;
+async function RVC(t) {
+  if (!rvcP) { rvcP = await peers(t); setStatus(""); }
+  const pick = (list, v) => list.map(([k, l]) => '<option value="' + k + '"' + (k === v ? " selected" : "") + ">" + l + "</option>").join("");
+  $("tools").innerHTML = 'X <select id="sx">' + pick(RVC_X, rvcX) + '</select> Y <select id="sy">' + pick(RVC_Y, rvcY) + "</select>";
+  $("sx").onchange = e => { rvcX = e.target.value; RVC(t); };
+  $("sy").onchange = e => { rvcY = e.target.value; RVC(t); };
+  const g = k => RV_COLS.find(c => c[0] === k)[2];
+  // Negative or extreme multiples are left out: they would crush the scale.
+  const pts = rvcP.map(r => ({ r, x: g(rvcX)(r), y: g(rvcY)(r) })).filter(p => ok(p.x) && ok(p.y) && p.x > 0 && p.x < 300);
+  const out = rvcP.length - pts.length;
+  const box = $("view"), W = Math.max(box.clientWidth, 300), Hh = Math.max(box.clientHeight - 4, 220);
+  const m = { l: 46, r: 16, t: 14, b: 30 };
+  const ext = a => { let lo = Math.min(...a), hi = Math.max(...a); if (lo === hi) { lo -= 1; hi += 1; } const p = (hi - lo) * 0.12; return [lo - p, hi + p]; };
+  if (!pts.length) return note("No peer has both measures. Try another X or Y.");
+  const [x0, x1] = ext(pts.map(p => p.x)), [y0, y1] = ext(pts.map(p => p.y).concat(0));
+  const X = v => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), Y = v => Hh - m.b - (v - y0) / (y1 - y0) * (Hh - m.t - m.b);
+  const capMax = Math.max(...pts.map(p => p.r.cap || 0), 1), R = c => 4 + 22 * Math.sqrt((c || 0) / capMax);
+  const ticks = (a, b, n) => { const s = Math.pow(10, Math.floor(Math.log10((b - a) / n))), st = [1, 2, 5, 10].map(k => k * s).find(k => (b - a) / k <= n); const o = []; for (let v = Math.ceil(a / st) * st; v <= b; v += st) o.push(+v.toFixed(6)); return o; };
+  let s = '<svg width="' + W + '" height="' + Hh + '" role="img" aria-label="Valuation bubble chart">';
+  ticks(y0, y1, 5).forEach(v => s += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + (v === 0 ? "#444" : "#1a1a1a") + '"/><text x="' + (m.l - 6) + '" y="' + (Y(v) + 3) + '" text-anchor="end">' + v + "</text>");
+  ticks(x0, x1, 6).forEach(v => s += '<line y1="' + m.t + '" y2="' + (Hh - m.b) + '" x1="' + X(v) + '" x2="' + X(v) + '" stroke="#1a1a1a"/><text y="' + (Hh - m.b + 13) + '" x="' + X(v) + '" text-anchor="middle">' + v + "</text>");
+  s += '<text x="' + (W - m.r) + '" y="' + (Hh - 4) + '" text-anchor="end">' + RVC_X.find(x => x[0] === rvcX)[1] + " →</text>" +
+       '<text x="' + (m.l + 4) + '" y="' + (m.t + 2) + '">↑ ' + RVC_Y.find(y => y[0] === rvcY)[1] + "</text>";
+  pts.sort((a, b) => (b.r.cap || 0) - (a.r.cap || 0)).forEach(p => {
+    const me = p.r.me, rr = R(p.r.cap);
+    const t2 = "<b>" + esc(p.r.s) + "</b> " + esc(p.r.n) + "<br>" + RVC_X.find(x => x[0] === rvcX)[1] + " " + num(p.x) + "<br>" + RVC_Y.find(y => y[0] === rvcY)[1] + " " + num(p.y) + "<br>MKT CAP " + mil(p.r.cap);
+    s += '<g class="go" data-cmd="' + esc(p.r.s) + ' US DES" data-tip="' + esc(t2) + '"><circle cx="' + X(p.x) + '" cy="' + Y(p.y) + '" r="' + Math.max(rr, 8) + '" fill="transparent"/>' +
+      '<circle cx="' + X(p.x) + '" cy="' + Y(p.y) + '" r="' + rr + '" fill="' + (me ? "#ff9f1c" : "#8a8a8a") + '" fill-opacity="' + (me ? 0.85 : 0.45) + '" stroke="#000" stroke-width="2"/>' +
+      '<text class="' + (me ? "me" : "lbl") + '" x="' + (X(p.x) + rr + 3) + '" y="' + (Y(p.y) + 3) + '">' + esc(p.r.s) + "</text></g>";
+  });
+  view(s + "</svg>");
+  source("stock/peers, stock/metric", "bubble area = market cap · amber = " + esc(LB) + (out ? " · " + out + " left out (missing, negative or above 300)" : "") + " · click a bubble for its DES");
+}
+let rvcTimer;
+addEventListener("resize", () => { if (F === "RVC" && rvcP) { clearTimeout(rvcTimer); rvcTimer = setTimeout(() => RVC(usTicker(S)), 200); } });
+
+// ---------- IPOTRA: IPO calendar ----------
+let ipoTab = "UPCOMING";
+async function IPOTRA() {
+  const d = await fh("calendar/ipo?from=" + iso(day(-30)) + "&to=" + iso(day(60)));
+  const all = (d && d.ipoCalendar) || [];
+  $("tools").innerHTML = ["UPCOMING", "PRICED", "ALL"].map(x => '<button data-t="' + x + '"' + (x === ipoTab ? ' class="on"' : "") + ">" + x + "</button>").join("");
+  $("tools").querySelectorAll("button").forEach(b => b.onclick = () => { ipoTab = b.dataset.t; IPOTRA(); });
+  const today = iso(day(0));
+  const rows = all.filter(r => ipoTab === "ALL" || (ipoTab === "UPCOMING" ? r.status !== "priced" && r.date >= today : r.status === "priced"))
+    .sort((a, b) => ipoTab === "UPCOMING" ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date));
+  let h = '<table><tr><th class="l">DATE</th><th class="l">TICKER</th><th class="l">COMPANY</th><th class="l">EXCHANGE</th><th>PRICE</th><th>SHARES</th><th>DEAL SIZE</th><th class="l">STATUS</th></tr>';
+  if (!rows.length) h += '<tr><td class="l dim" colspan="8">Nothing in this window.</td></tr>';
+  rows.forEach(r => h += '<tr><td class="l">' + esc(r.date) + '</td><td class="l' + (r.status === "priced" && r.symbol ? ' go" data-cmd="' + esc(r.symbol) + ' US DES" data-tip="Open DES' : "") + '">' +
+    esc(r.symbol || "—") + '</td><td class="l">' + esc(r.name) + '</td><td class="l dim">' + esc(r.exchange || "") + "</td><td>" + esc(r.price || "—") + "</td><td>" +
+    num(r.numberOfShares, 0) + "</td><td>" + usd(r.totalSharesValue) + '</td><td class="l ' + (r.status === "priced" ? "up" : r.status === "withdrawn" ? "dn" : "dim") + '">' +
+    esc((r.status || "").toUpperCase()) + "</td></tr>");
+  view(h + "</table>");
+  source("calendar/ipo", "US listings, 30 days back to 60 days ahead");
+}
+
+// ---------- Start ----------
+const RUN = { ANR, EM: t => EM(t, false), SURP: t => EM(t, true), INS, EVT, BETA, EV, RV, RVC, SPLC };
+(async function () {
+  try {
+    if (F === "IPOTRA") return await IPOTRA();
+    if (!RUN[F]) return note("Unknown function.");
+    const t = S && usTicker(S);
+    if (!t) return note("Finnhub's free plan covers <b>US listings</b> only. Type the company's US listing or ADR, e.g. <b>SAP US " + esc(F) + "</b> or <b>ASML US " + esc(F) + "</b>.");
+    setStatus("LOADING");
+    await RUN[F](t);
+    setStatus("");
+  } catch (e) {
+    setStatus("");
+    note(esc(String(e.message || e).toUpperCase()));
+  }
+})();
+</script>
+</body>
+</html>

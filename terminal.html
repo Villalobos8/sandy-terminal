@@ -502,6 +502,8 @@ const compare = syms => {
 };
 const chartAt = (sym, interval) => W("advanced-chart", { autosize: true, symbol: sym, interval, timezone: "Europe/Paris", theme: "dark", style: "1",
   backgroundColor: "#000000", allow_symbol_change: true, calendar: false, support_host: "https://www.tradingview.com" });
+const co = (f, x, name, s) => ({ title: f + " <" + x.lb + "> · " + name,
+  src: BASE + "panels/company.html#f=" + f + "&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s });
 const FN_PANELS = {
   GP:   x => ({ title: "GP <" + x.lb + "> · CHART",          src: chartAt(x.s, "D"), s: [6, 14] }),
   GIP:  x => ({ title: "GIP <" + x.lb + "> · INTRADAY",      src: chartAt(x.s, "5"), s: [6, 14] }),
@@ -511,6 +513,18 @@ const FN_PANELS = {
   EMEQ: () => ({ title: "EMEQ · EMERGING MARKETS (USD ETFs)", src: quotes(EMEQ_GROUPS), s: [4, 18] }),
   DES:  x => ({ title: "DES <" + x.lb + "> · DESCRIPTION",   src: BASE + "panels/des.html#s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [6, 18] }),
   FA:   x => ({ title: "FA <" + x.lb + "> · FINANCIALS",     src: W("financials", { symbol: x.s, displayMode: "regular" }), s: [5, 16] }),
+  // Step 3: Finnhub functions, all drawn by panels/company.html#f=CODE&s=SYMBOL&lb=LABEL
+  ANR:  x => co("ANR", x, "ANALYST RECOMMENDATIONS", [5, 12]),
+  EM:   x => co("EM", x, "EARNINGS", [5, 9]),
+  SURP: x => co("SURP", x, "EARNINGS SURPRISES", [5, 10]),
+  INS:  x => co("INS", x, "INSIDER TRANSACTIONS", [6, 14]),
+  EVT:  x => co("EVT", x, "EVENTS", [5, 14]),
+  BETA: x => co("BETA", x, "BETA", [4, 9]),
+  EV:   x => co("EV", x, "ENTERPRISE VALUE", [5, 9]),
+  RV:   x => co("RV", x, "RELATIVE VALUATION", [8, 12]),
+  RVC:  x => co("RVC", x, "VALUATION BUBBLES", [6, 14]),
+  SPLC: x => co("SPLC", x, "COMPETITORS", [6, 11]),
+  IPOTRA: () => ({ title: "IPOTRA · IPO MONITOR", src: BASE + "panels/company.html#f=IPOTRA", s: [6, 14] }),
   // GV: up to four securities, comma-separated in the panel id (fn|GV|NASDAQ:NVDA,NASDAQ:AMD|NVDA US vs AMD US)
   GV:   x => ({ title: "GV <" + x.lb + "> · COMPARE",        src: compare(x.s.split(",")), s: [6, 14] }),
   MRR:  () => ({ title: "MRR · US MOVERS",                   src: W("hotlists", { exchange: "US", dateRange: "1D", showChart: true, showSymbolLogo: true, showFloatingTooltip: false, largeChartUrl: "" }), s: [4, 14] })
