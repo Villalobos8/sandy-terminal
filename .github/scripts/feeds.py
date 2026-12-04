@@ -213,9 +213,23 @@ def macro():
 
 
 # ------------------------------------------------------------------------------------------- SEC
+# SEC asks automated tools to declare themselves as "Company or name  contact@email". If one wording is refused (403),
+# the next is tried and the one that works is kept for the run (reported in feeds-status.json, address masked).
+SEC_UAS = [SEC_UA, "SandyTerminal %s" % SEC_CONTACT, "Sandy Terminal %s" % SEC_CONTACT]
+SEC_UA_OK = None
+
+
 def sec_get(url, timeout=60):
+    global SEC_UA_OK
     time.sleep(0.15)   # SEC fair access: at most 10 requests a second; we stay well under
-    return get(url, ua=SEC_UA, headers={"Accept": "application/json, text/xml, */*"}, timeout=timeout, tries=3)
+    tried = [SEC_UA_OK] if SEC_UA_OK is not None else range(len(SEC_UAS))
+    for k in tried:
+        try:
+            b = get(url, ua=SEC_UAS[k], headers={"Accept-Encoding": "gzip, deflate", "Host": urllib.parse.urlsplit(url).netloc}, timeout=timeout, tries=3)
+            SEC_UA_OK = k; return b
+        except urllib.error.HTTPError as e:
+            if e.code != 403 or k == tried[-1]: raise
+            time.sleep(1)
 
 
 # Index members from the holdings an ETF tracking the index files with the SEC each quarter (form N-PORT-P,
@@ -467,4 +481,5 @@ if __name__ == "__main__":
     for feed in (crp, macro, members, edgar):
         try: feed()
         except Exception as e: warn("%s feed crashed: %s: %s" % (feed.__name__, type(e).__name__, e))
-    save("feeds-status.json", {"fetched_at": STAMP, "sec_contact_set": bool(SEC_CONTACT), "warnings": WARNINGS[:50]})
+    save("feeds-status.json", {"fetched_at": STAMP, "sec_contact_set": bool(SEC_CONTACT),
+                                "sec_contact_is_email": bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[A-Za-z]{2,}", SEC_CONTACT)), "sec_ua_variant": SEC_UA_OK, "warnings": WARNINGS[:50]})
