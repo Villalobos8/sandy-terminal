@@ -200,7 +200,7 @@ async function sec10K(t) {
       const n = String(x.concept || "").split("_").pop();
       if (m[n] === undefined && ok(x.value)) m[n] = +x.value;
     }));
-    return { year: r.year, end: String(r.endDate || "").slice(0, 10), filed: String(r.filedDate || "").slice(0, 10), acc: r.accessNumber, cik: r.cik, form: r.form, m };
+    return { year: r.year, nbs: (((r.report || {}).bs) || []).length, end: String(r.endDate || "").slice(0, 10), filed: String(r.filedDate || "").slice(0, 10), acc: r.accessNumber, cik: r.cik, form: r.form, m };
   });
   cache.set(ck, rows);
   return rows;
@@ -1068,12 +1068,15 @@ async function filings(t) {
   // Averages of this year-end and last year-end for balance-sheet items (the last year shown uses its year-end alone)
   const avg = (k, i) => ok(Y[i] && Y[i][k]) ? (ok(Y[i + 1] && Y[i + 1][k]) ? (Y[i][k] + Y[i + 1][k]) / 2 : Y[i][k]) : null;
   const yrs = Y.slice(0, 4).map((_, i) => i);
-  return { Y, avg, yrs };
+  // Finnhub's copy of a filing sometimes lacks a statement: say so rather than leave unexplained dashes
+  const gaps = yrs.filter(i => Y[i].r.nbs === 0).map(i => "FY" + Y[i].r.year);
+  const gapNote = gaps.length ? '<div class="warn">Finnhub\'s copy of the ' + gaps.join(", ") + " 10-K has no balance sheet, so ratios that need one show — for that year (the filing itself on SEC EDGAR is complete).</div>" : "";
+  return { Y, avg, yrs, gapNote };
 }
 const div_ = (a, b) => ok(a) && ok(b) && b !== 0 ? a / b : null;
 async function DUPONT(t) {
   if (!t) return $("view").innerHTML = '<div class="note">DUPONT uses SEC filings through Finnhub: <b>US listings</b> only. Type the company\'s US listing, e.g. <b>SAP US DUPONT</b>.</div>';
-  const { Y, avg, yrs } = await filings(t);
+  const { Y, avg, yrs, gapNote } = await filings(t);
   if (!Y.length) return $("view").innerHTML = '<div class="note">No 10-K figures for ' + esc(LB) + ".</div>";
   const f = i => {
     const y = Y[i], A_ = avg("assets", i), E_ = avg("eq", i);
@@ -1105,12 +1108,12 @@ async function DUPONT(t) {
       '</table><div class="note">Each factor\'s share of the change in ROE (points), split by log changes so the parts add up.</div>';
   }
   h += '<div class="note">EBIT is operating income as filed (else pre-tax income + interest expense). Averages use this and last year-end' + (D.some(d => d.est) ? "; * = year-end values only (no prior year in the data)" : "") + ".</div>";
-  $("view").innerHTML = h;
+  $("view").innerHTML = gapNote + h;
   src("Data: " + filingLink(Y[0].r) + " filed " + esc(Y[0].r.filed) + " and earlier 10-Ks via " + FH + " (financials-reported). Theory: " + CFA("Financial Statement Analysis, financial analysis techniques") + ", " + BOOK("#106, #117, #120, #122, #124, #127") + ".");
 }
 async function RATIO(t) {
   if (!t) return $("view").innerHTML = '<div class="note">RATIO uses SEC filings through Finnhub: <b>US listings</b> only. Type the company\'s US listing, e.g. <b>SAP US RATIO</b>.</div>';
-  const [{ Y, avg, yrs }, m] = await Promise.all([filings(t), settle(metric(t))]);
+  const [{ Y, avg, yrs, gapNote }, m] = await Promise.all([filings(t), settle(metric(t))]);
   if (!Y.length) return $("view").innerHTML = '<div class="note">No 10-K figures for ' + esc(LB) + ".</div>";
   const x = (v, d = 2) => ok(v) ? num(v, d) + "×" : "—", P = v => pc(v, 1), dd = v => ok(v) ? num(v, 0) : "—";
   const qa = i => { const y = Y[i]; return ok(y.cash) ? y.cash + (y.sti || 0) : null; };
@@ -1153,7 +1156,7 @@ async function RATIO(t) {
       ["Free cash flow (OCF − capex)", "", "operating cash flow − purchases of PP&E", i => ok(Y[i].ocf) && ok(Y[i].capex) ? Y[i].ocf - Y[i].capex : null, big],
       ["Cash dividend coverage", "", "operating cash flow ÷ dividends paid", i => div_(Y[i].ocf, Y[i].div), x]]]
   ];
-  let h = "";
+  let h = gapNote;
   if (m) h += tiles([["P/E TTM (#172)", ok(m.peTTM) ? num(m.peTTM, 1) + "×" : "—"], ["P/B (#174)", ok(m.pbQuarterly) ? num(m.pbQuarterly, 2) + "×" : "—"],
     ["P/S TTM", ok(m.psTTM) ? num(m.psTTM, 2) + "×" : "—"], ["DIVIDEND YIELD", ok(m.currentDividendYieldTTM) ? num(m.currentDividendYieldTTM, 2) + "%" : "—"],
     ["CURRENT RATIO (LATEST Q)", ok(m.currentRatioQuarterly) ? num(m.currentRatioQuarterly, 2) + "×" : "—", false, "Finnhub, most recent quarter"],
