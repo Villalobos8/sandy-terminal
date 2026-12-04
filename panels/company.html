@@ -76,6 +76,7 @@
 <div class="src" id="src"></div>
 <div id="tip"></div>
 
+<script src="../assets/sandydata.js"></script>
 <script src="../assets/sandymkt.js"></script>
 <script>
 // Sandy's Finnhub functions (build step 3), one page for all of them:
@@ -227,7 +228,17 @@ async function surpReaction(t, e) {
   let px, spy, cal;
   try { [px, spy, cal] = await Promise.all([SandyMkt.history(t, 800), SandyMkt.history("SPY", 800), fh("calendar/earnings?symbol=" + t + "&from=" + iso(day(-760)) + "&to=" + iso(day(0)))]); }
   catch (x) { box.innerHTML = '<div class="note">' + (x instanceof SandyMkt.NotSetUp ? "The price reaction needs daily price history (Alpaca through Sandy's relay), which is not set up yet." : esc(String(x.message || x))) + "</div>"; return; }
-  const reps = ((cal && cal.earningsCalendar) || []).filter(r => r.epsActual != null && r.date).sort((a, b) => a.date < b.date ? 1 : -1);
+  let reps = ((cal && cal.earningsCalendar) || []).filter(r => r.epsActual != null && r.date).sort((a, b) => a.date < b.date ? 1 : -1), via = "Finnhub calendar";
+  // Finnhub's free calendar often has no past dates: fall back to the SEC earnings releases (8-K, Item 2.02) the data job
+  // keeps in edgar/<T>.json, each matched to the quarter it reports (the latest period ending within 100 days before it)
+  if (!reps.length) {
+    const fil = await SandyData.edgar(t).catch(() => null), er = (fil && fil.er) || [];
+    reps = er.map(([date, hour]) => {
+      const q = (e || []).filter(x => x.period && x.period < date && (new Date(date) - new Date(x.period)) / 864e5 < 100).sort((a, b) => a.period < b.period ? 1 : -1)[0];
+      return { date, hour, epsActual: q ? q.actual : null, epsEstimate: q ? q.estimate : null };
+    }).filter(r => r.date >= iso(day(-760)));
+    if (reps.length) via = "SEC 8-K filings (Item 2.02)";
+  }
   const idx = d => px.findIndex(p => p.d >= d), sp = new Map(spy.map(p => [p.d, p.c]));
   const rows = reps.map(r => {
     const i = idx(r.date); if (i < 1) return null;
@@ -249,7 +260,7 @@ async function surpReaction(t, e) {
         "</td><td>" + sgn(x.ret * 100, v => pct(Math.abs(v), 1)) + "</td><td>" + sgn((x.ab || 0) * 100, v => pct(Math.abs(v), 1)) + '</td><td class="l"><div class="hb"><div class="z" style="left:50%"></div><div class="v" style="background:' +
         ((x.ab || 0) >= 0 ? "var(--up)" : "var(--dn)") + ";left:" + ((x.ab || 0) >= 0 ? 50 : 50 - w) + "%;width:" + Math.max(w, .5) + '%"></div></div></td></tr>'; }).join("") + "</table>" +
     '<div class="note">Window: close before the report → close after it (the next session for reports after the close, AMC). Excess move = stock return − SPY return over the same window (a simple market-adjusted abnormal return). Prices: ' +
-    '<a class="nw" href="' + SandyMkt.SOURCE.url + '" target="_blank" rel="noopener">' + SandyMkt.SOURCE.name + "</a> daily closes; report dates and hours: Finnhub calendar.</div>";
+    '<a class="nw" href="' + SandyMkt.SOURCE.url + '" target="_blank" rel="noopener">' + SandyMkt.SOURCE.name + "</a> daily closes; report dates and hours: " + via + ".</div>";
 }
 
 // ---------- INS: insider transactions (SEC Form 4) ----------

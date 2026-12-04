@@ -112,7 +112,8 @@ Failures show as **warnings** on the run page (with the HTTP status) and keep th
 | `crp.json` | `updated`, `mature_erp`, `us_erp`, `rel_vol`, `countries[]` (`c` country, `reg`, `rt` Moody's rating, `ds` default spread, `crp`, `erp`, `cds`, `crp_cds`, `erp_cds`, `gdp`, `tax`), decimals (0.0423 = 4.23%) |
 | `macro.json` | `fred.series[id]` (`n` name, `g` group, `f` frequency, `u` "% y/y" when computed from levels, `obs[]` as `[date, value]`); `imf` (`years`, `labels`, `countries` code → name, `values[indicator][country]` one value per year) |
 | `members.json` | `indices.SPX|NDX|SX5E|DAX` (`n`, `etf`, `acc` N-PORT accession, `asof`, `filed`, `count`, `m[]` as `[ticker, exchange code, name, weight %, ISIN, country]`) |
-| `edgar/<TICKER>.json` | `t`, `cik`, `name`, `fetched_at`, `docs[end]` = `[accession, filed, form]`, `f[LINE]` = `{u, y: [[end, value]…], q: […], i: […]}` for about 40 standard lines (Revenue, NetIncome, Assets, Cash, LTDebtNoncurrent, DPS…; list in `feeds.py`). Needs the `SEC_CONTACT` secret |
+| `edgar/<TICKER>.json` | `t`, `cik`, `name`, `fetched_at`, `docs[end]` = `[accession, filed, form]`, `f[LINE]` = `{u, y: [[end, value]…], q: […], i: […]}` for about 40 standard lines (Revenue, NetIncome, Assets, Cash, LTDebtNoncurrent, DPS…; list in `feeds.py`), `er` = earnings releases `[[date, amc|bmo|dmh]…]` from 8-K Item 2.02 filings (SURP falls back to these when Finnhub's free calendar has no past dates). Needs the `SEC_CONTACT` secret |
+| `feeds-status.json` | `fetched_at`, `sec_contact_set`, `warnings[]` from the last round of `feeds.py` (contact address masked) |
 | `edgar/index.json` | `covered[]` tickers and `companies[t].at` (last fetch) |
 
 ## 5. Security search (`assets/symsearch.js`)

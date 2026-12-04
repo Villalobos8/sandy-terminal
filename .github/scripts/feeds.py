@@ -26,7 +26,10 @@ NOW = dt.datetime.now(dt.timezone.utc)
 STAMP = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def warn(msg): print("::warning::" + msg, flush=True)
+WARNINGS = []   # this round's warnings, published as feeds-status.json (contact address masked)
+def warn(msg):
+    msg = str(msg).replace(SEC_CONTACT, "<contact>") if SEC_CONTACT else str(msg)
+    WARNINGS.append(msg); print("::warning::" + msg, flush=True)
 def log(msg): print(msg, flush=True)
 
 
@@ -400,6 +403,21 @@ def edgar_universe():
     return tick
 
 
+def earnings_releases(cik):
+    """Earnings releases: 8-K filings with Item 2.02 (results of operations), newest first, last three years →
+    [[date, "amc"|"bmo"|"dmh"]]. SEC's acceptanceDateTime is Eastern time despite its Z suffix."""
+    j = json.loads(sec_get("https://data.sec.gov/submissions/CIK%010d.json" % cik))
+    r = (j.get("filings") or {}).get("recent") or {}
+    cut = (NOW - dt.timedelta(days=1100)).strftime("%Y-%m-%d")
+    out, seen = [], set()
+    for form, items, acc in zip(r.get("form", []), r.get("items", []), r.get("acceptanceDateTime", [])):
+        if form != "8-K" or "2.02" not in (items or "") or not acc: continue
+        d, hm = acc[:10], acc[11:16]
+        if d < cut or d in seen: continue
+        seen.add(d); out.append([d, "amc" if hm >= "16:00" else "bmo" if hm < "09:30" else "dmh"])
+    return out[:12]
+
+
 CIKS = None   # SEC ticker → CIK list, fetched once per run (not published)
 
 
@@ -425,8 +443,11 @@ def edgar():
             j = json.loads(sec_get("https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json" % cik, timeout=90))
             f, docs = trim_facts(j)
             if not f: raise ValueError("no us-gaap facts")
+            try: er = earnings_releases(cik)
+            except Exception as e: er = None; warn("SEC submissions %s failed: %s" % (t, e))
             save("edgar/%s.json" % t, {"t": t, "cik": cik, "name": j.get("entityName") or title, "fetched_at": STAMP,
-                                      "source": "SEC EDGAR XBRL company facts (as filed in 10-K and 10-Q)", "docs": docs, "f": f})
+                                      "source": "SEC EDGAR XBRL company facts (as filed in 10-K and 10-Q)", "docs": docs, "f": f,
+                                      **({"er": er} if er is not None else {})})
             comp[t] = {"cik": cik, "at": STAMP}; done += 1
         except urllib.error.HTTPError as e:
             fail += 1
@@ -445,4 +466,5 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for feed in (crp, macro, members, edgar):
         try: feed()
-        except Exception as e: warn("%s feed crashed: %s" % (feed.__name__, e))
+        except Exception as e: warn("%s feed crashed: %s: %s" % (feed.__name__, type(e).__name__, e))
+    save("feeds-status.json", {"fetched_at": STAMP, "sec_contact_set": bool(SEC_CONTACT), "warnings": WARNINGS[:50]})
