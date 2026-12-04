@@ -226,7 +226,7 @@ async function surpReaction(t, e) {
   const box = $("react");
   let px, spy, cal;
   try { [px, spy, cal] = await Promise.all([SandyMkt.history(t, 800), SandyMkt.history("SPY", 800), fh("calendar/earnings?symbol=" + t + "&from=" + iso(day(-760)) + "&to=" + iso(day(0)))]); }
-  catch (x) { box.innerHTML = '<div class="note">' + (x instanceof SandyMkt.NotSetUp ? "The price reaction needs daily price history (Tradier through Sandy's relay), which is not set up yet." : esc(String(x.message || x))) + "</div>"; return; }
+  catch (x) { box.innerHTML = '<div class="note">' + (x instanceof SandyMkt.NotSetUp ? "The price reaction needs daily price history (Alpaca through Sandy's relay), which is not set up yet." : esc(String(x.message || x))) + "</div>"; return; }
   const reps = ((cal && cal.earningsCalendar) || []).filter(r => r.epsActual != null && r.date).sort((a, b) => a.date < b.date ? 1 : -1);
   const idx = d => px.findIndex(p => p.d >= d), sp = new Map(spy.map(p => [p.d, p.c]));
   const rows = reps.map(r => {
@@ -332,7 +332,7 @@ async function betaRegression(t, finnhubBeta) {
   let mode = (() => { try { return JSON.parse(localStorage.getItem("mt-beta-mode")) || "2Y W"; } catch (e) { return "2Y W"; } })(), bench = "SPY";
   let A_, B_;
   try { [A_, B_] = await Promise.all([SandyMkt.history(t, 1830), SandyMkt.history(bench, 1830)]); }
-  catch (e) { box.innerHTML = '<div class="note">' + (e instanceof SandyMkt.NotSetUp ? "The regression needs daily price history (Tradier through Sandy's relay), which is not set up yet." : esc(String(e.message || e))) + "</div>"; return; }
+  catch (e) { box.innerHTML = '<div class="note">' + (e instanceof SandyMkt.NotSetUp ? "The regression needs daily price history (Alpaca through Sandy's relay), which is not set up yet." : esc(String(e.message || e))) + "</div>"; return; }
   function draw() {
     const [days, freq] = BETA_MODES[mode], from = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
     let rows = SandyMkt.align(A_, B_).filter(r => r[0] >= from);

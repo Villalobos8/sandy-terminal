@@ -30,7 +30,7 @@ The key is pasted into the terminal (WATCHLIST › EDIT), stays in the user's br
 | Source | Use | Notes |
 |---|---|---|
 | **Finnhub** | Quotes, metrics, peers, recommendations, surprises, IPO/earnings calendars | ✅ via **Sandy's relay** (below), or a personal key pasted in WATCHLIST › EDIT; free tier 60 calls/min |
-| **Tradier** (developer sandbox) | Daily price history, quotes, option expirations and chains, 15-minute delayed: `OMON`, `OMST`, `HVG`, `BETA` regression, `SURP` reaction, `PORT` covariance, `OVME`/`OSA` implied vol | Free developer account; token kept in Sandy's relay (route `/tradier/…`), never published. The sandbox has no Greeks, so Sandy solves implied vol from mid prices |
+| **Alpaca** (paper-only account, Basic data) | Daily price history and quotes (IEX feed), option expirations, open interest and chains (indicative feed, 15-minute delayed): `OMON`, `OMST`, `HVG`, `BETA` regression, `SURP` reaction, `PORT` covariance, `OVME`/`OSA` implied vol | Free, open worldwide with an email; keys kept in Sandy's relay (routes `/alpaca/data/…`, `/alpaca/paper/…`), never published. IEX volume is one exchange's share, not the consolidated tape; indicative option quotes are modified, so Sandy treats them as indicative |
 | **Nasdaq Data Link** | Selected datasets (e.g. retail activity) | Free and premium datasets; terms per dataset |
 | **Trading Economics** API | Global macro calendar and indicators | Paid API; the free guest access is very limited |
 
@@ -65,12 +65,16 @@ API keys the job needs are stored as **GitHub repository secrets** (Settings →
 
 The Worker's code is in [`relay/sandy-relay.js`](../relay/sandy-relay.js) (no keys in it). To change it: Cloudflare dashboard → Workers & Pages → sandy-finnhub → Edit code, paste the file, Deploy. Earlier versions stay under Deployments for a one-click rollback.
 
-### Tradier through the relay (step 5)
+### Alpaca through the relay (step 5)
 
-1. Create a free developer account at [tradier.com](https://tradier.com/) (Developer / API access) and copy the **sandbox access token** from the API access page.
-2. In Cloudflare: Workers & Pages → sandy-finnhub → Settings → Variables and Secrets → Add → type *Secret*, name `TRADIER_TOKEN`, value = the token → Deploy.
-3. Paste `relay/sandy-relay.js` into the Worker (Edit code → Deploy) so it knows the `/tradier/` route.
-Until then the options functions say the data is not set up, and BETA, SURP, PORT, OVME and OSA keep their Finnhub-only behaviour.
+Alpaca's **paper-only account** is open worldwide with just an email (no US address, SSN or funding), and it includes free market data: US stocks from the IEX exchange feed and options from the "indicative" feed (derived from OPRA; trades 15-minute delayed, quotes modified), 200 calls a minute.
+
+1. Sign up at [app.alpaca.markets/signup](https://app.alpaca.markets/signup) with an email, confirm it, and stay on the **Paper** account (no need to open a live brokerage account).
+2. On the Paper dashboard, find **API Keys** (right-hand side) → Generate New Keys. Copy the **Key ID** and the **Secret Key** (the secret is shown once).
+3. In Cloudflare: Workers & Pages → sandy-finnhub → Settings → Variables and Secrets → Add → type *Secret*, name `ALPACA_KEY_ID`, value = the Key ID. Add a second one, `ALPACA_SECRET_KEY`, value = the Secret Key. Deploy.
+4. Paste `relay/sandy-relay.js` into the Worker (Edit code → Deploy) so it knows the `/alpaca/` routes.
+
+Until then the options functions say the data is not set up, and BETA, SURP, PORT, OVME and OSA keep their Finnhub-only behaviour. (Tradier was the first choice, but its sign-up needs US details.)
 
 ### Finnhub
 

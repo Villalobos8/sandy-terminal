@@ -16,7 +16,7 @@ flowchart LR
   data -->|raw.githubusercontent.com| browser
   TV["TradingView widgets"] --> browser
   RSS["RSS via rss2json / allorigins"] --> browser
-  Other["Finnhub and Tradier (via Sandy's relay) · Regards of Wallstreet · YouTube · globes"] --> browser
+  Other["Finnhub and Alpaca (via Sandy's relay) · Regards of Wallstreet · YouTube · globes"] --> browser
 ```
 
 ## 1. The terminal (`terminal.html`)
@@ -72,7 +72,7 @@ Each panel is a standalone page you can also open on its own. They share `assets
 | `company.html` | Finnhub through the relay: recommendation, earnings, earnings calendar, insider transactions, company news, metric, profile2, peers, IPO calendar. One page draws every step-3 function from `#f=CODE&s=SYMBOL&lb=LABEL`; responses cached 30 min per tab (sessionStorage `sandy-fh:*`), at most 3 requests at a time, one retry on 429 | on open |
 | `calc.html` | Step-4 calculators from `#f=CODE[&s=SYMBOL&lb=LABEL]`, pure math in the browser. Prefills: Finnhub `quote`, `stock/metric`, `stock/profile2` and `stock/financials-reported` (10-K figures as filed) through the relay, same cache as `company.html`; Treasury curve from `data/rates.json`. Each input shows its source tag (FINNHUB …, 10-K …, FRED DGSxx, ASSUMPTION, INPUT). `CHANGE SECURITY ›` re-points the panel | on open |
 | `sec.html` | Step-5 SEC functions from `#f=FA|GF|EV|DVD&s=SYMBOL&lb=LABEL`: `data/edgar/<TICKER>.json` through `assets/sandydata.js`; price from Finnhub `quote` (relay). Not covered: FA shows TradingView's financials widget, EV opens the Finnhub breakdown in `company.html` | on open (files cached 1 h) |
-| `opt.html` | Step-5 options functions from `#f=OMON|OMST|HVG&s=SYMBOL&lb=LABEL`: `assets/sandymkt.js` (Tradier through the relay's `/tradier/` route: history cached 6 h, chains 5 min, per tab); rates from `data/rates.json`, dividend yield from Finnhub | on open |
+| `opt.html` | Step-5 options functions from `#f=OMON|OMST|HVG&s=SYMBOL&lb=LABEL`: `assets/sandymkt.js` (Alpaca through the relay's `/alpaca/` routes: history cached 6 h, chains 5 min, per tab); rates from `data/rates.json`, dividend yield from Finnhub | on open |
 | `macro.html` | `#f=CRP` (`data/crp.json` + IMF figures from `data/macro.json`), `#f=MEMB` (`data/members.json`), `#f=ECST` (`data/macro.json`) | on open |
 | `des.html` | TradingView symbol-info, symbol-profile and financials widgets (via `widgets/w.html`); Finnhub `stock/profile2` + `stock/metric` for US listings, cached 30 min per tab | on open |
 | `help.html` | `assets/functions.js` (function catalogue, market codes, aliases); clicks run commands in the terminal | n/a |

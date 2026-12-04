@@ -1,20 +1,22 @@
 // Sandy's relay: a Cloudflare Worker (Workers & Pages → sandy-finnhub) that adds API keys server-side so pages never
 // carry them. Paste this whole file into the Worker's code editor and Deploy. Keys live in the Worker's
 // Settings → Variables and Secrets, never here:
-//   FINNHUB_API_KEY   Finnhub key (step 3)
-//   TRADIER_TOKEN     Tradier developer (sandbox) access token (step 5: option chains and daily price history)
+//   FINNHUB_API_KEY     Finnhub key (step 3)
+//   ALPACA_KEY_ID       Alpaca paper-account API key ID (step 5: option chains and daily price history)
+//   ALPACA_SECRET_KEY   Alpaca paper-account API secret key
 //
 // Routes
-//   /<finnhub path>?…            → https://finnhub.io/api/v1/<path>?…&token=FINNHUB_API_KEY   (paths in FINNHUB_PATHS)
-//   /tradier/<tradier path>?…    → https://sandbox.tradier.com/v1/<path>?…  (Bearer TRADIER_TOKEN; paths in TRADIER_PATHS)
+//   /<finnhub path>?…              → https://finnhub.io/api/v1/<path>?…&token=FINNHUB_API_KEY   (paths in FINNHUB_PATHS)
+//   /alpaca/data/<path>?…          → https://data.alpaca.markets/<path>?…       (market data; paths matching ALPACA_DATA)
+//   /alpaca/paper/<path>?…         → https://paper-api.alpaca.markets/<path>?…  (option contract list only)
 // Only the Sandy site may call it (Origin check), only for the paths listed, GET only. Nothing is stored.
-// See docs/DATA-SOURCES.md (Finnhub relay; Tradier through the relay).
+// See docs/DATA-SOURCES.md (Finnhub relay; Alpaca through the relay).
 
 const SITE = "https://villalobos8.github.io";
 const FINNHUB_PATHS = ["quote", "search", "company-news", "stock/profile2", "stock/metric", "stock/peers", "stock/recommendation",
   "stock/earnings", "stock/insider-transactions", "stock/financials-reported", "calendar/earnings", "calendar/ipo"];
-const TRADIER_PATHS = ["markets/quotes", "markets/history", "markets/options/expirations", "markets/options/chains"];
-const TRADIER_BASE = "https://sandbox.tradier.com/v1/";   // the free developer sandbox (15-minute delayed)
+const ALPACA_DATA = [/^v2\/stocks\/[A-Z0-9.]{1,12}\/(bars|snapshot)$/, /^v1beta1\/options\/snapshots\/[A-Z0-9.]{1,12}$/];
+const ALPACA_PAPER = [/^v2\/options\/contracts$/];
 
 export default {
   async fetch(request, env) {
@@ -27,11 +29,13 @@ export default {
     const url = new URL(request.url);
     let path = url.pathname.replace(/^\/+/, "");
     let upstream, headers = {};
-    if (path.startsWith("tradier/")) {
-      path = path.slice("tradier/".length);
-      if (!TRADIER_PATHS.includes(path) || !env.TRADIER_TOKEN) return new Response("Not allowed", { status: 404, headers: cors });
-      upstream = TRADIER_BASE + path + url.search;
-      headers = { Authorization: "Bearer " + env.TRADIER_TOKEN, Accept: "application/json" };
+    if (path.startsWith("alpaca/")) {
+      path = path.slice("alpaca/".length);
+      const [kind, ...rest] = path.split("/"), sub = rest.join("/");
+      const rules = kind === "data" ? ALPACA_DATA : kind === "paper" ? ALPACA_PAPER : [];
+      if (!rules.some(re => re.test(sub)) || !env.ALPACA_KEY_ID || !env.ALPACA_SECRET_KEY) return new Response("Not allowed", { status: 404, headers: cors });
+      upstream = (kind === "data" ? "https://data.alpaca.markets/" : "https://paper-api.alpaca.markets/") + sub + url.search;
+      headers = { "APCA-API-KEY-ID": env.ALPACA_KEY_ID, "APCA-API-SECRET-KEY": env.ALPACA_SECRET_KEY, Accept: "application/json" };
     } else {
       if (!FINNHUB_PATHS.includes(path)) return new Response("Not allowed", { status: 404, headers: cors });
       const q = new URLSearchParams(url.search); q.delete("token"); q.set("token", env.FINNHUB_API_KEY);

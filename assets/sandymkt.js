@@ -5,12 +5,14 @@
 //   SandyMkt.chain("AAPL", "2026-12-18") → [{ sym, k, cp: "C"|"P", bid, ask, last, vol, oi, exp }…]
 //   SandyMkt.quote("AAPL")               → { px, chg, pct, t }
 //
-// Source: Tradier's market data API (15-minute delayed, personal developer token), reached through Sandy's
-// Cloudflare relay at /tradier/<path>, which adds the token server-side (Tier B in docs/DATA-SOURCES.md:
-// browser only, never published by the data job). Responses are cached per tab: history for 6 hours, chains 5 minutes.
+// Source: Alpaca's market data API on a free paper-only account (open worldwide, sign-up by email): stock bars and
+// quotes from the IEX exchange feed, option snapshots from the free "indicative" feed (derived from OPRA, trades delayed
+// 15 minutes, quotes modified), open interest from the contracts list. Reached through Sandy's Cloudflare relay at
+// /alpaca/data/<path> and /alpaca/paper/<path>, which adds the key server-side (Tier B in docs/DATA-SOURCES.md:
+// browser only, never published by the data job). Responses are cached per tab: history 6 hours, chains 5 minutes.
 (function (root) {
-  const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/tradier/";
-  const SOURCE = { name: "Tradier", url: "https://tradier.com/", note: "15-minute delayed" };
+  const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/alpaca/";
+  const SOURCE = { name: "Alpaca", url: "https://alpaca.markets/", note: "IEX stock feed · indicative options, 15-minute delayed" };
   const mem = {};
   const ss = {
     get(k, ms) { try { const v = JSON.parse(sessionStorage.getItem("sandy-mkt:" + k)); return v && Date.now() - v.at < ms ? v.d : null; } catch (e) { return null; } },
@@ -23,7 +25,7 @@
       let r;
       try { r = await fetch(RELAY + path, { headers: { Accept: "application/json" } }); }
       catch (e) { throw new Error("MARKET DATA RELAY UNREACHABLE"); }
-      if (r.status === 404 || r.status === 403 || r.status === 401) throw new NotSetUp("PRICE AND OPTION DATA ARE NOT SET UP YET (TRADIER TOKEN IN THE RELAY)");
+      if (r.status === 404 || r.status === 403 || r.status === 401) throw new NotSetUp("PRICE AND OPTION DATA ARE NOT SET UP YET (ALPACA KEY IN THE RELAY)");
       if (r.status === 429) throw new Error("MARKET DATA RATE LIMIT: TRY AGAIN IN A MINUTE");
       if (!r.ok) throw new Error("MARKET DATA ERROR " + r.status);
       const d = await r.json();
@@ -32,32 +34,53 @@
     })().finally(() => setTimeout(() => delete mem[path], 1000));
     return mem[path];
   }
-  const arr = x => x == null ? [] : Array.isArray(x) ? x : [x];   // Tradier returns an object, not a list, when there is one item
+  // Follow next_page_token until done (or max pages); key = the list or map to merge
+  async function pages(path, key, ms, max = 10) {
+    let out = null, tok = null, n = 0;
+    do {
+      const d = await get(path + (tok ? "&page_token=" + encodeURIComponent(tok) : ""), ms);
+      const part = (d && d[key]) || (Array.isArray(out) ? [] : {});
+      out = out == null ? part : Array.isArray(out) ? out.concat(part) : Object.assign(out, part);
+      tok = d && d.next_page_token;
+    } while (tok && ++n < max);
+    return out || [];
+  }
   const iso = d => d.toISOString().slice(0, 10);
-  const sym = t => encodeURIComponent(String(t).toUpperCase().replace(/[._/]/g, "/").replace(/\//g, "."));
+  const sym = t => encodeURIComponent(String(t).toUpperCase().replace(/[_/]/g, "."));
+  // OCC symbol: ROOT + YYMMDD + C|P + strike × 1000 (8 digits)
+  const occ = s => { const m = /^(.+?)(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/.exec(s || ""); return m ? { exp: "20" + m[2] + "-" + m[3] + "-" + m[4], cp: m[5], k: +m[6] / 1000 } : null; };
 
   async function history(t, daysBack = 760) {
     const start = new Date(Date.now() - daysBack * 864e5);
-    const d = await get("markets/history?symbol=" + sym(t) + "&interval=daily&start=" + iso(start), 6 * 3600e3);
-    return arr(d && d.history && d.history.day).map(x => ({ d: x.date, o: +x.open, h: +x.high, l: +x.low, c: +x.close, v: +x.volume }))
+    const bars = await pages("data/v2/stocks/" + sym(t) + "/bars?timeframe=1Day&adjustment=all&feed=iex&limit=10000&start=" + iso(start), "bars", 6 * 3600e3);
+    return bars.map(x => ({ d: String(x.t).slice(0, 10), o: +x.o, h: +x.h, l: +x.l, c: +x.c, v: +x.v }))
       .filter(x => x.c > 0).sort((a, b) => a.d < b.d ? -1 : 1);
   }
+  // Listed contracts (expiry, strike, open interest), next two years
+  function contracts(t, exp) {
+    const lte = exp || iso(new Date(Date.now() + 730 * 864e5)), gte = exp || iso(new Date());
+    return pages("paper/v2/options/contracts?underlying_symbols=" + sym(t) + "&status=active&limit=10000&expiration_date_gte=" + gte + "&expiration_date_lte=" + lte, "option_contracts", 30 * 60e3);
+  }
   async function expirations(t) {
-    const d = await get("markets/options/expirations?symbol=" + sym(t) + "&includeAllRoots=true", 30 * 60e3);
-    return arr(d && d.expirations && d.expirations.date);
+    return [...new Set((await contracts(t)).map(c => c.expiration_date))].filter(Boolean).sort();
   }
   async function chain(t, exp) {
-    const d = await get("markets/options/chains?symbol=" + sym(t) + "&expiration=" + exp + "&greeks=true", 5 * 60e3);
-    return arr(d && d.options && d.options.option).map(o => ({
-      sym: o.symbol, k: +o.strike, cp: String(o.option_type).toLowerCase() === "put" ? "P" : "C", exp: o.expiration_date || exp,
-      bid: +o.bid || 0, ask: +o.ask || 0, last: o.last == null ? null : +o.last, vol: +o.volume || 0, oi: +o.open_interest || 0,
-      chg: o.change == null ? null : +o.change, iv: o.greeks && o.greeks.mid_iv > 0 ? +o.greeks.mid_iv : null
-    })).filter(o => o.k > 0);
+    const [snaps, cons] = await Promise.all([
+      pages("data/v1beta1/options/snapshots/" + sym(t) + "?feed=indicative&limit=1000&expiration_date=" + exp, "snapshots", 5 * 60e3),
+      contracts(t, exp).catch(() => [])]);
+    const oi = new Map(cons.map(c => [c.symbol, +c.open_interest || 0]));
+    return Object.entries(snaps).map(([s, o]) => {
+      const p = occ(s); if (!p) return null;
+      const q = o.latestQuote || {}, tr = o.latestTrade || {}, db = o.dailyBar, pb = o.prevDailyBar;
+      return { sym: s, k: p.k, cp: p.cp, exp: p.exp, bid: +q.bp || 0, ask: +q.ap || 0, last: tr.p > 0 ? +tr.p : null,
+        vol: db ? +db.v || 0 : 0, oi: oi.get(s) || 0, chg: db && pb ? db.c - pb.c : null, iv: o.impliedVolatility > 0 ? +o.impliedVolatility : null };
+    }).filter(o => o && o.k > 0 && o.exp === exp).sort((a, b) => a.k - b.k || (a.cp < b.cp ? -1 : 1));
   }
   async function quote(t) {
-    const d = await get("markets/quotes?symbols=" + sym(t), 60e3);
-    const q = arr(d && d.quotes && d.quotes.quote)[0];
-    return q ? { px: +q.last || +q.prevclose, chg: +q.change, pct: +q.change_percentage, t: q.trade_date } : null;
+    const d = await get("data/v2/stocks/" + sym(t) + "/snapshot?feed=iex", 60e3);
+    if (!d) return null;
+    const px = (d.latestTrade && +d.latestTrade.p) || (d.dailyBar && +d.dailyBar.c), pc = d.prevDailyBar && +d.prevDailyBar.c;
+    return px ? { px, chg: pc ? px - pc : null, pct: pc ? (px / pc - 1) * 100 : null, t: d.latestTrade && String(d.latestTrade.t).slice(0, 10) } : null;
   }
 
   // ---------- Statistics shared by HVG, BETA, PORT ----------
@@ -94,7 +117,7 @@
     return (lo + hi) / 2;
   }
   const mid = o => o.bid > 0 && o.ask > 0 ? (o.bid + o.ask) / 2 : o.last > 0 ? o.last : null;
-  // Implied vol of one contract: Tradier's mid IV when given, else solved from the mid price
+  // Implied vol of one contract: the feed's IV when given, else solved from the mid price
   const ivOf = (o, S, T, r, q) => o.iv || (mid(o) ? iv(o.cp, mid(o), S, o.k, T, r, q) : null);
   // At-the-money implied vol for an expiry: average of the call and put IVs at the two strikes around the forward
   function atmIV(rows, S, T, r, q) {
@@ -107,6 +130,6 @@
   }
   const yearFrac = exp => Math.max(1, (new Date(exp + "T21:00:00Z") - Date.now()) / 864e5) / 365;
 
-  root.SandyMkt = { SOURCE, NotSetUp, history, expirations, chain, quote, logRet, mean, sd, cov, align, weekly, ols, bsPrice, iv, ivOf, mid, atmIV, yearFrac };
+  root.SandyMkt = { SOURCE, NotSetUp, occ, history, expirations, chain, quote, logRet, mean, sd, cov, align, weekly, ols, bsPrice, iv, ivOf, mid, atmIV, yearFrac };
   if (typeof module !== "undefined") module.exports = root.SandyMkt;
 })(typeof window !== "undefined" ? window : globalThis);

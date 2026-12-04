@@ -61,7 +61,7 @@
 // Sandy's options functions (build step 5), one page for all of them:
 //   opt.html#f=OMON&s=NASDAQ:AAPL&lb=AAPL US
 // OMON option chain monitor · OMST most active options · HVG historical vs implied volatility
-// Data: SandyMkt (assets/sandymkt.js: Tradier, 15-minute delayed, through Sandy's relay); risk-free rate from the FRED
+// Data: SandyMkt (assets/sandymkt.js: Alpaca IEX + indicative options, 15-minute delayed, through Sandy's relay); risk-free rate from the FRED
 // curve (data/rates.json); dividend yield from Finnhub. Implied vols are solved from mid prices with Black-Scholes-Merton.
 const $ = id => document.getElementById(id);
 const H = new URLSearchParams(location.hash.slice(1));
@@ -262,7 +262,7 @@ const RUN = { OMON, OMST, HVG };
   try { await inputs(t); await RUN[F](t); setStatus(""); }
   catch (e) {
     setStatus("");
-    if (e instanceof M.NotSetUp) return note("<b>" + esc(F) + "</b> needs delayed option and price data, which come from a free Tradier developer token kept in Sandy's relay. It is not set up yet: see docs/DATA-SOURCES.md, \"Tradier through the relay\".");
+    if (e instanceof M.NotSetUp) return note("<b>" + esc(F) + "</b> needs delayed option and price data, which come from a free Alpaca paper-account key kept in Sandy's relay. It is not set up yet: see docs/DATA-SOURCES.md, \"Alpaca through the relay\".");
     note(esc(String(e.message || e).toUpperCase()));
   }
 })();

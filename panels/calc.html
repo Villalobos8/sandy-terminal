@@ -606,7 +606,7 @@ async function DDM(t) {
 // =====================================================================================================
 // OVME: option valuation, Black-Scholes-Merton with continuous dividend yield, and Greeks
 // =====================================================================================================
-// Implied volatility from the listed chain (SandyMkt: Tradier, delayed): nearest listed expiry and strike to the ones asked,
+// Implied volatility from the listed chain (SandyMkt: Alpaca indicative, delayed): nearest listed expiry and strike to the ones asked,
 // the contract's own mid IV (solved with BSM when the feed gives none). → { v, exp, k, cp, sym } or null
 const EXPS = {};
 async function chainIV(t, cp, K, exp, S_, q) {
@@ -1016,14 +1016,14 @@ async function TVM() {
 // =====================================================================================================
 // PORT: portfolio expected return, risk (single-index model) and risk-adjusted performance
 // =====================================================================================================
-// Full covariance from one year of daily closes (SandyMkt: Tradier through the relay). HIST caches each ticker's
+// Full covariance from one year of daily closes (SandyMkt: Alpaca through the relay). HIST caches each ticker's
 // closes; covModel(holdings) returns null until every US holding (and SPY) is loaded, and starts the loading.
 const HIST = {}, HIST_ERR = {};
 let histLoading = false, histNotSetUp = false;
 function covModel(hs, onReady) {
   const ts = hs.map(x => usTicker(x.s)), need = [...new Set(ts.filter(Boolean).concat("SPY"))];
   if (ts.some(t => !t)) return { skip: "non-US holdings" };
-  if (histNotSetUp) return { skip: "price history is not set up yet (Tradier through Sandy's relay)" };
+  if (histNotSetUp) return { skip: "price history is not set up yet (Alpaca through Sandy's relay)" };
   const missing = need.filter(t => !HIST[t] && !HIST_ERR[t]);
   if (missing.length) {
     if (!histLoading) { histLoading = true;
