@@ -11,7 +11,7 @@ def get(u, ua=UA):
         b = e.read()
         try: b = gzip.decompress(b)
         except Exception: pass
-        return e.code, b[:600]
+        return e.code, re.sub(rb'\s+',b' ',re.sub(rb'<[^>]+>',b' ',b))[-700:]
     except Exception as e:
         return 0, str(e).encode()
 for u in ["https://www.sec.gov/files/company_tickers.json","https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json",
@@ -20,7 +20,6 @@ for u in ["https://www.sec.gov/files/company_tickers.json","https://data.sec.gov
           "https://api.worldbank.org/v2/country/all/indicator/NY.GDP.MKTP.CD?format=json&mrv=1&per_page=400",
           "https://cdn.cboe.com/api/global/delayed_quotes/options/AAPL.json"]:
     s, b = get(u); print("##", s, len(b), u); print(b[:200])
-import subprocess; subprocess.run([sys.executable, "-m", "pip", "install", "-q", "openpyxl"])
 import openpyxl
 s, b = get("https://pages.stern.nyu.edu/~adamodar/pc/datasets/ctryprem.xlsx")
 if s == 200:
