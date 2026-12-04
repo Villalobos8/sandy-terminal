@@ -46,7 +46,7 @@
   .tile b { font-weight:400; font-size:var(--fs-text); }
   .tile.hero b { color:var(--amber); font-weight:700; }
   /* ANR stacked bars: strong buy → strong sell, diverging green → grey → red */
-  .bar { display:flex; gap:2px; height:10px; min-width:120px; }
+  .bar { display:flex; gap:2px; height:10px; min-width:80px; }
   .bar span { display:block; height:100%; }
   .bar span:first-child { border-radius:2px 0 0 2px; } .bar span:last-child { border-radius:0 2px 2px 0; }
   .k-sb { background:#1f8f63; } .k-b { background:#62c59c; } .k-h { background:#5c5c5c; } .k-s { background:#f07a84; } .k-ss { background:#c4202e; }
@@ -98,7 +98,7 @@ const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFra
 const pct = (n, d = 1) => ok(n) ? num(n, d) + "%" : "—";
 const sgn = (n, f) => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" : "") + '">' + (n > 0 ? "▲ " : n < 0 ? "▼ " : "") + f(n) + "</span>" : "—";
 // Money in millions (Finnhub's metric and profile units) → 1.23T / 456.7B / 89M
-const mil = m => !ok(m) ? "—" : Math.abs(m) >= 1e6 ? num(m / 1e6) + "T" : Math.abs(m) >= 1e3 ? num(m / 1e3, 1) + "B" : Math.abs(m) >= 1 ? num(m, 1) + "M" : num(m * 1e3, 0) + "K";
+const mil = m => !ok(m) ? "—" : m === 0 ? "0" : Math.abs(m) >= 1e6 ? num(m / 1e6) + "T" : Math.abs(m) >= 1e3 ? num(m / 1e3, 1) + "B" : Math.abs(m) >= 1 ? num(m, 1) + "M" : num(m * 1e3, 0) + "K";
 const usd = v => ok(v) ? mil(v / 1e6) : "—";
 const iso = d => d.toISOString().slice(0, 10);
 const day = (n, d = new Date()) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
