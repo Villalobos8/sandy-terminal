@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Calculators</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<script src="../assets/symsearch.js"></script>
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; --s1:#d4820e; --s2:#4a8fd6; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  #tools { display:flex; gap:3px; align-items:center; flex-wrap:wrap; }
+  #status { margin-left:auto; color:var(--dim); }
+  button, select { font:inherit; font-size:var(--fs-ui); background:transparent; color:var(--dim); border:1px solid var(--line); padding:1px 6px;
+    cursor:pointer; letter-spacing:var(--ls); }
+  select { background:#000; }
+  button:hover { color:var(--txt); }
+  button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  input { font:inherit; background:#000; color:var(--amber); border:1px solid var(--line); padding:1px 4px; letter-spacing:.5px; }
+  input:focus { outline:none; border-color:var(--amber); }
+  input[type=date] { color-scheme:dark; }
+  input.srch { width:190px; text-transform:uppercase; font-size:var(--fs-ui); }
+  input.srch::placeholder { color:#6d4a18; }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar, .wide::-webkit-scrollbar { width:6px; height:6px; }
+  #view::-webkit-scrollbar-thumb, .wide::-webkit-scrollbar-thumb { background:#444; }
+  .calc { display:grid; grid-template-columns:minmax(270px, 340px) minmax(0, 1fr); min-height:100%; }
+  .calc.full { grid-template-columns:minmax(0, 1fr); }
+  @media (max-width:620px) { .calc { grid-template-columns:minmax(0, 1fr); } }
+  .in { border-right:1px solid var(--line); padding-bottom:8px; }
+  .out { min-width:0; padding-bottom:8px; }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule);
+    border-top:1px solid var(--rule); display:flex; gap:6px; align-items:center; }
+  .grp:first-child { border-top:0; }
+  .grp .r { margin-left:auto; display:flex; gap:3px; }
+  .row { display:grid; grid-template-columns:minmax(0, 1fr) 82px 24px 60px; gap:5px; align-items:center; padding:1px 8px; border-bottom:1px solid var(--rule); }
+  .row > span { color:var(--dim); font-size:var(--fs-ui); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row input { width:100%; text-align:right; }
+  .row em { font-style:normal; color:var(--dim); font-size:var(--fs-ui); }
+  .row button.cpt { padding:0 4px; }
+  .tag { font-style:normal; color:#5c5c5c; font-size:9px; letter-spacing:.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tag.ed { color:var(--amber); }
+  .line { padding:3px 8px; display:flex; gap:3px; flex-wrap:wrap; align-items:center; border-bottom:1px solid var(--rule); }
+  .line > span.l { color:var(--dim); font-size:var(--fs-ui); margin-right:4px; }
+  .seg { display:inline-flex; gap:2px; flex-wrap:wrap; }
+  .seg button { padding:0 5px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); }
+  .tile { padding:5px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; }
+  .tile.hero b { color:var(--amber); font-weight:700; font-size:13px; }
+  table { border-collapse:collapse; width:100%; }
+  th { background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls); text-align:right; padding:2px 8px;
+    border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 8px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  td.f { color:#5c5c5c; font-size:var(--fs-ui); white-space:normal; min-width:120px; }
+  tr.tot td { color:var(--amber); border-top:1px solid var(--line); }
+  tr.sub td { color:var(--dim); }
+  td.hl { color:#000; background:var(--amber); }
+  td input { width:100%; min-width:54px; text-align:right; }
+  td select { padding:0 2px; }
+  .wide { overflow-x:auto; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .am { color:var(--amber); }
+  .note { padding:6px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .warn { padding:4px 8px; color:var(--dn); font-size:var(--fs-ui); }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.5; }
+  .src a, .note a { color:var(--dim); } .src a:hover, .note a:hover { color:var(--amber); }
+  .stack { display:flex; gap:2px; height:12px; margin:6px 8px; }
+  .stack span { display:block; height:100%; }
+  .stack span:first-child { border-radius:4px 0 0 4px; } .stack span:last-child { border-radius:0 4px 4px 0; }
+  .legend { display:flex; gap:12px; flex-wrap:wrap; padding:2px 8px 4px; color:var(--dim); font-size:var(--fs-ui); }
+  .legend span::before { content:""; display:inline-block; width:10px; height:3px; margin-right:5px; vertical-align:2px; background:var(--c); }
+  .legend span.dash::before { background:repeating-linear-gradient(90deg, var(--c) 0 3px, transparent 3px 5px); }
+  .hb { position:relative; height:10px; min-width:120px; }
+  .hb .z { position:absolute; top:-2px; bottom:-2px; width:1px; background:var(--line); }
+  .hb .v { position:absolute; top:0; height:100%; border-radius:2px; }
+  .chart { position:relative; padding:4px 8px 0; }
+  svg { display:block; width:100%; height:auto; overflow:visible; }
+  svg text { font-family:var(--font); font-size:10px; fill:var(--dim); }
+  svg .grid { stroke:var(--rule); }
+  svg .axis { stroke:var(--line); }
+  .spark { width:70px; height:16px; display:inline-block; vertical-align:middle; }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui);
+    line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  a.btn { color:var(--dim); border:1px solid var(--line); padding:1px 6px; text-decoration:none; font-size:var(--fs-ui); cursor:pointer; }
+  a.btn:hover { color:var(--txt); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand" id="brand">CALC</span>
+  <span id="name"></span>
+  <span id="tools"></span>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+
+<script>
+// Sandy's calculators (build step 4), one page for all of them, pure math in the browser:
+//   calc.html#f=WACC&s=NASDAQ:NVDA&lb=NVDA US        (TVM, YAS, PORT and OSA need no security: calc.html#f=TVM)
+// WACC cost of capital · OVME option pricer (Black-Scholes-Merton and Greeks) · DDM dividend discount model
+// YAS bond yield and spread · TVM time value of money · PORT portfolio risk and return · DUPONT ROE decomposition
+// RATIO financial ratios · OSA option scenario analysis (positions priced with OVME's model)
+// Inputs are prefilled from Finnhub (US listings, through Sandy's relay), SEC 10-K figures (Finnhub financials-reported)
+// and the FRED Treasury curve (rates.json on the data branch). Every input stays editable; its tag says where the number came from.
+// Formula numbers (#n) refer to the CFA Level I formula booklet, as in docs/FUNCTIONS.md.
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const F = (H.get("f") || "").toUpperCase(), S = (H.get("s") || "").toUpperCase(), LB = H.get("lb") || S.split(":").pop();
+const TITLES = { WACC: "WEIGHTED AVERAGE COST OF CAPITAL", OVME: "OPTION VALUATION · BLACK-SCHOLES-MERTON", DDM: "DIVIDEND DISCOUNT MODEL",
+  YAS: "YIELD AND SPREAD ANALYSIS", TVM: "TIME VALUE OF MONEY", PORT: "PORTFOLIO RISK AND RETURN", DUPONT: "DUPONT ROE DECOMPOSITION",
+  RATIO: "FINANCIAL RATIOS", OSA: "OPTION SCENARIO ANALYSIS" };
+$("brand").textContent = F || "CALC";
+$("name").textContent = (S ? "<" + LB + "> · " : "") + (TITLES[F] || "");
+
+// ---------- Formatting ----------
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const pc = (x, d = 2) => ok(x) ? num(x * 100, d) + "%" : "—";          // decimal → percent
+const bp = x => ok(x) ? num(x * 1e4, 1) + " BP" : "—";
+const big = v => !ok(v) ? "—" : Math.abs(v) >= 1e12 ? num(v / 1e12) + "T" : Math.abs(v) >= 1e9 ? num(v / 1e9, 1) + "B" : Math.abs(v) >= 1e6 ? num(v / 1e6, 1) + "M" : num(v, 0);
+const mil = m => ok(m) ? big(m * 1e6) : "—";                           // $ millions (Finnhub units)
+const sg = (x, f) => ok(x) ? '<span class="' + (x > 1e-12 ? "up" : x < -1e-12 ? "dn" : "") + '">' + (x > 1e-12 ? "+" : "") + f(x) + "</span>" : "—";
+const iso = d => d.toISOString().slice(0, 10);
+const today = () => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); };
+const parseDate = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ""); return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3])) : null; };
+const days = (a, b) => Math.round((b - a) / 864e5);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const setStatus = t => $("status").textContent = t;
+const ls = {
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+
+// ---------- References (cited, never copied) ----------
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const CFA = (topic) => topic + " (" + A("https://www.cfainstitute.org/programs/cfa-program/curriculum", "CFA Institute. 2025") + ")";
+const BOOK = nums => "formula sheet " + nums + " (" + A("https://res.cloudinary.com/dun3slcfg/image/upload/v1697129772/cloud-files/ICFLCFABooklet.pdf", "Centre for Financial Learning. 2023") + ")";
+const BS73 = "(" + A("https://doi.org/10.1086/260062", "Black and Scholes. 1973") + ")";
+const M73 = "(" + A("https://doi.org/10.2307/3003143", "Merton. 1973") + ")";
+const FRED = id => A("https://fred.stlouisfed.org/series/" + id, "FRED " + id);
+const FH = A("https://finnhub.io/docs/api", "Finnhub");
+
+// ---------- Finnhub (same relay, cache and queue as panels/company.html) ----------
+const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/";
+const key = () => { try { return JSON.parse(localStorage.getItem("mt-finnhub-key")) || "relay"; } catch (e) { return "relay"; } };
+const url = (path, k) => k && k !== "relay"
+  ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
+  : RELAY + path;
+const usTicker = s => { const [ex, t] = String(s || "").split(":"); return t && /^(NASDAQ|NYSE|AMEX|CBOE)$/.test(ex) ? t.replace(/_/g, ".") : null; };
+const cache = { get(k) { try { const v = JSON.parse(sessionStorage.getItem("sandy-fh:" + k)); return v && Date.now() - v.at < 30 * 60 * 1000 ? v : null; } catch (e) { return null; } },
+                set(k, d) { try { sessionStorage.setItem("sandy-fh:" + k, JSON.stringify({ at: Date.now(), d })); } catch (e) {} } };
+let active = 0;
+const waiting = [];
+const slot = () => new Promise(r => active < 3 ? (active++, r()) : waiting.push(r));
+const free = () => { const n = waiting.shift(); if (n) n(); else active--; };
+async function fh(path, noCache) {
+  const c = cache.get(path);
+  if (c) return c.d;
+  await slot();
+  try {
+    for (let i = 0; i < 2; i++) {
+      const r = await fetch(url(path, key()));
+      if (r.status === 429 && i === 0) { await new Promise(w => setTimeout(w, 2500)); continue; }
+      if (r.status === 403) throw new Error("PREMIUM ON FINNHUB'S FREE PLAN");
+      if (r.status === 429) throw new Error("FINNHUB RATE LIMIT");
+      if (!r.ok) throw new Error("FINNHUB ERROR " + r.status);
+      const d = await r.json();
+      if (!noCache) cache.set(path, d);
+      return d;
+    }
+  } finally { free(); }
+}
+const metric = async t => ((await fh("stock/metric?symbol=" + t + "&metric=all")) || {}).metric || {};
+const profile = async t => (await fh("stock/profile2?symbol=" + t)) || {};
+const quote = async t => (await fh("quote?symbol=" + t)) || {};
+const settle = p => p.then(v => v, () => null);
+
+// SEC 10-K figures (as filed, via Finnhub financials-reported), newest first, condensed to { concept: value } per year.
+async function sec10K(t) {
+  const ck = "sec10k:" + t, c = cache.get(ck);
+  if (c) return c.d;
+  const d = await fh("stock/financials-reported?symbol=" + t + "&freq=annual", true);
+  const rows = ((d && d.data) || []).filter(r => /^10-K/.test(r.form || "")).slice(0, 5).map(r => {
+    const m = {};
+    ["bs", "ic", "cf"].forEach(k => (((r.report || {})[k]) || []).forEach(x => {
+      const n = String(x.concept || "").split("_").pop();
+      if (m[n] === undefined && ok(x.value)) m[n] = +x.value;
+    }));
+    return { year: r.year, end: String(r.endDate || "").slice(0, 10), filed: String(r.filedDate || "").slice(0, 10), acc: r.accessNumber, cik: r.cik, form: r.form, m };
+  });
+  cache.set(ck, rows);
+  return rows;
+}
+const filingLink = r => r && r.cik && r.acc
+  ? A("https://www.sec.gov/Archives/edgar/data/" + Number(r.cik) + "/" + r.acc.replace(/-/g, "") + "/" + r.acc + "-index.htm", "SEC " + esc(r.form) + " FY" + r.year)
+  : "SEC 10-K";
+// Standard line items from the filed concepts (companies tag the same item differently).
+function std(m) {
+  const p = (...ks) => { for (const k of ks) if (ok(m[k])) return m[k]; return null; };
+  const sum = ks => { let s = null; ks.forEach(k => { if (ok(m[k])) s = (s || 0) + m[k]; }); return s; };
+  const rev = p("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet", "RevenuesNetOfInterestExpense");
+  const cogs = p("CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold");
+  const ebt = p("IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic");
+  const int = p("InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense");
+  const op = p("OperatingIncomeLoss");
+  const lt = p("LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations"), ltAll = p("LongTermDebt");
+  const st = ok(m.DebtCurrent) ? m.DebtCurrent : sum(["LongTermDebtCurrent", "ShortTermBorrowings", "CommercialPaper"]);
+  const debt = lt != null ? lt + (st || 0) : ltAll != null ? ltAll + (sum(["ShortTermBorrowings", "CommercialPaper"]) || 0) : st;
+  const gp = p("GrossProfit");
+  return {
+    rev, cogs, gp: gp != null ? gp : rev != null && cogs != null ? rev - cogs : null,
+    op, ebit: op != null ? op : ebt != null && int != null ? ebt + int : null, ebt, int, tax: p("IncomeTaxExpenseBenefit"),
+    ni: p("NetIncomeLoss", "NetIncomeLossAvailableToCommonStockholdersBasic", "ProfitLoss"),
+    assets: p("Assets"), eq: p("StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"),
+    ca: p("AssetsCurrent"), cl: p("LiabilitiesCurrent"), liab: p("Liabilities"),
+    cash: p("CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "Cash"),
+    sti: p("ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"),
+    ar: p("AccountsReceivableNetCurrent", "ReceivablesNetCurrent"), inv: p("InventoryNet"), ap: p("AccountsPayableCurrent"),
+    ppe: p("PropertyPlantAndEquipmentNet"), debt,
+    ocf: p("NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"),
+    capex: p("PaymentsToAcquirePropertyPlantAndEquipment"), div: p("PaymentsOfDividends", "PaymentsOfDividendsCommonStock")
+  };
+}
+
+// ---------- Treasury curve (FRED H.15 via the data job) ----------
+const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/";
+const TENORS = [["DGS1MO", 1 / 12, "1M"], ["DGS3MO", .25, "3M"], ["DGS6MO", .5, "6M"], ["DGS1", 1, "1Y"], ["DGS2", 2, "2Y"], ["DGS3", 3, "3Y"],
+  ["DGS5", 5, "5Y"], ["DGS7", 7, "7Y"], ["DGS10", 10, "10Y"], ["DGS20", 20, "20Y"], ["DGS30", 30, "30Y"]];
+let CURVE = [], CURVE_AT = "";
+async function loadCurve() {
+  try {
+    const r = await fetch(RAW + "rates.json?t=" + Math.floor(Date.now() / 600000));
+    const d = r.ok ? await r.json() : null;
+    const S_ = (d && d.series) || {};
+    CURVE = TENORS.map(([id, t, l]) => { const x = (S_[id] || [])[0]; return x && ok(x.v) ? { id, t, l, v: x.v / 100, d: x.d } : null; }).filter(Boolean);
+    CURVE_AT = CURVE.length ? CURVE.map(x => x.d).sort().pop() : "";
+  } catch (e) { CURVE = []; }
+}
+// Yield at maturity T (years): linear between FRED tenors, flat beyond the ends. Returns { v (decimal, bond-equivalent), lab, id }.
+function curveAt(T) {
+  if (!CURVE.length) return null;
+  if (T <= CURVE[0].t) return { v: CURVE[0].v, lab: "UST " + CURVE[0].l, id: CURVE[0].id };
+  const last = CURVE[CURVE.length - 1];
+  if (T >= last.t) return { v: last.v, lab: "UST " + last.l, id: last.id };
+  for (let i = 1; i < CURVE.length; i++) if (T <= CURVE[i].t) {
+    const a = CURVE[i - 1], b = CURVE[i], w = (T - a.t) / (b.t - a.t);
+    return { v: a.v + w * (b.v - a.v), lab: w < .02 ? "UST " + a.l : w > .98 ? "UST " + b.l : "UST " + a.l + "–" + b.l, id: (w > .5 ? b : a).id };
+  }
+}
+const tenorPick = l => CURVE.find(x => x.l === l);
+const curveSrc = () => CURVE.length ? "Risk-free: US Treasury constant-maturity yields, " + FRED("DGS10") + " and H.15 tenors, as of " + esc(CURVE_AT) : "Risk-free: Treasury curve unavailable, enter it by hand";
+
+// ---------- Form helpers: every input keeps a tag saying where its value came from ----------
+const ED = new Set();            // inputs the user has typed in
+const SEG = {};                  // segmented choices
+let recalc = () => {};
+const fld = (id, l, u, tip, extra) => '<label class="row"' + (tip ? ' data-tip="' + esc(tip) + '"' : "") + "><span>" + l + '</span><input id="' + id + '" inputmode="decimal"' + (extra || "") +
+  "><em>" + (u || "") + '</em><i class="tag" id="' + id + '_t"></i></label>';
+const dateFld = (id, l, tip) => '<label class="row"' + (tip ? ' data-tip="' + esc(tip) + '"' : "") + "><span>" + l + '</span><input id="' + id + '" type="date" style="grid-column:span 2"><i class="tag" id="' + id + '_t"></i></label>';
+const grp = (t, r) => '<div class="grp">' + t + (r ? '<span class="r">' + r + "</span>" : "") + "</div>";
+const seg = (id, opts, v) => { SEG[id] = v; return '<span class="seg" id="' + id + '">' + opts.map(o => { const [k, l, tip] = Array.isArray(o) ? o : [o, o];
+  return '<button data-v="' + esc(k) + '"' + (k === v ? ' class="on"' : "") + (tip ? ' data-tip="' + esc(tip) + '"' : "") + ">" + esc(l) + "</button>"; }).join("") + "</span>"; };
+const setSeg = (id, v) => { SEG[id] = v; const el = $(id); if (el) el.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v)); };
+const val = id => { const el = $(id); if (!el) return NaN; const v = parseFloat(String(el.value).replace(/,/g, "").replace(/\s/g, "")); return isFinite(v) ? v : NaN; };
+const pv_ = id => val(id) / 100;   // a percent input as a decimal
+function setv(id, v, tag, d, force) {
+  const el = $(id);
+  if (!el || (ED.has(id) && !force)) return;
+  if (force) ED.delete(id);
+  el.value = ok(v) ? (d == null ? String(v) : Number(v).toFixed(d)) : (typeof v === "string" ? v : "");
+  const t = $(id + "_t"); if (t) { t.textContent = tag || ""; t.className = "tag"; t.title = tag || ""; }
+}
+const segHooks = {};
+document.addEventListener("click", e => {
+  const b = e.target.closest(".seg button");
+  if (!b) return;
+  const id = b.parentNode.id;
+  setSeg(id, b.dataset.v);
+  if (segHooks[id]) segHooks[id](b.dataset.v);
+  recalc();
+});
+document.addEventListener("input", e => {
+  const el = e.target;
+  if (!el.id || !$(el.id + "_t") || el.closest("td")) return;
+  ED.add(el.id);
+  const t = $(el.id + "_t"); t.textContent = "INPUT"; t.className = "tag ed";
+  recalc();
+});
+// Risk-free block shared by WACC, DDM and PORT: pick a Treasury tenor, or type a rate.
+const rfBlock = def => grp("RISK-FREE RATE") + '<div class="line"><span class="l">UST</span>' + seg("ten", ["3M", "2Y", "5Y", "10Y", "30Y"], def || "10Y") + "</div>" +
+  fld("rf", "Risk-free rate", "%", "US Treasury constant-maturity yield for the tenor picked (FRED H.15)");
+function fillRf() {
+  const x = tenorPick(SEG.ten) || curveAt({ "3M": .25, "2Y": 2, "5Y": 5, "10Y": 10, "30Y": 30 }[SEG.ten] || 10);
+  if (x) setv("rf", x.v * 100, "FRED " + x.id + " " + (x.d || CURVE_AT).slice(5), 2, true);
+  else setv("rf", 4.0, "NO CURVE · ASSUMED", 2);
+}
+segHooks.ten = fillRf;
+
+// Header security box: re-points this panel (the terminal swaps the panel for the new security).
+function secBox(withSec) {
+  if (!withSec) return;
+  $("tools").insertAdjacentHTML("beforeend", '<input class="srch" id="secq" placeholder="CHANGE SECURITY ›" title="Type a ticker or company name, then pick it">');
+  SymSearch.attach($("secq"), { minWidth: 360, filter: it => it.t === "EQ" || it.t === "ETF" || F === "OVME",
+    onPick: it => {
+      if (window.parent !== window) window.parent.postMessage({ sandy: "repoint", it: { s: it.s, tk: it.tk, ex: it.ex, t: it.t, n: it.n } }, location.origin);
+      else { location.hash = "f=" + F + "&s=" + encodeURIComponent(it.s) + "&lb=" + encodeURIComponent(it.tk); location.reload(); }
+    } });
+}
+
+// ---------- Hover tooltip ----------
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest && e.target.closest("[data-tip]");
+  if (!el || !el.dataset.tip) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - w - 4) + "px";
+  tip.style.top = (e.clientY + 14 + h > innerHeight ? e.clientY - h - 8 : e.clientY + 14) + "px";
+});
+document.addEventListener("mouseleave", () => tip.style.display = "none");
+
+// ---------- Small charts (SVG, one y-axis, hover crosshair) ----------
+// series: [{ name, pts:[[x,y]…], c: css colour, dash }], o: { xf, yf, xl, yl, vline:[x,label], dots:[{x,y,label,c,r}] }
+function lineChart(id, series, o) {
+  const W = 600, Hh = 190, L = 52, R = 10, T = 10, B = 24;
+  const all = series.flatMap(s => s.pts).concat((o.dots || []).map(d => [d.x, d.y])).filter(p => ok(p[0]) && ok(p[1]));
+  if (!all.length) return "";
+  let x0 = Math.min(...all.map(p => p[0])), x1 = Math.max(...all.map(p => p[0]));
+  let y0 = Math.min(...all.map(p => p[1])), y1 = Math.max(...all.map(p => p[1]));
+  if (o.y0 != null) y0 = Math.min(y0, o.y0);
+  if (y1 - y0 < 1e-9) { y1 += 1; y0 -= 1; }
+  const pad = (y1 - y0) * .06; y0 -= pad; y1 += pad;
+  if (x1 - x0 < 1e-9) x1 = x0 + 1;
+  const X = x => L + (x - x0) / (x1 - x0) * (W - L - R), Y = y => T + (1 - (y - y0) / (y1 - y0)) * (Hh - T - B);
+  const ticks = (a, b, n) => { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const m = [1, 2, 2.5, 5, 10].find(k => (b - a) / (k * st) <= n) * st;
+    const out = []; for (let v = Math.ceil(a / m) * m; v <= b + 1e-9; v += m) out.push(+v.toFixed(10)); return out; };
+  let g = "";
+  ticks(y0, y1, 5).forEach(v => g += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" text-anchor="end">' + esc(o.yf(v)) + "</text>");
+  ticks(x0, x1, 7).forEach(v => g += '<text x="' + X(v) + '" y="' + (Hh - 8) + '" text-anchor="middle">' + esc(o.xf(v)) + "</text>");
+  if (y0 < 0 && y1 > 0) g += '<line class="axis" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(0) + '" y2="' + Y(0) + '"/>';
+  if (o.vline) g += '<line x1="' + X(o.vline[0]) + '" x2="' + X(o.vline[0]) + '" y1="' + T + '" y2="' + (Hh - B) + '" stroke="var(--line)" stroke-dasharray="3 3"/><text x="' + (X(o.vline[0]) + 3) + '" y="' + (T + 8) + '">' + esc(o.vline[1]) + "</text>";
+  series.forEach(s => {
+    const d = s.pts.filter(p => ok(p[1])).map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1)).join("");
+    g += '<path d="' + d + '" fill="none" stroke="' + s.c + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"' + (s.dash ? ' stroke-dasharray="5 4"' : "") + "/>";
+  });
+  (o.dots || []).forEach(d => g += '<circle cx="' + X(d.x) + '" cy="' + Y(d.y) + '" r="' + (d.r || 4) + '" fill="' + (d.c || "var(--s2)") + '" stroke="#000" stroke-width="2"/>' +
+    '<circle cx="' + X(d.x) + '" cy="' + Y(d.y) + '" r="10" fill="transparent" data-tip="' + esc(d.label) + '"/>' +
+    (d.text ? '<text x="' + (X(d.x) + 7) + '" y="' + (Y(d.y) - 6) + '" style="fill:var(--txt)">' + esc(d.text) + "</text>" : ""));
+  g += '<line id="' + id + '_x" y1="' + T + '" y2="' + (Hh - B) + '" stroke="var(--dim)" stroke-width="1" style="display:none"/>';
+  g += '<rect x="' + L + '" y="' + T + '" width="' + (W - L - R) + '" height="' + (Hh - T - B) + '" fill="transparent" class="hov" data-c="' + id + '"/>';
+  CHARTS[id] = { series, o, X, x0, x1, L, R, W };
+  const leg = series.length > 1 ? '<div class="legend">' + series.map(s => '<span class="' + (s.dash ? "dash" : "") + '" style="--c:' + s.c + '">' + esc(s.name) + "</span>").join("") + "</div>" : "";
+  return '<div class="chart"><svg viewBox="0 0 ' + W + " " + Hh + '" id="' + id + '">' + g + "</svg>" + leg + "</div>";
+}
+const CHARTS = {};
+document.addEventListener("mousemove", e => {
+  const r = e.target.classList && e.target.classList.contains("hov") ? e.target : null;
+  document.querySelectorAll("svg line[id$=_x]").forEach(l => { if (!r || l.id !== r.dataset.c + "_x") l.style.display = "none"; });
+  if (!r) return;
+  const C = CHARTS[r.dataset.c], svg = r.ownerSVGElement, bb = svg.getBoundingClientRect();
+  const sx = (e.clientX - bb.left) / bb.width * C.W;
+  const xv = C.x0 + (sx - C.L) / (C.W - C.L - C.R) * (C.x1 - C.x0);
+  const near = s => s.pts.reduce((a, p) => Math.abs(p[0] - xv) < Math.abs(a[0] - xv) ? p : a, s.pts[0]);
+  const p0 = near(C.series[0]);
+  const ln = $(r.dataset.c + "_x"); ln.style.display = ""; ln.setAttribute("x1", C.X(p0[0])); ln.setAttribute("x2", C.X(p0[0]));
+  tip.innerHTML = "<b>" + esc(C.o.xl) + " " + esc(C.o.xf(p0[0], true)) + "</b><br>" + C.series.map(s => esc(s.name) + " " + esc(C.o.yf(near(s)[1], true))).join("<br>");
+  tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14) + "px";
+});
+const spark = vals => {
+  const v = vals.filter(ok); if (v.length < 2) return "";
+  const a = Math.min(...v), b = Math.max(...v), r = b - a || 1;
+  const pts = vals.map((x, i) => ok(x) ? (i / (vals.length - 1) * 66 + 2).toFixed(1) + "," + (14 - (x - a) / r * 12).toFixed(1) : null).filter(Boolean).join(" ");
+  return '<svg class="spark" viewBox="0 0 70 16"><polyline points="' + pts + '" fill="none" stroke="var(--s1)" stroke-width="1.5"/></svg>';
+};
+const tiles = list => '<div class="tiles">' + list.map(([l, v, hero, t]) => '<div class="tile' + (hero ? " hero" : "") + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + "><i>" + l + "</i><b>" + v + "</b></div>").join("") + "</div>";
+const src = h => $("src").innerHTML = h;
+const out = h => $("out").innerHTML = h;
+const frame = (inputs, full) => { $("view").innerHTML = '<div class="calc' + (full ? " full" : "") + '"><div class="in" id="in">' + inputs + '</div><div class="out" id="out"></div></div>'; };
+
+// ---------- Normal distribution and Black-Scholes-Merton ----------
+// Cumulative normal: Hart's double-precision algorithm (as given by West, 2005)
+function N(x) {
+  const z = Math.abs(x);
+  let c = 0;
+  if (z <= 37) {
+    const e = Math.exp(-z * z / 2);
+    if (z < 7.07106781186547) {
+      let n = 3.52624965998911e-02 * z + 0.700383064443688; n = n * z + 6.37396220353165; n = n * z + 33.912866078383; n = n * z + 112.079291497871; n = n * z + 221.213596169931; n = n * z + 220.206867912376;
+      let d = 8.83883476483184e-02 * z + 1.75566716318264; d = d * z + 16.064177579207; d = d * z + 86.7807322029461; d = d * z + 296.564248779674; d = d * z + 637.333633378831; d = d * z + 793.826512519948; d = d * z + 440.413735824752;
+      c = e * n / d;
+    } else { let b = z + 0.65; b = z + 4 / b; b = z + 3 / b; b = z + 2 / b; b = z + 1 / b; c = e / b / 2.506628274631; }
+  }
+  return x > 0 ? 1 - c : c;
+}
+const npdf = x => Math.exp(-x * x / 2) / 2.5066282746310002;
+// Prices and Greeks per unit of underlying. cp: "C" or "P". r and q continuously compounded, T in years, v = volatility.
+// vega per 1.00 of vol, theta per year, rho per 1.00 of rate (scaled for display).
+function bsm(cp, S_, K, T, r, q, v) {
+  if (!(S_ > 0) || !(K > 0) || !(v > 0)) return null;
+  if (T <= 1e-8) {
+    const iv = cp === "C" ? Math.max(S_ - K, 0) : Math.max(K - S_, 0), itm = cp === "C" ? S_ > K : K > S_;
+    return { price: iv, delta: itm ? (cp === "C" ? 1 : -1) : 0, gamma: 0, vega: 0, theta: 0, rho: 0, d1: NaN, d2: NaN, pitm: itm ? 1 : 0 };
+  }
+  const sT = Math.sqrt(T), d1 = (Math.log(S_ / K) + (r - q + v * v / 2) * T) / (v * sT), d2 = d1 - v * sT;
+  const dq = Math.exp(-q * T), dr = Math.exp(-r * T), nd1 = npdf(d1);
+  const gamma = dq * nd1 / (S_ * v * sT), vega = S_ * dq * nd1 * sT;
+  if (cp === "C") return { price: S_ * dq * N(d1) - K * dr * N(d2), delta: dq * N(d1), gamma, vega, d1, d2, pitm: N(d2),
+    theta: -S_ * dq * nd1 * v / (2 * sT) - r * K * dr * N(d2) + q * S_ * dq * N(d1), rho: K * T * dr * N(d2) };
+  return { price: K * dr * N(-d2) - S_ * dq * N(-d1), delta: -dq * N(-d1), gamma, vega, d1, d2, pitm: N(-d2),
+    theta: -S_ * dq * nd1 * v / (2 * sT) + r * K * dr * N(-d2) - q * S_ * dq * N(-d1), rho: -K * T * dr * N(-d2) };
+}
+// Implied volatility from a market price: Newton steps, bisection when Newton leaves the bracket.
+function impliedVol(cp, price, S_, K, T, r, q) {
+  const lo0 = bsm(cp, S_, K, T, r, q, 1e-4), hi0 = bsm(cp, S_, K, T, r, q, 5);
+  if (!lo0 || !(price > lo0.price - 1e-9) || !(price < hi0.price)) return NaN;
+  let lo = 1e-4, hi = 5, v = 0.3;
+  for (let i = 0; i < 100; i++) {
+    const b = bsm(cp, S_, K, T, r, q, v), f = b.price - price;
+    if (Math.abs(f) < 1e-8) return v;
+    if (f > 0) hi = v; else lo = v;
+    let nv = b.vega > 1e-8 ? v - f / b.vega : NaN;
+    if (!(nv > lo && nv < hi)) nv = (lo + hi) / 2;
+    v = nv;
+  }
+  return v;
+}
+// FRED Treasury yields are bond-equivalent (semiannual); the model wants continuous compounding.
+const toCont = y => 2 * Math.log(1 + y / 2);
+const thirdFriday = (y, m) => { const d = new Date(Date.UTC(y, m, 1)); const off = (5 - d.getUTCDay() + 7) % 7; return new Date(Date.UTC(y, m, 1 + off + 14)); };
+const defaultExpiry = mo => { const t = today(); return thirdFriday(t.getUTCFullYear(), t.getUTCMonth() + (mo || 3)); };
+const roundStrike = s => { const st = s >= 500 ? 10 : s >= 100 ? 5 : s >= 25 ? 1 : s >= 5 ? .5 : .1; return Math.round(s / st) * st; };
+
+// =====================================================================================================
+// WACC: weighted average cost of capital
+// =====================================================================================================
+async function WACC(t) {
+  frame(grp("EQUITY") + fld("E", "Market value of equity", "$M", "Market capitalisation") + fld("beta", "Equity beta (β)", "", "Levered beta of the stock") +
+    rfBlock("10Y") + grp("PREMIUMS") + fld("erp", "Equity risk premium", "%", "E(Rm) − Rf: an assumption; change it") + fld("crp", "Country risk premium", "%", "Added to the CAPM cost of equity (#146); 0 for a US company") +
+    grp("DEBT") + fld("D", "Debt (book value)", "$M", "Total debt; book value stands in for market value") + fld("kd", "Pre-tax cost of debt", "%", "Yield on the company's debt") +
+    fld("tax", "Marginal tax rate", "%", "Effective rate from the 10-K when available") +
+    grp("PREFERRED STOCK") + fld("Pv", "Preferred stock", "$M") + fld("kps", "Cost of preferred", "%", "Preferred dividend ÷ preferred price (#140)"));
+  setv("E", "", "ENTER"); setv("beta", 1, "DEFAULT", 2); fillRf(); setv("erp", 5, "ASSUMPTION", 2); setv("crp", 0, "", 2);
+  setv("D", 0, "ENTER", 0); setv("kd", (pv_("rf") + .015) * 100, "RF + 150 BP", 2); setv("tax", 21, "US STATUTORY", 1); setv("Pv", 0, "", 0); setv("kps", 0, "", 2);
+  const dataNotes = [];
+  let filing = null;
+  recalc = () => {
+    const E = val("E"), D = val("D") || 0, P = val("Pv") || 0, b = val("beta"), rf = pv_("rf"), erp = pv_("erp"), crp = pv_("crp") || 0;
+    if (!ED.has("kd") && $("kd_t").textContent.startsWith("RF")) setv("kd", (rf + .015) * 100, "RF + 150 BP", 2);
+    const kd = pv_("kd"), t_ = pv_("tax"), kps = pv_("kps") || 0;
+    if (!(E > 0) || !ok(b) || !ok(rf) || !ok(erp) || !ok(kd) || !ok(t_)) return out('<div class="note">Enter the market value of equity, beta, the rates and the tax rate.</div>');
+    const ke = rf + b * erp + crp, kdat = kd * (1 - t_), V = E + D + P, wE = E / V, wD = D / V, wP = P / V;
+    const wacc = wD * kdat + wP * kps + wE * ke;
+    const bA = b / (1 + (1 - t_) * D / E);
+    const C = [["Equity", wE, ke, "var(--s1)"], ["Debt (after tax)", wD, kdat, "var(--s2)"], ["Preferred", wP, kps, "#8a8a8a"]].filter(x => x[1] > 0);
+    let h = tiles([["WACC (#138)", pc(wacc), true, "wd·kd(1−t) + wps·kps + wce·kce"], ["COST OF EQUITY (CAPM #141)", pc(ke), false, "Rf + β × ERP" + (crp ? " + CRP (#146)" : "")],
+      ["AFTER-TAX COST OF DEBT (#139)", pc(kdat)], ["DEBT / CAPITAL", pc(wD, 1)], ["DEBT / EQUITY", num(D / E, 2) + "×"], ["ASSET BETA (#144)", num(bA, 2), false, "β ÷ [1 + (1 − t)·D/E]: business risk without leverage"]]);
+    h += '<div class="grp">CONTRIBUTION TO WACC</div><div class="stack">' + C.map(([n, w, k, c]) =>
+      '<span style="flex:' + (w * k) + ";background:" + c + '" data-tip="<b>' + n + "</b> " + pc(w, 1) + " × " + pc(k) + " = " + pc(w * k) + '"></span>').join("") + "</div>" +
+      '<div class="legend">' + C.map(([n, , , c]) => '<span style="--c:' + c + '">' + n + "</span>").join("") + "</div>";
+    h += '<table><tr><th class="l">COMPONENT</th><th>VALUE</th><th>WEIGHT</th><th>COST</th><th>CONTRIBUTION</th></tr>' +
+      [["Equity", E, wE, ke], ["Debt (after tax)", D, wD, kdat], ["Preferred", P, wP, kps]].map(([n, v, w, k]) => '<tr><td class="l">' + n + "</td><td>" + mil(v) + "</td><td>" + pc(w, 1) + "</td><td>" + pc(k) + "</td><td>" + pc(w * k) + "</td></tr>").join("") +
+      '<tr class="tot"><td class="l">Total</td><td>' + mil(V) + "</td><td>100.0%</td><td></td><td>" + pc(wacc) + "</td></tr></table>";
+    // Sensitivity: beta × equity risk premium
+    const bs = [-.3, -.15, 0, .15, .3].map(x => b + x), es = [-.01, -.005, 0, .005, .01].map(x => erp + x);
+    h += '<div class="grp">SENSITIVITY · WACC BY BETA AND EQUITY RISK PREMIUM</div><div class="wide"><table><tr><th class="l">β \\ ERP</th>' + es.map(e => "<th>" + pc(e, 1) + "</th>").join("") + "</tr>" +
+      bs.map((bb, i) => '<tr><td class="l">' + num(bb, 2) + "</td>" + es.map((e, j) => '<td class="' + (i === 2 && j === 2 ? "hl" : "") + '">' + pc(wD * kdat + wP * kps + wE * (rf + bb * e + crp)) + "</td>").join("") + "</tr>").join("") + "</table></div>";
+    if (dataNotes.length) h += '<div class="note">' + dataNotes.join("<br>") + "</div>";
+    out(h);
+  };
+  src("Theory: " + CFA("Corporate Issuers, cost of capital") + ", " + BOOK("#138–141, #144, #146") + ". " + curveSrc() + (t ? ". Company data: " + FH + " (profile, metrics) and SEC 10-K figures" : ""));
+  recalc();
+  if (!t) return;
+  setStatus("LOADING");
+  const [p, m, y] = await Promise.all([settle(profile(t)), settle(metric(t)), settle(sec10K(t))]);
+  setStatus("");
+  if (p && ok(p.marketCapitalization)) setv("E", p.marketCapitalization, "FINNHUB MKT CAP", 0);
+  if (m && ok(m.beta)) setv("beta", m.beta, "FINNHUB BETA", 2);
+  const Y = (y || []).map(r => Object.assign({ r }, std(r.m)));
+  filing = Y[0] && Y[0].r;
+  // Debt: latest quarter (debt/equity × book equity) when Finnhub has it, else the last 10-K.
+  const shares = p && p.shareOutstanding, de = m && m["totalDebt/totalEquityQuarterly"], bvps = m && m.bookValuePerShareQuarterly;
+  if (ok(de) && ok(bvps) && ok(shares) && bvps > 0) setv("D", de * bvps * shares, "FINNHUB LATEST Q", 0);
+  else if (Y[0] && ok(Y[0].debt)) setv("D", Y[0].debt / 1e6, "10-K FY" + filing.year, 0);
+  if (Y[0] && ok(Y[0].tax) && ok(Y[0].ebt) && Y[0].ebt > 0) { const tr = Y[0].tax / Y[0].ebt; if (tr >= 0 && tr <= .5) setv("tax", tr * 100, "10-K EFFECTIVE", 1); }
+  // Cost of debt: interest expense ÷ average debt from the 10-K, when that looks like a yield; else Rf + 150 bp.
+  const avgD = Y[0] && ok(Y[0].debt) ? (Y[1] && ok(Y[1].debt) ? (Y[0].debt + Y[1].debt) / 2 : Y[0].debt) : null;
+  const kdi = Y[0] && ok(Y[0].int) && avgD > 0 ? Y[0].int / avgD : null;
+  if (ok(kdi) && kdi > .005 && kdi < .2) setv("kd", kdi * 100, "10-K INTEREST/DEBT", 2);
+  else { setv("kd", (pv_("rf") + .015) * 100, "RF + 150 BP", 2); dataNotes.push("Pre-tax cost of debt defaults to the risk-free rate + 150 bp (no usable interest expense in the 10-K). Use the yield on the company's bonds if you have it."); }
+  if (!p || !ok(p.marketCapitalization)) dataNotes.push("Finnhub returned no market capitalisation: enter it.");
+  src("Theory: " + CFA("Corporate Issuers, cost of capital") + ", " + BOOK("#138–141, #144, #146") + ". " + curveSrc() + ". Company data: " + FH + " (stock/profile2, stock/metric)" +
+    (filing ? ", " + filingLink(filing) + " filed " + esc(filing.filed) + " via Finnhub" : "") + ". Book debt stands in for market value.");
+  recalc();
+}
+
+// =====================================================================================================
+// DDM: dividend discount model (Gordon growth and two-stage)
+// =====================================================================================================
+async function DDM(t) {
+  frame(grp("MARKET") + fld("P0", "Share price", "$", "Current price") +
+    grp("DIVIDEND", seg("dsrc", [["FY", "FY", "Dividends per share, last fiscal year"], ["TTM", "TTM", "Trailing twelve months"], ["IND", "IND", "Indicated annual rate"]], "FY")) +
+    fld("D0", "Dividend per share (D0)", "$", "Last annual dividend; D1 = D0 × (1 + g)") +
+    rfBlock("10Y") + grp("REQUIRED RETURN") + fld("beta", "Beta (β)", "") + fld("erp", "Equity risk premium", "%", "An assumption; change it") +
+    fld("k", "Required return (k)", "%", "CAPM unless you type your own") +
+    grp("GROWTH", seg("model", [["GGM", "GORDON", "One constant growth rate (#142)"], ["2S", "TWO-STAGE", "High growth for n years, then a stable rate (#168)"]], "2S")) +
+    fld("gH", "High growth (stage 1)", "%", "Dividend growth for the first n years") + fld("n", "Stage-1 years (n)", "yrs") +
+    fld("g", "Stable growth (g)", "%", "Long-run rate: must stay below k; the long-run nominal economy is a ceiling"));
+  setv("P0", "", "ENTER"); setv("D0", "", "ENTER"); setv("beta", 1, "DEFAULT", 2); fillRf(); setv("erp", 5, "ASSUMPTION", 2);
+  setv("gH", 8, "DEFAULT", 2); setv("n", 5, "DEFAULT", 0);
+  const D = {};
+  segHooks.dsrc = v => { if (ok(D[v])) setv("D0", D[v], "FINNHUB " + v, 4, true); };
+  let refs = "";
+  recalc = () => {
+    const rf = pv_("rf"), b = val("beta"), erp = pv_("erp");
+    if (ok(rf) && ok(b) && ok(erp) && !ED.has("k")) setv("k", (rf + b * erp) * 100, "CAPM", 2);
+    if (!ED.has("g") && ok(rf)) setv("g", Math.min(rf, pv_("k") - .01) * 100, "≈ RF (CAP)", 2);
+    const P0 = val("P0"), D0 = val("D0"), k = pv_("k"), g = pv_("g"), gH = pv_("gH"), n = Math.round(val("n")), two = SEG.model === "2S";
+    $("gH").disabled = $("n").disabled = !two;
+    if (!(D0 > 0)) return out(refs + '<div class="note">' + (D0 === 0 ? "<b>" + esc(LB) + "</b> pays no dividend: a dividend discount model does not apply. Free cash flow to equity (#169) is the usual route." : "Enter the dividend per share.") + "</div>");
+    if (!ok(k) || !ok(g)) return out('<div class="note">Enter the required return and growth.</div>');
+    if (g >= k) return out(refs + '<div class="warn">Stable growth must be below the required return (g < k), or the value is infinite.</div>');
+    const value = (k_, g_) => {
+      if (g_ >= k_) return NaN;
+      if (!two) return D0 * (1 + g_) / (k_ - g_);
+      let v = 0, Dt = D0;
+      for (let i = 1; i <= n; i++) { Dt *= 1 + gH; v += Dt / Math.pow(1 + k_, i); }
+      return v + Dt * (1 + g_) / (k_ - g_) / Math.pow(1 + k_, n);
+    };
+    const V = value(k, g), D1 = D0 * (1 + (two && n > 0 ? gH : g));
+    let h = tiles([["INTRINSIC VALUE", "$" + num(V), true, two ? "Two-stage DDM (#168)" : "Gordon growth: D1 ÷ (k − g) (#142)"],
+      ["PRICE", ok(P0) ? "$" + num(P0) : "—"], ["UPSIDE", ok(P0) && P0 > 0 ? sg(V / P0 - 1, x => pc(x, 1)) : "—"], ["D1", "$" + num(D1, 4)],
+      ["DIVIDEND YIELD (D0/P)", ok(P0) && P0 > 0 ? pc(D0 / P0) : "—"],
+      ["IMPLIED k (GORDON)", ok(P0) && P0 > 0 ? pc(D0 * (1 + g) / P0 + g) : "—", false, "D1 ÷ P0 + g: the return the price implies at growth g"],
+      ["IMPLIED g (GORDON)", ok(P0) && P0 > 0 ? pc((k * P0 - D0) / (P0 + D0)) : "—", false, "Growth the price implies at return k"]]);
+    if (two) {
+      let Dt = D0, rows = "", pvs = 0;
+      for (let i = 1; i <= n; i++) { Dt *= 1 + gH; const pv = Dt / Math.pow(1 + k, i); pvs += pv; rows += "<tr><td class=\"l\">" + i + "</td><td>" + num(Dt, 4) + "</td><td>" + num(1 / Math.pow(1 + k, i), 4) + "</td><td>" + num(pv, 4) + "</td></tr>"; }
+      const Pn = Dt * (1 + g) / (k - g), pvT = Pn / Math.pow(1 + k, n);
+      rows += '<tr class="sub"><td class="l">P' + n + " = D" + (n + 1) + " ÷ (k − g)</td><td>" + num(Pn, 2) + "</td><td>" + num(1 / Math.pow(1 + k, n), 4) + "</td><td>" + num(pvT, 2) + "</td></tr>";
+      h += '<div class="grp">DIVIDEND SCHEDULE · TERMINAL VALUE IS ' + pc(pvT / V, 0) + ' OF THE TOTAL</div><table><tr><th class="l">YEAR</th><th>DIVIDEND</th><th>DISCOUNT FACTOR</th><th>PRESENT VALUE</th></tr>' + rows +
+        '<tr class="tot"><td class="l">Value</td><td></td><td></td><td>' + num(pvs + pvT, 2) + "</td></tr></table>";
+    }
+    const ks = [-.01, -.005, 0, .005, .01].map(x => k + x), gs = [-.01, -.005, 0, .005, .01].map(x => g + x);
+    h += '<div class="grp">SENSITIVITY · VALUE BY REQUIRED RETURN AND STABLE GROWTH</div><div class="wide"><table><tr><th class="l">k \\ g</th>' + gs.map(x => "<th>" + pc(x, 1) + "</th>").join("") + "</tr>" +
+      ks.map((kk, i) => '<tr><td class="l">' + pc(kk, 1) + "</td>" + gs.map((gg, j) => {
+        const v = value(kk, gg), cl = i === 2 && j === 2 ? "hl" : ok(P0) && ok(v) ? (v > P0 ? "up" : "dn") : "";
+        return '<td class="' + cl + '">' + (ok(v) ? num(v) : "—") + "</td>"; }).join("") + "</tr>").join("") + "</table></div>";
+    out(refs + h + (ok(P0) ? '<div class="note">Green: value above today\'s price; red: below.</div>' : ""));
+  };
+  const theory = () => "Theory: " + CFA("Equity Investments, equity valuation: concepts and basic tools") + ", " + BOOK("#129, #141, #142, #168") + ". " + curveSrc();
+  src(theory());
+  recalc();
+  if (!t) return;
+  setStatus("LOADING");
+  const [q, m] = await Promise.all([settle(quote(t)), settle(metric(t))]);
+  setStatus("");
+  if (q && q.c > 0) setv("P0", q.c, "FINNHUB QUOTE", 2);
+  if (m) {
+    D.FY = m.dividendPerShareAnnual; D.TTM = m.dividendPerShareTTM; D.IND = m.dividendIndicatedAnnual;
+    const first = ["FY", "TTM", "IND"].find(x => ok(D[x]));
+    if (first) { setSeg("dsrc", first); setv("D0", D[first], "FINNHUB " + first, 4); }
+    if (ok(m.beta)) setv("beta", m.beta, "FINNHUB BETA", 2);
+    if (ok(m.dividendGrowthRate5Y)) setv("gH", clamp(m.dividendGrowthRate5Y, 0, 30), "FINNHUB 5Y DPS GROWTH", 2);
+    // Sustainable growth (#129): retention × ROE, with payout = DPS ÷ EPS for the same fiscal year.
+    const pay = ok(m.dividendPerShareAnnual) && m.epsAnnual > 0 ? m.dividendPerShareAnnual / m.epsAnnual : null, roe = ok(m.roeRfy) ? m.roeRfy / 100 : null;
+    const ds = ["FY", "TTM", "IND"].filter(x => ok(D[x])).map(x => x + " $" + num(D[x], 4)).join(" · ");
+    refs = tiles([["SUSTAINABLE g (#129)", ok(pay) && ok(roe) ? pc((1 - pay) * roe) : "—", false, "Retention rate × ROE (last fiscal year)"],
+      ["PAYOUT (FY)", ok(pay) ? pc(pay, 1) : "—"], ["ROE (FY)", ok(roe) ? pc(roe, 1) : "—"], ["DPS FINNHUB", ds || "—", false, "Finnhub's three dividend figures: they can disagree"]]);
+  }
+  src(theory() + ". Company data: " + FH + " (quote, stock/metric). Finnhub's FY, TTM and indicated dividends can disagree: pick the one that fits.");
+  recalc();
+}
+
+// =====================================================================================================
+// OVME: option valuation, Black-Scholes-Merton with continuous dividend yield, and Greeks
+// =====================================================================================================
+async function OVME(t) {
+  frame(grp("UNDERLYING") + fld("S", "Spot price", "$") + fld("q", "Dividend yield (q)", "%", "Continuous dividend yield") +
+    grp("OPTION") + fld("K", "Strike", "$") + dateFld("exp", "Expiry", "Days to expiry use actual/365") +
+    fld("vol", "Volatility (σ)", "%", "Annualised; prefilled with 3-month realised volatility, not implied") +
+    fld("r", "Risk-free rate (r)", "%", "Treasury yield at the option's maturity, converted to continuous compounding") +
+    grp("MARKET PRICES (OPTIONAL)") + fld("mC", "Call price", "$", "Enter a quoted price to solve its implied volatility") + fld("mP", "Put price", "$") +
+    grp("CHART", seg("cp", [["C", "CALL"], ["P", "PUT"]], "C")) + '<div class="line">' + seg("gk", ["VALUE", "DELTA", "GAMMA", "VEGA", "THETA"], "VALUE") + "</div>" +
+    '<div class="line"><a class="btn" id="toOSA" data-tip="Add this option to the OSA option scenario panel">ADD TO OSA ›</a></div>');
+  setv("S", "", "ENTER"); setv("q", 0, "", 2); setv("vol", 30, "DEFAULT", 2);
+  $("exp").value = iso(defaultExpiry(3)); $("exp_t").textContent = "3RD FRI";
+  let tagR = "";
+  const inputs = () => {
+    const exp = parseDate($("exp").value), T = exp ? Math.max(0, days(today(), exp)) / 365 : NaN;
+    if (!ED.has("r") && ok(T)) {
+      const c = curveAt(Math.max(T, 1 / 12));
+      if (c) { setv("r", toCont(c.v) * 100, c.lab + " CC", 3); tagR = c.lab; } else setv("r", 4, "NO CURVE · ASSUMED", 3);
+    }
+    return { S_: val("S"), K: val("K"), T, r: pv_("r"), q: pv_("q") || 0, v: pv_("vol"), exp };
+  };
+  recalc = () => {
+    const { S_, K, T, r, q, v, exp } = inputs();
+    if (S_ > 0 && !ED.has("K") && !$("K").value) return setv("K", roundStrike(S_), "ATM", 2), recalc();
+    if (!(S_ > 0) || !(K > 0) || !ok(T) || !(v > 0) || !ok(r)) return out('<div class="note">Enter spot, strike, expiry, volatility and rate.</div>');
+    const c = bsm("C", S_, K, T, r, q, v), p = bsm("P", S_, K, T, r, q, v);
+    const fwd = S_ * Math.exp((r - q) * T), lhs = c.price + K * Math.exp(-r * T), rhs = p.price + S_ * Math.exp(-q * T);
+    const mC = val("mC"), mP = val("mP"), ivC = mC > 0 ? impliedVol("C", mC, S_, K, T, r, q) : NaN, ivP = mP > 0 ? impliedVol("P", mP, S_, K, T, r, q) : NaN;
+    const row = (l, a, b, tipT) => '<tr' + (tipT ? ' data-tip="' + esc(tipT) + '"' : "") + '><td class="l">' + l + "</td><td>" + a + "</td><td>" + b + "</td></tr>";
+    let h = tiles([["CALL", "$" + num(c.price, 4), true], ["PUT", "$" + num(p.price, 4), true], ["DAYS TO EXPIRY", num(T * 365, 0)], ["FORWARD", "$" + num(fwd)],
+      ["MONEYNESS K/S", num(K / S_ * 100, 1) + "%"], ["d1 · d2", T > 0 ? num(c.d1, 3) + " · " + num(c.d2, 3) : "—"]]);
+    h += '<table><tr><th class="l">PER SHARE</th><th>CALL</th><th>PUT</th></tr>' +
+      row("Value", num(c.price, 4), num(p.price, 4)) + row("Premium % of spot", pc(c.price / S_), pc(p.price / S_)) +
+      row("Intrinsic value (#194, #195)", num(Math.max(S_ - K, 0), 4), num(Math.max(K - S_, 0), 4)) +
+      row("Time value (#196)", num(c.price - Math.max(S_ - K, 0), 4), num(p.price - Math.max(K - S_, 0), 4)) +
+      row("Delta", num(c.delta, 4), num(p.delta, 4), "Change in value for a $1 move in the underlying") +
+      row("Gamma", num(c.gamma, 5), num(p.gamma, 5), "Change in delta for a $1 move") +
+      row("Vega (1 vol pt)", num(c.vega / 100, 4), num(p.vega / 100, 4), "Change in value for +1 point of volatility") +
+      row("Theta (1 day)", num(c.theta / 365, 4), num(p.theta / 365, 4), "Value lost per calendar day, other things equal") +
+      row("Rho (1%)", num(c.rho / 100, 4), num(p.rho / 100, 4), "Change in value for +1% in the rate") +
+      row("Risk-neutral P(in the money)", pc(c.pitm, 1), pc(p.pitm, 1), "N(d2) for the call, N(−d2) for the put") +
+      (mC > 0 || mP > 0 ? row("Implied volatility (market price)", mC > 0 ? (ok(ivC) ? pc(ivC) : "out of range") : "—", mP > 0 ? (ok(ivP) ? pc(ivP) : "out of range") : "—") : "") + "</table>";
+    // Put-call parity (#197), with the dividend yield: C + K·e^(−rT) = P + S·e^(−qT)
+    const pc_ = (mC > 0 && mP > 0) ? (mC + K * Math.exp(-r * T)) - (mP + S_ * Math.exp(-q * T)) : null;
+    h += '<div class="grp">PUT-CALL PARITY (#197)</div><table><tr><th class="l"></th><th>C + K·e<sup>−rT</sup></th><th>P + S·e<sup>−qT</sup></th><th>GAP</th></tr>' +
+      '<tr><td class="l">Model</td><td>' + num(lhs, 4) + "</td><td>" + num(rhs, 4) + "</td><td>" + num(lhs - rhs, 6) + "</td></tr>" +
+      (pc_ != null ? '<tr><td class="l">Market prices</td><td>' + num(mC + K * Math.exp(-r * T), 4) + "</td><td>" + num(mP + S_ * Math.exp(-q * T), 4) + '</td><td class="' + (Math.abs(pc_) > .01 * S_ / 100 ? "am" : "") + '">' + sg(pc_, x => num(x, 4)) + "</td></tr>" : "") + "</table>";
+    // Chart: the chosen measure across spot, today and at expiry
+    const cp = SEG.cp, gk = SEG.gk, f = { VALUE: b => b.price, DELTA: b => b.delta, GAMMA: b => b.gamma, VEGA: b => b.vega / 100, THETA: b => b.theta / 365 }[gk];
+    const xs = []; for (let i = 0; i <= 80; i++) xs.push(S_ * (.6 + .8 * i / 80));
+    const now = xs.map(x => [x, f(bsm(cp, x, K, T, r, q, v))]);
+    const ser = [{ name: (cp === "C" ? "CALL " : "PUT ") + gk + " TODAY", pts: now, c: "var(--s1)" }];
+    if (gk === "VALUE" || gk === "DELTA") ser.push({ name: "AT EXPIRY", pts: xs.map(x => [x, f(bsm(cp, x, K, 0, r, q, v))]), c: "var(--s2)", dash: true });
+    h += '<div class="grp">' + (cp === "C" ? "CALL" : "PUT") + " " + gk + " ACROSS SPOT</div>" +
+      lineChart("ov", ser, { xl: "SPOT", xf: x => num(x, x < 20 ? 1 : 0), yf: y => num(y, Math.abs(y) < 1 ? 3 : 2), vline: [K, "K " + num(K, 2)],
+        dots: [{ x: S_, y: f(cp === "C" ? c : p), label: "<b>SPOT " + num(S_) + "</b><br>" + gk + " " + num(f(cp === "C" ? c : p), 4), c: "var(--amber)" }] });
+    h += '<div class="note">European exercise; the model assumes constant volatility and rates. US single-stock options are American: early exercise can make a put (or a call before a dividend) worth more than this.' +
+      " Related: options modelling and volatility surfaces applied to open-auction media pricing.</div>";
+    out(h);
+  };
+  $("exp").addEventListener("change", () => { $("exp_t").textContent = "INPUT"; $("exp_t").className = "tag ed"; recalc(); });
+  $("toOSA").onclick = () => {
+    const { S_, K, v, q, exp } = inputs();
+    if (!(S_ > 0) || !(K > 0) || !exp) return setStatus("ENTER SPOT, STRIKE AND EXPIRY FIRST");
+    const st = ls.get(OSA_KEY, { pos: [] });
+    st.pos.push({ s: S || "", lb: S ? LB : "UNDERLYING", cp: SEG.cp, k: K, exp: iso(exp), qty: 1, m: 100, spot: S_, vol: v * 100, q: q * 100 });
+    ls.set(OSA_KEY, st);
+    setStatus("ADDED TO OSA");
+    runInTerminal("OSA");
+  };
+  const theory = () => "Model: Black-Scholes " + BS73 + " with a continuous dividend yield " + M73 + ". Intrinsic and time value, put-call parity: " + CFA("Derivatives, pricing and valuation of options") + ", " + BOOK("#194–197") + ". " + curveSrc();
+  src(theory());
+  recalc();
+  if (!t) return;
+  setStatus("LOADING");
+  const [qq, m] = await Promise.all([settle(quote(t)), settle(metric(t))]);
+  setStatus("");
+  if (qq && qq.c > 0) setv("S", qq.c, "FINNHUB QUOTE", 2);
+  if (m && ok(m["3MonthADReturnStd"])) setv("vol", m["3MonthADReturnStd"], "3M REALISED (FINNHUB)", 2);
+  if (m && ok(m.currentDividendYieldTTM)) setv("q", m.currentDividendYieldTTM, "FINNHUB DIV YIELD", 2);
+  src(theory() + ". Spot, realised volatility and dividend yield: " + FH + " (quote, stock/metric). No option chain on the free plan: enter quoted prices to get implied volatility.");
+  recalc();
+}
+
+// =====================================================================================================
+// OSA: option scenario analysis for a book of positions (OVME's model on each line)
+// =====================================================================================================
+const OSA_KEY = "mt-osa-v1";
+async function OSA() {
+  let st = ls.get(OSA_KEY, { pos: [], hz: 0 });
+  if (!Array.isArray(st.pos)) st.pos = [];
+  const save = () => { if (!ls.set(OSA_KEY, st)) setStatus("NOT SAVED: BROWSER STORAGE IS OFF"); };
+  $("view").innerHTML = '<div class="grp">POSITIONS<span class="r"><input class="srch" id="addq" placeholder="+ ADD POSITION: TYPE AN UNDERLYING"><button id="refresh" data-tip="Refresh spots, realised volatility and dividend yields from Finnhub (US listings)">REFRESH SPOTS</button></span></div>' +
+    '<div class="wide" id="tbl"></div><div id="res"></div>';
+  const T_ = p => { const e = parseDate(p.exp); return e ? Math.max(0, days(today(), e)) / 365 : 0; };
+  const rate = T => { const c = curveAt(Math.max(T, 1 / 12)); return c ? toCont(c.v) : .04; };
+  // Value and Greeks of one line in dollars, with optional shocks: ds = spot change (decimal), dv = vol points, dt = days forward
+  function line(p, ds, dv, dt) {
+    const S_ = p.spot * (1 + (ds || 0)), n = (+p.qty || 0) * (p.cp === "S" ? 1 : (+p.m || 100));
+    if (p.cp === "S") return { v: S_ * n, d: n, dd: S_ * n, g: 0, vg: 0, th: 0, rh: 0, px: S_ };
+    const T = Math.max(0, T_(p) - (dt || 0) / 365), b = bsm(p.cp, S_, +p.k, T, rate(T), (+p.q || 0) / 100, Math.max(.0001, ((+p.vol || 0) + (dv || 0)) / 100));
+    if (!b) return null;
+    return { v: b.price * n, px: b.price, d: b.delta * n, dd: b.delta * S_ * n, g: b.gamma * S_ * S_ / 100 * n, vg: b.vega / 100 * n, th: b.theta / 365 * n, rh: b.rho / 100 * n };
+  }
+  const cell = (i, k, v, w) => '<td><input data-i="' + i + '" data-k="' + k + '" value="' + esc(v) + '" style="width:' + (w || 64) + 'px"' + (k === "exp" ? ' type="date"' : ' inputmode="decimal"') + "></td>";
+  function table() {
+    if (!st.pos.length) { $("tbl").innerHTML = '<div class="note">No positions yet. Type an underlying above (e.g. <b>NVDA</b>), or price an option in <b>OVME</b> and press ADD TO OSA. Quantity is in contracts (negative = short); STOCK lines are in shares.</div>'; return; }
+    let h = '<table><tr><th class="l">UNDERLYING</th><th class="l">TYPE</th><th>STRIKE</th><th>EXPIRY</th><th>QTY</th><th>MULT</th><th>SPOT</th><th>VOL %</th><th>DIV %</th>' +
+      "<th>PRICE</th><th>VALUE $</th><th>DELTA $</th><th>GAMMA $/1%</th><th>VEGA $/PT</th><th>THETA $/DAY</th><th></th></tr>";
+    st.pos.forEach((p, i) => {
+      const opt = p.cp !== "S";
+      h += '<tr><td class="l am">' + esc(p.lb) + '</td><td class="l"><select data-i="' + i + '" data-k="cp">' + [["C", "CALL"], ["P", "PUT"], ["S", "STOCK"]].map(([k, l]) => '<option value="' + k + '"' + (p.cp === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></td>" +
+        (opt ? cell(i, "k", p.k) + cell(i, "exp", p.exp, 118) : '<td class="dim">—</td><td class="dim">—</td>') + cell(i, "qty", p.qty, 54) + (opt ? cell(i, "m", p.m, 44) : '<td class="dim">1</td>') +
+        cell(i, "spot", p.spot) + (opt ? cell(i, "vol", p.vol, 50) + cell(i, "q", p.q, 44) : '<td class="dim">—</td><td class="dim">—</td>') +
+        ["px", "v", "dd", "g", "vg", "th"].map(k => '<td id="o' + i + k + '"></td>').join("") + '<td><a class="btn" data-del="' + i + '" data-tip="Remove">×</a></td></tr>';
+    });
+    h += '<tr class="tot"><td class="l" colspan="10">BOOK</td>' + ["v", "dd", "g", "vg", "th"].map(k => '<td id="tot' + k + '"></td>').join("") + "<td></td></tr></table>";
+    $("tbl").innerHTML = h;
+  }
+  recalc = () => {
+    let tot = { v: 0, dd: 0, g: 0, vg: 0, th: 0, rh: 0 }, bad = 0;
+    st.pos.forEach((p, i) => {
+      const r = line(p);
+      if (!r) { bad++; ["px", "v", "dd", "g", "vg", "th"].forEach(k => { const el = $("o" + i + k); if (el) el.textContent = "—"; }); return; }
+      Object.keys(tot).forEach(k => tot[k] += r[k]);
+      const f = { px: num(r.px, 2), v: num(r.v, 0), dd: num(r.dd, 0), g: num(r.g, 0), vg: num(r.vg, 0), th: num(r.th, 0) };
+      Object.entries(f).forEach(([k, s]) => { const el = $("o" + i + k); if (el) el.textContent = s; });
+    });
+    ["v", "dd", "g", "vg", "th"].forEach(k => { const el = $("tot" + k); if (el) el.textContent = num(tot[k], 0); });
+    if (!st.pos.length) return $("res").innerHTML = "";
+    const hz = +st.hz || 0;
+    let h = tiles([["BOOK VALUE", "$" + num(tot.v, 0), true], ["DELTA $", num(tot.dd, 0), false, "Dollar exposure to a 1% move ×100: Σ Δ·S·qty·mult"],
+      ["GAMMA $ PER 1%", num(tot.g, 0), false, "Change in dollar delta for a 1% move: Σ Γ·S²/100·qty·mult"], ["VEGA $ PER VOL PT", num(tot.vg, 0)],
+      ["THETA $ PER DAY", sg(tot.th, x => num(x, 0))], ["RHO $ PER 1%", num(tot.rh, 0)]]);
+    // Scenario grid: every underlying moved by the same %, volatility shifted, optionally days forward
+    const dS = [-.2, -.1, -.05, -.02, 0, .02, .05, .1, .2], dV = [10, 5, 0, -5, -10];
+    h += '<div class="grp">P&L SCENARIOS · SPOT MOVE × VOLATILITY SHIFT<span class="r">HORIZON ' + seg("hz", [["0", "NOW"], ["1", "+1D"], ["7", "+1W"], ["30", "+1M"]], String(hz)) + "</span></div>" +
+      '<div class="wide"><table><tr><th class="l">VOL \\ SPOT</th>' + dS.map(s => "<th>" + (s > 0 ? "+" : "") + num(s * 100, 0) + "%</th>").join("") + "</tr>" +
+      dV.map(dv => '<tr><td class="l">' + (dv > 0 ? "+" : "") + dv + " PTS</td>" + dS.map(ds => {
+        let v = 0; st.pos.forEach(p => { const r = line(p, ds, dv, hz); if (r) v += r.v; });
+        const pl = v - tot.v;
+        return '<td class="' + (ds === 0 && dv === 0 && !hz ? "hl" : pl > 0.5 ? "up" : pl < -0.5 ? "dn" : "") + '">' + num(pl, 0) + "</td>";
+      }).join("") + "</tr>").join("") + "</table></div>";
+    // Payoff-style chart: book value across a common spot move, now and at the horizon
+    const xs = []; for (let i = 0; i <= 60; i++) xs.push(-.3 + .6 * i / 60);
+    const curve = dt => xs.map(x => { let v = 0; st.pos.forEach(p => { const r = line(p, x, 0, dt); if (r) v += r.v; }); return [x * 100, v - tot.v]; });
+    const exps = st.pos.filter(p => p.cp !== "S").map(p => Math.round(T_(p) * 365)).filter(x => x > 0), first = exps.length ? Math.min(...exps) : 0;
+    const ser = [{ name: "TODAY", pts: curve(0), c: "var(--s1)" }];
+    if (first) ser.push({ name: "AT FIRST EXPIRY (" + first + "D)", pts: curve(first), c: "var(--s2)", dash: true });
+    h += '<div class="grp">BOOK P&L ACROSS A COMMON SPOT MOVE</div>' + lineChart("osa", ser, { xl: "SPOT MOVE", xf: x => (x > 0 ? "+" : "") + num(x, 0) + "%", yf: y => num(y, 0), y0: 0 });
+    h += '<div class="note">Each line is priced with the Black-Scholes-Merton model (European exercise, flat volatility per line); the rate for each expiry comes from the Treasury curve.' +
+      (bad ? " <b>" + bad + " line(s) need a spot, strike, expiry and volatility.</b>" : "") + "</div>";
+    $("res").innerHTML = h;
+  };
+  segHooks.hz = v => { st.hz = +v; save(); };
+  $("tbl").addEventListener("input", e => {
+    const el = e.target, i = +el.dataset.i, k = el.dataset.k;
+    if (!st.pos[i] || !k) return;
+    st.pos[i][k] = k === "exp" ? el.value : parseFloat(el.value);
+    save(); recalc();
+  });
+  $("tbl").addEventListener("change", e => { if (e.target.dataset.k === "cp") { st.pos[+e.target.dataset.i].cp = e.target.value; save(); table(); recalc(); } });
+  $("tbl").addEventListener("click", e => { const d = e.target.closest("[data-del]"); if (d) { st.pos.splice(+d.dataset.del, 1); save(); table(); recalc(); } });
+  async function prefill(p) {
+    const t = usTicker(p.s);
+    if (!t) return;
+    const [qq, m] = await Promise.all([settle(quote(t)), settle(metric(t))]);
+    if (qq && qq.c > 0) p.spot = +qq.c.toFixed(2);
+    if (m && ok(m["3MonthADReturnStd"]) && p.volAuto !== false) p.vol = +m["3MonthADReturnStd"].toFixed(2);
+    if (m && ok(m.currentDividendYieldTTM)) p.q = +m.currentDividendYieldTTM.toFixed(2);
+  }
+  SymSearch.attach($("addq"), { minWidth: 380, onPick: async it => {
+    const lb = (it.tk || "").replace(/_/g, " ") + (/^(NASDAQ|NYSE|AMEX|CBOE)$/.test(it.ex) ? " US" : "");
+    const p = { s: it.s, lb, cp: "C", k: 0, exp: iso(defaultExpiry(1)), qty: 1, m: 100, spot: 0, vol: 30, q: 0 };
+    setStatus("LOADING " + lb);
+    await prefill(p);
+    if (p.spot > 0) p.k = roundStrike(p.spot);
+    st.pos.push(p); save(); table(); recalc(); setStatus(p.spot > 0 ? "" : "ENTER THE SPOT FOR " + lb);
+  } });
+  $("refresh").onclick = async () => { setStatus("REFRESHING"); await Promise.all(st.pos.map(prefill)); save(); table(); recalc(); setStatus(""); };
+  src("Model: Black-Scholes " + BS73 + " with a continuous dividend yield " + M73 + "; scenario revaluation in full, no Greek approximation. " + curveSrc() +
+    ". Spots, 3-month realised volatility and dividend yields: " + FH + " (US listings). Positions are kept in this browser.");
+  table(); recalc();
+}
+
+// =====================================================================================================
+// YAS: fixed-rate bond price, yield, duration, convexity and spread to the Treasury curve
+// =====================================================================================================
+const addMonths = (d, m) => { const y = d.getUTCFullYear(), mo = d.getUTCMonth() + m, day = d.getUTCDate();
+  const last = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate(); return new Date(Date.UTC(y, mo, Math.min(day, last))); };
+const d30 = (a, b) => { let d1 = Math.min(a.getUTCDate(), 30), d2 = b.getUTCDate(); if (d1 === 30 && d2 === 31) d2 = 30;
+  return 360 * (b.getUTCFullYear() - a.getUTCFullYear()) + 30 * (b.getUTCMonth() - a.getUTCMonth()) + (d2 - d1); };
+// Coupon schedule counted back from maturity. Returns per-100 figures for a yield y (decimal, compounded f times a year).
+function bond(settleD, mat, cpn, f, basis) {
+  if (!settleD || !mat || mat <= settleD) return null;
+  const step = 12 / f;
+  let k = 0; while (addMonths(mat, -step * (k + 1)) > settleD) k++;
+  const next = addMonths(mat, -step * k), prev = addMonths(mat, -step * (k + 1)), n = k + 1;
+  const acc = basis === "30/360" ? d30(prev, settleD) / (360 / f) : basis === "ACT/360" ? days(prev, settleD) / 360 * f : basis === "ACT/365" ? days(prev, settleD) / 365 * f : days(prev, settleD) / days(prev, next);
+  const w = basis === "30/360" ? d30(settleD, next) / (360 / f) : days(settleD, next) / days(prev, next);
+  const c = 100 * cpn / f, ai = c * acc;
+  const full = y => { let s = 0; for (let j = 0; j < n; j++) s += (c + (j === n - 1 ? 100 : 0)) / Math.pow(1 + y / f, w + j); return s; };
+  const stats = y => {
+    let P = 0, t1 = 0, t2 = 0;
+    for (let j = 0; j < n; j++) { const tt = w + j, pv = (c + (j === n - 1 ? 100 : 0)) / Math.pow(1 + y / f, tt); P += pv; t1 += tt * pv; t2 += tt * (tt + 1) * pv; }
+    const mac = t1 / P / f;
+    return { full: P, clean: P - ai, mac, mod: mac / (1 + y / f), conv: t2 / (P * Math.pow(1 + y / f, 2) * f * f) };
+  };
+  const yieldOf = clean => {   // solve full(y) = clean + ai
+    const target = clean + ai; let lo = -.5, hi = 2;
+    if (!(full(lo) > target && full(hi) < target)) return NaN;
+    for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (full(m) > target) lo = m; else hi = m; if (hi - lo < 1e-12) break; }
+    return (lo + hi) / 2;
+  };
+  return { n, next, prev, ai, acc, w, full, stats, yieldOf, years: days(settleD, mat) / 365.25 };
+}
+async function YAS() {
+  const saved = ls.get("mt-yas-v1", null);
+  frame(grp("BOND") + dateFld("settle", "Settlement") + dateFld("mat", "Maturity") + fld("cpn", "Coupon", "%") +
+    '<div class="line"><span class="l">FREQ</span>' + seg("freq", [["1", "ANNUAL"], ["2", "SEMI"], ["4", "QTR"], ["12", "MONTHLY"]], "2") + "</div>" +
+    '<div class="line"><span class="l">DAYS</span>' + seg("basis", [["ACT/ACT", "ACT/ACT", "US Treasuries"], ["30/360", "30/360", "US corporates"], ["ACT/360", "ACT/360"], ["ACT/365", "ACT/365"]], "ACT/ACT") + "</div>" +
+    grp("PRICE OR YIELD", seg("solve", [["P", "PRICE → YIELD"], ["Y", "YIELD → PRICE"]], "P")) +
+    fld("px", "Clean price", "/100") + fld("y", "Yield to maturity", "%", "Compounded at the coupon frequency") + fld("face", "Position (face)", "$") +
+    grp("TREASURY TEMPLATE") + '<div class="line" data-tip="Fill the inputs with an on-the-run-style Treasury at today\'s FRED yield">' + seg("ust", [["", "—"], ["2", "2Y"], ["5", "5Y"], ["10", "10Y"], ["30", "30Y"]], "") + "</div>" +
+    grp("BENCHMARK") + '<div class="line">' + seg("bm", [["CURVE", "CURVE", "Treasury curve interpolated at the bond's maturity"], ["2Y", "2Y"], ["5Y", "5Y"], ["10Y", "10Y"], ["30Y", "30Y"]], "CURVE") + "</div>");
+  const T0 = today();
+  $("settle").value = iso(T0); $("mat").value = iso(addMonths(T0, 120));
+  setv("cpn", 4.5, "", 3); setv("px", 100, "", 4); setv("y", "", ""); setv("face", 1000000, "", 0);
+  if (saved) { ["settle", "mat"].forEach(k => { if (saved[k]) $(k).value = saved[k]; }); ["cpn", "px", "y", "face"].forEach(k => { if (ok(saved[k])) $(k).value = saved[k]; });
+    ["freq", "basis", "solve", "bm"].forEach(k => saved[k] && setSeg(k, saved[k])); }
+  ["settle", "mat"].forEach(k => $(k).addEventListener("change", () => { setSeg("ust", ""); recalc(); }));
+  segHooks.ust = v => {
+    if (!v) return;
+    const c = tenorPick(v + "Y"); if (!c) return setStatus("NO TREASURY CURVE");
+    $("settle").value = iso(T0); $("mat").value = iso(addMonths(T0, 12 * +v));
+    setv("cpn", Math.floor(c.v * 800) / 8, "≈ FRED " + c.id, 3, true); setv("y", c.v * 100, "FRED " + c.id + " " + c.d.slice(5), 3, true);
+    setSeg("freq", "2"); setSeg("basis", "ACT/ACT"); setSeg("solve", "Y");
+  };
+  recalc = () => {
+    const f = +SEG.freq, basis = SEG.basis, cpn = pv_("cpn"), sd = parseDate($("settle").value), md = parseDate($("mat").value), face = val("face") || 100;
+    const B = bond(sd, md, cpn, f, basis);
+    ls.set("mt-yas-v1", { settle: $("settle").value, mat: $("mat").value, cpn: val("cpn"), px: val("px"), y: val("y"), face: val("face"), freq: SEG.freq, basis, solve: SEG.solve, bm: SEG.bm });
+    $("px").disabled = SEG.solve === "Y"; $("y").disabled = SEG.solve === "P";
+    if (!B || !ok(cpn)) return out('<div class="note">Enter a settlement date before maturity and a coupon.</div>');
+    let y;
+    if (SEG.solve === "P") { y = B.yieldOf(val("px")); if (ok(y)) { $("y").value = (y * 100).toFixed(4); $("y_t").textContent = "SOLVED"; } }
+    else { y = pv_("y"); if (ok(y)) { $("px").value = B.stats(y).clean.toFixed(4); $("px_t").textContent = "SOLVED"; } }
+    if (!ok(y)) return out('<div class="warn">No yield fits that price.</div>');
+    const s = B.stats(y), dy = 1e-4, Pm = B.full(y - dy), Pp = B.full(y + dy);
+    const pvbp = (Pm - Pp) / 2, aMod = (Pm - Pp) / (2 * s.full * dy), aConv = (Pm + Pp - 2 * s.full) / (s.full * dy * dy);
+    const ybe = 2 * (Math.pow(1 + y / f, f / 2) - 1);    // semiannual bond-equivalent, like the Treasury curve
+    const bmk = SEG.bm === "CURVE" ? curveAt(B.years) : (() => { const c = tenorPick(SEG.bm); return c ? { v: c.v, lab: "UST " + c.l, id: c.id } : null; })();
+    const pos = face / 100;
+    let h = tiles([["YIELD TO MATURITY", pc(y, 4), true, "Compounded " + ({ 1: "annually", 2: "semiannually", 4: "quarterly", 12: "monthly" })[f]],
+      ["CLEAN PRICE", num(s.clean, 4), true], ["ACCRUED (#178)", num(B.ai, 4), false, "Coupon × accrued fraction of the period (" + basis + ")"], ["FULL PRICE", num(s.full, 4)],
+      ["CURRENT YIELD (#179)", cpn > 0 ? pc(100 * cpn / s.clean, 3) : "—", false, "Annual coupon ÷ clean price"],
+      ["SPREAD vs " + (bmk ? bmk.lab : "UST"), bmk ? sg(Math.round((ybe - bmk.v) * 1e5) / 10 + 0, x => num(x, 1) + " BP") : "—", false, bmk ? "Bond-equivalent YTM " + pc(ybe, 3) + " − " + bmk.lab + " " + pc(bmk.v, 3) + " (FRED)" : "No curve"]]);
+    h += '<div class="grp">RISK</div><table><tr><th class="l">MEASURE</th><th>PER 100</th><th>POSITION $' + big(face) + '</th><th class="l">FORMULA</th></tr>' +
+      '<tr><td class="l">Macaulay duration (yrs)</td><td>' + num(s.mac, 4) + '</td><td></td><td class="l f">Σ t·PV(CFt) ÷ price</td></tr>' +
+      '<tr><td class="l">Modified duration</td><td>' + num(s.mod, 4) + '</td><td></td><td class="l f">#182: MacDur ÷ (1 + y/f)</td></tr>' +
+      '<tr><td class="l">Approx. modified duration</td><td>' + num(aMod, 4) + '</td><td></td><td class="l f">#182: (V− − V+) ÷ (2·V0·Δy), Δy = 1 bp</td></tr>' +
+      '<tr><td class="l">Convexity</td><td>' + num(s.conv, 3) + '</td><td></td><td class="l f">exact, in years²</td></tr>' +
+      '<tr><td class="l">Approx. convexity</td><td>' + num(aConv, 3) + '</td><td></td><td class="l f">#188: (V− + V+ − 2V0) ÷ (V0·Δy²)</td></tr>' +
+      '<tr><td class="l">Money duration</td><td>' + num(s.mod * s.full, 4) + "</td><td>" + num(s.mod * s.full * pos, 0) + '</td><td class="l f">#186: ModDur × full price</td></tr>' +
+      '<tr><td class="l">PVBP (DV01)</td><td>' + num(pvbp, 5) + "</td><td>" + num(pvbp * pos, 2) + '</td><td class="l f">#187: average price change for ±1 bp</td></tr>' +
+      '<tr><td class="l">Coupons left · next coupon</td><td>' + B.n + "</td><td>" + iso(B.next) + '</td><td class="l f"></td></tr></table>';
+    h += '<div class="grp">YIELD SHOCKS · DURATION + CONVEXITY ESTIMATE (#189) vs FULL REPRICING</div><table><tr><th class="l">SHIFT</th><th>YIELD</th><th>EST. %ΔP</th><th>EXACT %ΔP</th><th>EXACT PRICE</th><th>P&L $</th></tr>' +
+      [-200, -100, -50, -25, 25, 50, 100, 200].map(b => { const d = b / 1e4, est = -s.mod * d + .5 * s.conv * d * d, P2 = B.full(y + d), ex = P2 / s.full - 1;
+        return '<tr><td class="l">' + (b > 0 ? "+" : "") + b + " BP</td><td>" + pc(y + d, 3) + "</td><td>" + pc(est, 3) + "</td><td>" + sg(ex, x => pc(x, 3)) + "</td><td>" + num(P2 - B.ai, 3) + "</td><td>" + sg((P2 - s.full) * pos, x => num(x, 0)) + "</td></tr>"; }).join("") + "</table>";
+    const ys = []; for (let i = 0; i <= 60; i++) ys.push(y - .03 + .06 * i / 60);
+    h += '<div class="grp">PRICE-YIELD CURVE</div>' + lineChart("py", [{ name: "FULL PRICE", pts: ys.map(v => [v * 100, B.full(v)]), c: "var(--s1)" },
+      { name: "DURATION LINE (TANGENT)", pts: ys.map(v => [v * 100, s.full * (1 - s.mod * (v - y))]), c: "var(--s2)", dash: true }],
+      { xl: "YIELD", xf: (x, l) => num(x, l ? 3 : 1) + "%", yf: v => num(v, 2), vline: [y * 100, "YTM"] });
+    h += '<div class="note">Option-free fixed-rate bond. The gap between the two lines is convexity. The spread is a G-spread: the bond\'s yield, restated semiannually, minus the Treasury yield.</div>';
+    out(h);
+  };
+  src("Theory: " + CFA("Fixed Income, bond valuation: prices and yields; interest rate risk and return") + ", " + BOOK("#177–179, #182, #186–189") + ". " + curveSrc() + ".");
+  recalc();
+}
+
+// =====================================================================================================
+// TVM: time value of money (BA II Plus-style worksheet, cash flows, EAR, perpetuities)
+// =====================================================================================================
+async function TVM() {
+  const sv = ls.get("mt-tvm-v1", {});
+  const cpt = id => '<button class="cpt" data-cpt="' + id + '" data-tip="Compute ' + id.toUpperCase() + '">CPT</button>';
+  const row = (id, l, u, tipT) => '<label class="row"' + (tipT ? ' data-tip="' + esc(tipT) + '"' : "") + "><span>" + l + '</span><input id="' + id + '" inputmode="decimal"><em>' + u + "</em>" + cpt(id) + '<i class="tag" id="' + id + '_t" style="display:none"></i></label>';
+  frame(grp("WORKSHEET", seg("mode", [["TVM", "TVM"], ["CF", "NPV · IRR"], ["EAR", "EAR"], ["PERP", "PERPETUITY"]], sv.mode || "TVM")) + '<div id="ins"></div>');
+  const draw = () => {
+    const m = SEG.mode;
+    if (m === "TVM") $("ins").innerHTML = row("n", "Periods (N)", "") + row("iy", "Rate per year (I/Y)", "%") + row("pv", "Present value (PV)", "$", "Money in is +, money out is −") +
+      row("pmt", "Payment (PMT)", "$") + row("fv", "Future value (FV)", "$") + fld("py", "Payments per year (P/Y)", "") + '<div class="line"><span class="l">TIMING</span>' + seg("bgn", [["END", "END"], ["BGN", "BGN", "Annuity due: payments at the start of each period"]], sv.bgn || "END") + "</div>" +
+      '<div class="note">Type the known values, then press <b>CPT</b> on the one to solve. Cash paid out is negative.</div>';
+    else if (m === "CF") $("ins").innerHTML = fld("dr", "Discount rate", "%") + grp("CASH FLOWS", '<button id="cfAdd">+ CF</button><button id="cfDel">− CF</button>') + '<div id="cfs"></div>';
+    else if (m === "EAR") $("ins").innerHTML = fld("nom", "Stated annual rate", "%") + '<div class="line"><span class="l">COMPOUNDING</span>' + seg("m", [["1", "1"], ["2", "2"], ["4", "4"], ["12", "12"], ["52", "52"], ["365", "365"], ["C", "CONT."]], sv.m || "12") + "</div>";
+    else $("ins").innerHTML = fld("ppmt", "Payment per period", "$") + fld("pr", "Discount rate per period", "%") + fld("pg", "Growth per period", "%", "0 for a level perpetuity") + fld("pn", "Annuity periods (for comparison)", "");
+    const v = (id, d) => { const x = sv[id]; setv(id, ok(x) ? x : d, ""); };
+    if (m === "TVM") { v("n", 10); v("iy", 5); v("pv", -1000); v("pmt", 0); v("fv", ""); v("py", 1); }
+    if (m === "CF") { v("dr", 8); drawCF(); }
+    if (m === "EAR") v("nom", 6);
+    if (m === "PERP") { v("ppmt", 100); v("pr", 5); v("pg", 0); v("pn", 30); }
+  };
+  let cfs = Array.isArray(sv.cfs) && sv.cfs.length ? sv.cfs : [-1000, 300, 400, 500];
+  const drawCF = () => { $("cfs").innerHTML = cfs.map((c, i) => '<label class="row"><span>CF' + i + (i ? " (year " + i + ")" : " (now)") + '</span><input data-cf="' + i + '" value="' + esc(c) + '" inputmode="decimal"><em>$</em><i></i></label>').join("");
+    $("cfAdd").onclick = () => { cfs.push(0); drawCF(); recalc(); }; $("cfDel").onclick = () => { if (cfs.length > 2) cfs.pop(); drawCF(); recalc(); }; };
+  document.addEventListener("input", e => { if (e.target.dataset.cf != null) { cfs[+e.target.dataset.cf] = parseFloat(e.target.value) || 0; recalc(); } });
+  segHooks.mode = () => { draw(); };
+  const persist = () => { const o = { mode: SEG.mode, bgn: SEG.bgn, m: SEG.m, cfs }; ["n", "iy", "pv", "pmt", "fv", "py", "dr", "nom", "ppmt", "pr", "pg", "pn"].forEach(k => { if ($(k)) o[k] = val(k); else if (ok(sv[k])) o[k] = sv[k]; }); Object.assign(sv, o); ls.set("mt-tvm-v1", sv); };
+  // f(i) = PV(1+i)^N + PMT(1+i·b)·[(1+i)^N − 1]/i + FV = 0
+  const tvmF = (n, i, pv, pmt, fv, b) => { const g = Math.pow(1 + i, n); return pv * g + pmt * (1 + i * b) * (Math.abs(i) < 1e-12 ? n : (g - 1) / i) + fv; };
+  $("view").addEventListener("click", e => {
+    const b = e.target.closest("[data-cpt]"); if (!b) return;
+    e.preventDefault();
+    const k = b.dataset.cpt, py = val("py") || 1, bg = SEG.bgn === "BGN" ? 1 : 0;
+    let n = val("n"), i = pv_("iy") / py, pv = val("pv") || 0, pmt = val("pmt") || 0, fv = val("fv") || 0, r = NaN;
+    const ann = x => Math.abs(i) < 1e-12 ? n : (Math.pow(1 + i, n) - 1) / i;
+    if (k === "fv") r = -(pv * Math.pow(1 + i, n) + pmt * (1 + i * bg) * ann());
+    if (k === "pv") r = -(fv + pmt * (1 + i * bg) * ann()) / Math.pow(1 + i, n);
+    if (k === "pmt") r = -(fv + pv * Math.pow(1 + i, n)) / ((1 + i * bg) * ann());
+    if (k === "n") r = Math.abs(i) < 1e-12 ? -(pv + fv) / pmt : Math.log((pmt * (1 + i * bg) - fv * i) / (pmt * (1 + i * bg) + pv * i)) / Math.log(1 + i);
+    if (k === "iy") { let lo = -.99, hi = 10; const f0 = x => tvmF(n, x, pv, pmt, fv, bg);
+      if (f0(lo) * f0(hi) < 0) { for (let j = 0; j < 300; j++) { const m = (lo + hi) / 2; if (f0(lo) * f0(m) <= 0) hi = m; else lo = m; } r = (lo + hi) / 2 * py * 100; } }
+    if (!ok(r)) return setStatus("NO SOLUTION: CHECK THE SIGNS (MONEY IN +, OUT −)");
+    setStatus(""); $(k).value = +r.toFixed(k === "n" ? 4 : 6); recalc();
+  });
+  recalc = () => {
+    persist();
+    const m = SEG.mode;
+    if (m === "TVM") {
+      const py = val("py") || 1, i = pv_("iy") / py, n = val("n"), pv = val("pv") || 0, pmt = val("pmt") || 0, fv = val("fv") || 0, bg = SEG.bgn === "BGN" ? 1 : 0;
+      const resid = tvmF(n, i, pv, pmt, fv, bg);
+      let h = tiles([["RATE PER PERIOD", pc(i, 4)], ["EAR (#3)", pc(Math.pow(1 + i, py) - 1, 4)], ["TOTAL PAYMENTS", num(pmt * n, 2)],
+        ["CHECK", Math.abs(resid) < 1e-6 * Math.max(1, Math.abs(pv) + Math.abs(fv)) ? '<span class="up">BALANCED</span>' : '<span class="am">PRESS CPT</span>', false, "Whether the five values satisfy the TVM equation"]]);
+      if (ok(n) && n > 0 && n <= 600 && Math.abs(pmt) > 0 && Math.abs(pv) > 0) {
+        let bal = pv, rows = "", ti = 0;
+        for (let p = 1; p <= Math.ceil(n); p++) { if (bg && p === 1) bal += pmt; const int = bal * i; bal += int + (bg ? (p < n ? pmt : 0) : pmt); ti += int;
+          if (p <= 12 || p > Math.ceil(n) - 3) rows += '<tr><td class="l">' + p + "</td><td>" + num(int, 2) + "</td><td>" + num(bal, 2) + "</td></tr>"; else if (p === 13) rows += '<tr class="sub"><td class="l">…</td><td></td><td></td></tr>'; }
+        h += '<div class="grp">SCHEDULE (INTEREST AND BALANCE BY PERIOD)</div><table><tr><th class="l">PERIOD</th><th>INTEREST</th><th>BALANCE</th></tr>' + rows + '<tr class="tot"><td class="l">Total interest</td><td>' + num(ti, 2) + "</td><td></td></tr></table>";
+      }
+      return out(h + '<div class="note">Same sign convention as a financial calculator: if PV is a loan you receive (+), payments are −.</div>');
+    }
+    if (m === "CF") {
+      const r = pv_("dr"), npv = x => cfs.reduce((a, c, t) => a + c / Math.pow(1 + x, t), 0);
+      let irr = NaN, lo = -.99, hi = 10;
+      if (npv(lo) * npv(hi) < 0) { for (let j = 0; j < 300; j++) { const m2 = (lo + hi) / 2; if (npv(lo) * npv(m2) <= 0) hi = m2; else lo = m2; } irr = (lo + hi) / 2; }
+      let cum = 0, pb = null, dcum = 0, dpb = null;
+      cfs.forEach((c, t) => { const pc0 = cum, dpc0 = dcum; cum += c; dcum += c / Math.pow(1 + r, t);
+        if (pb == null && t > 0 && pc0 < 0 && cum >= 0) pb = t - 1 + (-pc0 / c); if (dpb == null && t > 0 && dpc0 < 0 && dcum >= 0) dpb = t - 1 + (-dpc0 / (c / Math.pow(1 + r, t))); });
+      const inv = -cfs[0], pvIn = npv(r) + inv;
+      let h = tiles([["NPV (#6)", num(npv(r), 2), true], ["IRR (#7)", ok(irr) ? pc(irr, 3) : "none", true], ["PROFITABILITY INDEX", inv > 0 ? num(pvIn / inv, 3) : "—", false, "PV of future flows ÷ initial outlay"],
+        ["PAYBACK (YRS)", pb != null ? num(pb, 2) : "—"], ["DISCOUNTED PAYBACK", dpb != null ? num(dpb, 2) : "—"]]);
+      const xs = []; for (let i = 0; i <= 60; i++) xs.push(-.05 + i / 60 * Math.max(.4, (ok(irr) ? irr : r) * 2));
+      h += '<div class="grp">NPV PROFILE</div>' + lineChart("npv", [{ name: "NPV", pts: xs.map(x => [x * 100, npv(x)]), c: "var(--s1)" }],
+        { xl: "RATE", xf: (x, l) => num(x, l ? 2 : 0) + "%", yf: v => num(v, 0), vline: ok(irr) ? [irr * 100, "IRR"] : null, y0: 0 });
+      return out(h + (cfs.filter((c, t) => t && Math.sign(c) !== Math.sign(cfs[t - 1]) && c).length > 1 ? '<div class="note">The cash flows change sign more than once: there can be several IRRs. NPV is the safer guide.</div>' : ""));
+    }
+    if (m === "EAR") {
+      const r = pv_("nom"), ms = [1, 2, 4, 12, 52, 365];
+      const ear = x => x === "C" ? Math.exp(r) - 1 : Math.pow(1 + r / +x, +x) - 1, E = ear(SEG.m);
+      let h = tiles([["EFFECTIVE ANNUAL RATE (#3)", pc(E, 4), true], ["PERIODIC RATE", SEG.m === "C" ? "continuous" : pc(r / +SEG.m, 4)], ["CONTINUOUS EQUIVALENT", pc(Math.log(1 + E), 4), false, "ln(1 + EAR)"]]);
+      h += '<div class="grp">SAME EFFECTIVE RATE AT EACH COMPOUNDING FREQUENCY</div><table><tr><th class="l">COMPOUNDING</th><th>STATED RATE GIVING THIS EAR</th><th>EAR OF ' + pc(r, 2) + " STATED</th></tr>" +
+        ms.map(x => '<tr><td class="l">' + x + " × a year</td><td>" + pc(x * (Math.pow(1 + E, 1 / x) - 1), 4) + "</td><td>" + pc(ear(x), 4) + "</td></tr>").join("") +
+        '<tr><td class="l">Continuous</td><td>' + pc(Math.log(1 + E), 4) + "</td><td>" + pc(ear("C"), 4) + "</td></tr></table>";
+      return out(h);
+    }
+    const P = val("ppmt"), r = pv_("pr"), g = pv_("pg") || 0, n = Math.round(val("pn"));
+    if (!(r > g)) return out('<div class="warn">The discount rate must be above the growth rate.</div>');
+    const perp = P / (r - g), ann = g === r ? n * P / (1 + r) : P / (r - g) * (1 - Math.pow((1 + g) / (1 + r), n));
+    return out(tiles([[g ? "GROWING PERPETUITY" : "PERPETUITY (#5)", "$" + num(perp, 2), true, g ? "PMT ÷ (r − g), first payment one period from now" : "PMT ÷ r"],
+      [(g ? "GROWING " : "") + "ANNUITY, " + n + " PERIODS", ok(ann) ? "$" + num(ann, 2) : "—"], ["SHARE OF PERPETUITY", ok(ann) ? pc(ann / perp, 1) : "—", false, "How much of the perpetuity's value the first n payments carry"]]));
+  };
+  draw();
+  src("Theory: " + CFA("Quantitative Methods, rates and returns; time value of money in finance") + ", " + BOOK("#3–7") + ". Worksheets are kept in this browser.");
+  recalc();
+}
+
+// =====================================================================================================
+// PORT: portfolio expected return, risk (single-index model) and risk-adjusted performance
+// =====================================================================================================
+const PORT_KEY = "mt-port-calc-v1";
+async function PORT() {
+  let st = ls.get(PORT_KEY, { h: [] });
+  if (!Array.isArray(st.h)) st.h = [];
+  const save = () => ls.set(PORT_KEY, st);
+  frame(rfBlock("3M") + grp("MARKET") + fld("erp", "Equity risk premium", "%", "E(Rm) − Rf; an assumption") + fld("sm", "Market volatility (σm)", "%", "Annualised; prefilled with SPY's 3-month realised volatility") +
+    grp("REALISED (OPTIONAL)") + fld("rp", "Portfolio return", "%", "Leave blank to use the expected return") + fld("rm", "Market return", "%", "Leave blank to use Rf + ERP") +
+    grp("HOLDINGS") + '<div class="line"><input class="srch" id="addh" placeholder="+ ADD HOLDING" style="width:100%"></div>' +
+    '<div class="line"><button id="imp" data-tip="Copy the holdings of WATCHLIST › PORT, weighted by market value">IMPORT WATCHLIST PORT</button><button id="eqw">EQUAL WEIGHT</button><button id="norm">SCALE TO 100%</button></div>');
+  fillRf(); setv("erp", 5, "ASSUMPTION", 2); setv("sm", 16, "DEFAULT", 2); setv("rp", "", ""); setv("rm", "", "");
+  async function enrich(x) {
+    const t = usTicker(x.s); if (!t) return;
+    const m = await settle(metric(t));
+    if (m && ok(m.beta)) x.b = +m.beta.toFixed(3);
+    if (m && ok(m["3MonthADReturnStd"])) x.sd = +m["3MonthADReturnStd"].toFixed(2);
+  }
+  const lbOf = it => (it.tk || "").replace(/_/g, " ") + (/^(NASDAQ|NYSE|AMEX|CBOE)$/.test(it.ex) ? " US" : "");
+  SymSearch.attach($("addh"), { minWidth: 360, onPick: async it => {
+    if (st.h.some(x => x.s === it.s)) return setStatus("ALREADY HELD");
+    const x = { s: it.s, lb: lbOf(it), n: it.n, w: 0, b: 1, sd: 25, er: null };
+    setStatus("LOADING " + x.lb); await enrich(x); setStatus("");
+    st.h.push(x); if (st.h.every(y => !y.w)) st.h.forEach(y => y.w = +(100 / st.h.length).toFixed(2)); save(); recalc();
+  } });
+  $("eqw").onclick = () => { st.h.forEach(x => x.w = +(100 / st.h.length).toFixed(4)); save(); recalc(); };
+  $("norm").onclick = () => { const s = st.h.reduce((a, x) => a + (+x.w || 0), 0); if (s > 0) st.h.forEach(x => x.w = +((+x.w || 0) / s * 100).toFixed(4)); save(); recalc(); };
+  $("imp").onclick = async () => {
+    const w = ls.get("mt-watch-v1", {}), port = (w && w.port) || [];
+    if (!port.length) return setStatus("WATCHLIST › PORT IS EMPTY");
+    setStatus("IMPORTING");
+    const rows = await Promise.all(port.map(async p => {
+      const s = String(p.s || ""), t = usTicker(s) || (!s.includes(":") ? s : null);
+      const q = t ? await settle(quote(t)) : null, px = q && q.c > 0 ? q.c : +p.c || 0;
+      const x = { s: s.includes(":") ? s : "NASDAQ:" + s, lb: s.split(":").pop().replace(/_/g, " ") + (t ? " US" : ""), n: "", mv: (+p.q || 0) * px, b: 1, sd: 25, er: null };
+      await enrich(x); return x;
+    }));
+    const tot = rows.reduce((a, x) => a + x.mv, 0) || 1;
+    st.h = rows.map(x => Object.assign(x, { w: +(x.mv / tot * 100).toFixed(4) })); save(); recalc(); setStatus("IMPORTED " + rows.length);
+  };
+  recalc = () => {
+    const rf = pv_("rf"), erp = pv_("erp"), sm = pv_("sm");
+    const capm = x => rf + (+x.b) * erp;
+    let tb = '<div class="wide"><table><tr><th class="l">HOLDING</th><th>WEIGHT %</th><th>BETA</th><th>σ %</th><th>E(R) %</th><th>CAPM %</th><th>ALPHA</th><th></th></tr>';
+    st.h.forEach((x, i) => {
+      const er = ok(x.er) ? x.er / 100 : capm(x);
+      tb += '<tr><td class="l am" title="' + esc(x.n || x.s) + '">' + esc(x.lb) + "</td>" + ["w", "b", "sd"].map(k => '<td><input data-i="' + i + '" data-k="' + k + '" value="' + esc(x[k]) + '" style="width:58px"></td>').join("") +
+        '<td><input data-i="' + i + '" data-k="er" value="' + (ok(x.er) ? esc(x.er) : "") + '" placeholder="' + num(capm(x) * 100, 2) + '" style="width:58px" data-tip="Blank = CAPM"></td><td>' + pc(capm(x)) + "</td><td>" + sg(er - capm(x), v => pc(v)) +
+        '</td><td><a class="btn" data-del="' + i + '">×</a></td></tr>';
+    });
+    const sw = st.h.reduce((a, x) => a + (+x.w || 0), 0);
+    tb += '<tr class="tot"><td class="l">TOTAL</td><td>' + num(sw, 2) + '</td><td colspan="6"></td></tr></table></div>';
+    if (!st.h.length) return out('<div class="note">Add holdings with the search box (beta and 3-month realised volatility prefill for US listings), or import WATCHLIST › PORT.</div>');
+    if (!ok(rf) || !ok(erp) || !(sm > 0) || !(sw > 0)) return out(tb + '<div class="note">Enter the rates, market volatility and weights.</div>');
+    // Single-index model: each stock = β × market + its own risk, own risks uncorrelated.
+    let bp = 0, er = 0, idio = 0;
+    st.h.forEach(x => { const w = (+x.w || 0) / sw, b = +x.b || 0, s = (+x.sd || 0) / 100, e = ok(x.er) ? x.er / 100 : capm(x);
+      bp += w * b; er += w * e; idio += w * w * Math.max(s * s - b * b * sm * sm, 0); });
+    const sys = bp * bp * sm * sm, sp = Math.sqrt(sys + idio);
+    const Rp = ok(val("rp")) ? pv_("rp") : er, Rm = ok(val("rm")) ? pv_("rm") : rf + erp;
+    const sharpe = (Rp - rf) / sp, treynor = (Rp - rf) / bp, alpha = Rp - (rf + bp * (Rm - rf)), m2 = (Rp - rf) * sm / sp - (Rm - rf);
+    let h = tb + (Math.abs(sw - 100) > .01 ? '<div class="note">Weights add to ' + num(sw, 2) + "%: results use them scaled to 100% (SCALE TO 100% fixes the table).</div>" : "");
+    h += tiles([["EXPECTED RETURN", pc(er), true, "Weighted E(R) of the holdings"], ["PORTFOLIO BETA", num(bp, 3), true], ["VOLATILITY σp", pc(sp), true, "Single-index model: √(βp²σm² + Σ w²σe²)"],
+      ["SYSTEMATIC SHARE", pc(sys / (sys + idio), 1), false, "Share of variance explained by the market"],
+      ["SHARPE (#23)", num(sharpe, 3), false, "(Rp − Rf) ÷ σp"], ["TREYNOR (#161)", pc(treynor), false, "(Rp − Rf) ÷ βp"],
+      ["M² (#160)", sg(m2, x => pc(x)), false, "Excess return at the market's risk, over the market"], ["JENSEN'S α (#162)", sg(alpha, x => pc(x)), false, "Rp − [Rf + βp(Rm − Rf)]"]]);
+    // Security market line with the holdings and the portfolio
+    const bmax = Math.max(2, ...st.h.map(x => +x.b || 0), bp) * 1.1;
+    h += '<div class="grp">SECURITY MARKET LINE (#159)</div>' + lineChart("sml", [{ name: "SML", pts: [[0, rf * 100], [bmax, (rf + bmax * erp) * 100]], c: "var(--s2)", dash: true }],
+      { xl: "BETA", xf: (x, l) => num(x, l ? 2 : 1), yf: (y, l) => num(y, l ? 2 : 0) + "%",
+        dots: st.h.map(x => { const e = ok(x.er) ? x.er / 100 : capm(x); return { x: +x.b || 0, y: e * 100, c: "var(--dim)", r: 3, label: "<b>" + esc(x.lb) + "</b><br>β " + num(x.b, 2) + " · E(R) " + pc(e) + " · w " + num(x.w, 1) + "%" }; })
+          .concat([{ x: bp, y: Rp * 100, c: "var(--s1)", r: 5, text: "PORTFOLIO", label: "<b>PORTFOLIO</b><br>β " + num(bp, 2) + " · R " + pc(Rp) }]) });
+    h += '<div class="note">Above the line: more return than CAPM asks for the beta (positive alpha). Correlations come from the single-index (market) model, since daily price history is premium on the free plan; '
+      + "realised returns are optional and turn the ratios into after-the-fact measures.</div>";
+    out(h);
+  };
+  $("view").addEventListener("change", e => {
+    const el = e.target, i = el.dataset.i, k = el.dataset.k;
+    if (i == null || !st.h[+i]) return;
+    const v = parseFloat(el.value); st.h[+i][k] = k === "er" && el.value.trim() === "" ? null : (ok(v) ? v : st.h[+i][k]); save();
+    // Redraw after focus has moved (Tab), then put the cursor back where it went
+    setTimeout(() => { const a = document.activeElement, at = a && a.dataset && a.dataset.k ? [a.dataset.i, a.dataset.k] : null; recalc();
+      if (at) { const n = document.querySelector('#out input[data-i="' + at[0] + '"][data-k="' + at[1] + '"]'); if (n) n.focus(); } }, 0);
+  });
+  $("view").addEventListener("click", e => { const d = e.target.closest("[data-del]"); if (d) { st.h.splice(+d.dataset.del, 1); save(); recalc(); } });
+  src("Theory: " + CFA("Portfolio Management, portfolio risk and return parts I and II") + ", " + BOOK("#23, #159–162") + ". " + curveSrc() + ". Betas and 3-month realised volatility: " + FH + " (US listings). Holdings are kept in this browser.");
+  recalc();
+  const spy = await settle(metric("SPY"));
+  if (spy && ok(spy["3MonthADReturnStd"])) { setv("sm", spy["3MonthADReturnStd"], "SPY 3M REALISED", 2); recalc(); }
+}
+
+// =====================================================================================================
+// DUPONT and RATIO: from the company's 10-K filings (as filed, via Finnhub financials-reported)
+// =====================================================================================================
+async function filings(t) {
+  setStatus("LOADING");
+  const y = await sec10K(t);
+  setStatus("");
+  const Y = (y || []).map(r => Object.assign({ r }, std(r.m)));
+  // Averages of this year-end and last year-end for balance-sheet items (the last year shown uses its year-end alone)
+  const avg = (k, i) => ok(Y[i] && Y[i][k]) ? (ok(Y[i + 1] && Y[i + 1][k]) ? (Y[i][k] + Y[i + 1][k]) / 2 : Y[i][k]) : null;
+  const yrs = Y.slice(0, 4).map((_, i) => i);
+  return { Y, avg, yrs };
+}
+const div_ = (a, b) => ok(a) && ok(b) && b !== 0 ? a / b : null;
+async function DUPONT(t) {
+  if (!t) return $("view").innerHTML = '<div class="note">DUPONT uses SEC filings through Finnhub: <b>US listings</b> only. Type the company\'s US listing, e.g. <b>SAP US DUPONT</b>.</div>';
+  const { Y, avg, yrs } = await filings(t);
+  if (!Y.length) return $("view").innerHTML = '<div class="note">No 10-K figures for ' + esc(LB) + ".</div>";
+  const f = i => {
+    const y = Y[i], A_ = avg("assets", i), E_ = avg("eq", i);
+    const npm = div_(y.ni, y.rev), at = div_(y.rev, A_), lev = div_(A_, E_), tb = div_(y.ni, y.ebt), ib = div_(y.ebt, y.ebit), em = div_(y.ebit, y.rev);
+    return { npm, at, lev, tb, ib, em, roe: div_(y.ni, E_), roa: div_(y.ni, A_), est: !ok(Y[i + 1] && Y[i + 1].assets) };
+  };
+  const D = yrs.map(f);
+  const hdr = '<tr><th class="l"></th>' + yrs.map(i => "<th>FY" + Y[i].r.year + (D[i].est ? "*" : "") + "</th>").join("") + '<th>TREND</th><th class="l">FORMULA</th></tr>';
+  const rowP = (l, k, fm, fx, pct) => '<tr><td class="l">' + l + "</td>" + yrs.map(i => "<td>" + (pct ? pc(D[i][k], 1) : ok(D[i][k]) ? num(D[i][k], 3) + "×" : "—") + "</td>").join("") +
+    "<td>" + spark(yrs.map(i => D[i][k]).reverse()) + '</td><td class="l f">' + fm + "</td></tr>";
+  let h = tiles([["ROE FY" + Y[0].r.year + " (#127)", pc(D[0].roe, 1), true, "Net income ÷ average equity"], ["NET MARGIN", pc(D[0].npm, 1)], ["ASSET TURNOVER", ok(D[0].at) ? num(D[0].at, 2) + "×" : "—"],
+    ["LEVERAGE", ok(D[0].lev) ? num(D[0].lev, 2) + "×" : "—"], ["ROA (#124)", pc(D[0].roa, 1)]]);
+  h += '<div class="grp">3-STEP DUPONT · ROE = NET MARGIN × ASSET TURNOVER × LEVERAGE</div><div class="wide"><table>' + hdr +
+    rowP("Net profit margin", "npm", "#120 net income ÷ revenue", 0, true) + rowP("× Total asset turnover", "at", "#106 revenue ÷ avg. assets") +
+    rowP("× Financial leverage", "lev", "#117 avg. assets ÷ avg. equity") + '<tr class="tot"><td class="l">= ROE</td>' + yrs.map(i => "<td>" + pc(D[i].npm * D[i].at * D[i].lev, 1) + "</td>").join("") +
+    "<td>" + spark(yrs.map(i => D[i].roe).reverse()) + '</td><td class="l f">#127 net income ÷ avg. equity</td></tr></table></div>';
+  h += '<div class="grp">5-STEP DUPONT · ROE = TAX BURDEN × INTEREST BURDEN × EBIT MARGIN × TURNOVER × LEVERAGE</div><div class="wide"><table>' + hdr +
+    rowP("Tax burden", "tb", "net income ÷ EBT") + rowP("× Interest burden", "ib", "EBT ÷ EBIT") + rowP("× EBIT margin", "em", "#122 EBIT ÷ revenue", 0, true) +
+    rowP("× Total asset turnover", "at", "#106") + rowP("× Financial leverage", "lev", "#117") +
+    '<tr class="tot"><td class="l">= ROE</td>' + yrs.map(i => "<td>" + pc(D[i].tb * D[i].ib * D[i].em * D[i].at * D[i].lev, 1) + "</td>").join("") + '<td></td><td class="l f">#127 extended DuPont</td></tr></table></div>';
+  // What moved ROE from the year before: each factor's share of the change in ln(ROE)
+  if (D[1] && [0, 1].every(i => ["tb", "ib", "em", "at", "lev"].every(k => D[i][k] > 0))) {
+    const parts = [["Tax burden", "tb"], ["Interest burden", "ib"], ["EBIT margin", "em"], ["Asset turnover", "at"], ["Leverage", "lev"]].map(([l, k]) => [l, Math.log(D[0][k] / D[1][k])]);
+    const tot = parts.reduce((a, p) => a + p[1], 0), dR = D[0].roe - D[1].roe, mx = Math.max(...parts.map(p => Math.abs(p[1]))) || 1;
+    h += '<div class="grp">WHAT MOVED ROE · FY' + Y[1].r.year + " " + pc(D[1].roe, 1) + " → FY" + Y[0].r.year + " " + pc(D[0].roe, 1) + "</div><table>" + parts.map(([l, v]) => {
+      const share = tot ? v / tot * dR : 0, w = Math.abs(v) / mx * 50;
+      return '<tr><td class="l">' + l + '</td><td class="l" style="width:50%"><div class="hb"><span class="z" style="left:50%"></span><span class="v" style="background:' + (v >= 0 ? "var(--up)" : "var(--dn)") +
+        ";left:" + (v >= 0 ? 50 : 50 - w) + "%;width:" + w + '%" data-tip="' + esc("<b>" + l + "</b> " + (v > 0 ? "+" : "") + num(v * 100, 1) + "% log change") + '"></span></div></td><td>' + sg(share * 100, x => num(x, 1) + " pts") + "</td></tr>"; }).join("") +
+      '</table><div class="note">Each factor\'s share of the change in ROE (points), split by log changes so the parts add up.</div>';
+  }
+  h += '<div class="note">EBIT is operating income as filed (else pre-tax income + interest expense). Averages use this and last year-end' + (D.some(d => d.est) ? "; * = year-end values only (no prior year in the data)" : "") + ".</div>";
+  $("view").innerHTML = h;
+  src("Data: " + filingLink(Y[0].r) + " filed " + esc(Y[0].r.filed) + " and earlier 10-Ks via " + FH + " (financials-reported). Theory: " + CFA("Financial Statement Analysis, financial analysis techniques") + ", " + BOOK("#106, #117, #120, #122, #124, #127") + ".");
+}
+async function RATIO(t) {
+  if (!t) return $("view").innerHTML = '<div class="note">RATIO uses SEC filings through Finnhub: <b>US listings</b> only. Type the company\'s US listing, e.g. <b>SAP US RATIO</b>.</div>';
+  const [{ Y, avg, yrs }, m] = await Promise.all([filings(t), settle(metric(t))]);
+  if (!Y.length) return $("view").innerHTML = '<div class="note">No 10-K figures for ' + esc(LB) + ".</div>";
+  const x = (v, d = 2) => ok(v) ? num(v, d) + "×" : "—", P = v => pc(v, 1), dd = v => ok(v) ? num(v, 0) : "—";
+  const qa = i => { const y = Y[i]; return ok(y.cash) ? y.cash + (y.sti || 0) : null; };
+  const R = [
+    ["ACTIVITY", [
+      ["Receivables turnover", "#100", "revenue ÷ avg. receivables", i => div_(Y[i].rev, avg("ar", i)), x],
+      ["Days of sales outstanding", "#101", "365 ÷ receivables turnover", i => div_(365, div_(Y[i].rev, avg("ar", i))), dd],
+      ["Inventory turnover", "#102", "cost of sales ÷ avg. inventory", i => div_(Y[i].cogs, avg("inv", i)), x],
+      ["Days of inventory on hand", "#103", "365 ÷ inventory turnover", i => div_(365, div_(Y[i].cogs, avg("inv", i))), dd],
+      ["Payables turnover", "#104", "cost of sales ÷ avg. payables (purchases proxy)", i => div_(Y[i].cogs, avg("ap", i)), x],
+      ["Days of payables", "#105", "365 ÷ payables turnover", i => div_(365, div_(Y[i].cogs, avg("ap", i))), dd],
+      ["Cash conversion cycle", "#113", "DSO + DOH − days of payables", i => { const a = div_(365, div_(Y[i].rev, avg("ar", i))), b = div_(365, div_(Y[i].cogs, avg("inv", i))), c = div_(365, div_(Y[i].cogs, avg("ap", i)));
+        return ok(a) && ok(c) ? a + (b || 0) - c : null; }, dd],
+      ["Total asset turnover", "#106", "revenue ÷ avg. total assets", i => div_(Y[i].rev, avg("assets", i)), x],
+      ["Fixed asset turnover", "#107", "revenue ÷ avg. net PP&E", i => div_(Y[i].rev, avg("ppe", i)), x],
+      ["Working capital turnover", "#108", "revenue ÷ avg. working capital", i => { const w = j => ok(Y[j] && Y[j].ca) && ok(Y[j].cl) ? Y[j].ca - Y[j].cl : null;
+        const a = w(i), b = w(i + 1); return div_(Y[i].rev, ok(a) ? (ok(b) ? (a + b) / 2 : a) : null); }, x]]],
+    ["LIQUIDITY", [
+      ["Current ratio", "#109", "current assets ÷ current liabilities", i => div_(Y[i].ca, Y[i].cl), x],
+      ["Quick ratio", "#110", "(cash + short-term investments + receivables) ÷ current liabilities", i => div_(ok(qa(i)) ? qa(i) + (Y[i].ar || 0) : null, Y[i].cl), x],
+      ["Cash ratio", "#111", "(cash + short-term investments) ÷ current liabilities", i => div_(qa(i), Y[i].cl), x]]],
+    ["SOLVENCY", [
+      ["Debt to equity", "#114", "total debt ÷ equity", i => div_(Y[i].debt, Y[i].eq), x],
+      ["Debt to capital", "#115", "total debt ÷ (debt + equity)", i => div_(Y[i].debt, ok(Y[i].debt) && ok(Y[i].eq) ? Y[i].debt + Y[i].eq : null), P],
+      ["Debt to assets", "#116", "total debt ÷ total assets", i => div_(Y[i].debt, Y[i].assets), P],
+      ["Financial leverage", "#117", "avg. total assets ÷ avg. equity", i => div_(avg("assets", i), avg("eq", i)), x],
+      ["Interest coverage", "#118", "EBIT ÷ interest expense", i => div_(Y[i].ebit, Y[i].int), x]]],
+    ["PROFITABILITY", [
+      ["Gross margin", "#121", "gross profit ÷ revenue", i => div_(Y[i].gp, Y[i].rev), P],
+      ["Operating margin", "#122", "operating income (EBIT) ÷ revenue", i => div_(Y[i].ebit, Y[i].rev), P],
+      ["Pretax margin", "#123", "EBT ÷ revenue", i => div_(Y[i].ebt, Y[i].rev), P],
+      ["Net profit margin", "#120", "net income ÷ revenue", i => div_(Y[i].ni, Y[i].rev), P],
+      ["Return on assets", "#124", "net income ÷ avg. total assets", i => div_(Y[i].ni, avg("assets", i)), P],
+      ["Operating return on assets", "#125", "operating income ÷ avg. total assets", i => div_(Y[i].ebit, avg("assets", i)), P],
+      ["Return on total capital", "#126", "EBIT ÷ avg. (debt + equity)", i => { const c = j => ok(Y[j] && Y[j].debt) && ok(Y[j].eq) ? Y[j].debt + Y[j].eq : null; const a = c(i), b = c(i + 1);
+        return div_(Y[i].ebit, ok(a) ? (ok(b) ? (a + b) / 2 : a) : null); }, P],
+      ["Return on equity", "#127", "net income ÷ avg. equity", i => div_(Y[i].ni, avg("eq", i)), P]]],
+    ["CASH FLOW", [
+      ["Cash flow to revenue", "", "operating cash flow ÷ revenue", i => div_(Y[i].ocf, Y[i].rev), P],
+      ["Free cash flow (OCF − capex)", "", "operating cash flow − purchases of PP&E", i => ok(Y[i].ocf) && ok(Y[i].capex) ? Y[i].ocf - Y[i].capex : null, big],
+      ["Cash dividend coverage", "", "operating cash flow ÷ dividends paid", i => div_(Y[i].ocf, Y[i].div), x]]]
+  ];
+  let h = "";
+  if (m) h += tiles([["P/E TTM (#172)", ok(m.peTTM) ? num(m.peTTM, 1) + "×" : "—"], ["P/B (#174)", ok(m.pbQuarterly) ? num(m.pbQuarterly, 2) + "×" : "—"],
+    ["P/S TTM", ok(m.psTTM) ? num(m.psTTM, 2) + "×" : "—"], ["DIVIDEND YIELD", ok(m.currentDividendYieldTTM) ? num(m.currentDividendYieldTTM, 2) + "%" : "—"],
+    ["CURRENT RATIO (LATEST Q)", ok(m.currentRatioQuarterly) ? num(m.currentRatioQuarterly, 2) + "×" : "—", false, "Finnhub, most recent quarter"],
+    ["ROE TTM", ok(m.roeTTM) ? num(m.roeTTM, 1) + "%" : "—", false, "Finnhub, trailing twelve months"]]);
+  h += '<div class="wide"><table><tr><th class="l">RATIO</th><th class="l">#</th>' + yrs.map(i => "<th>FY" + Y[i].r.year + "</th>").join("") + "<th>TREND</th></tr>";
+  R.forEach(([g, rows]) => {
+    h += '<tr><td class="l am" colspan="' + (yrs.length + 3) + '" style="background:var(--hdr)">' + g + "</td></tr>";
+    rows.forEach(([l, n, fm, fn, fmt]) => { const v = yrs.map(i => { try { return fn(i); } catch (e) { return null; } });
+      h += '<tr data-tip="<b>' + esc(l) + "</b> " + esc(n) + "<br>" + esc(fm) + '"><td class="l">' + l + '</td><td class="l f">' + n + "</td>" + v.map(z => "<td>" + fmt(z) + "</td>").join("") + "<td>" + spark(v.slice().reverse()) + "</td></tr>"; });
+  });
+  h += '</table></div><div class="note">From each 10-K as filed. Averages use this and last year-end. A dash means the company does not report that line under a standard tag (banks and insurers often do not have current assets, inventory or cost of sales).</div>';
+  $("view").innerHTML = h;
+  src("Data: " + filingLink(Y[0].r) + " filed " + esc(Y[0].r.filed) + " and earlier 10-Ks via " + FH + " (financials-reported); valuation tiles " + FH + " stock/metric. Theory: " + CFA("Financial Statement Analysis, financial analysis techniques") + ", " + BOOK("#100–128, #172, #174") + ".");
+}
+
+// ---------- Start ----------
+const RUN = { WACC, DDM, OVME, OSA, YAS, TVM, PORT, DUPONT, RATIO };
+const NEEDS_SEC = { WACC: 1, DDM: 1, OVME: 1, DUPONT: 1, RATIO: 1 };
+(async function () {
+  if (!RUN[F]) return $("view").innerHTML = '<div class="note">Unknown calculator.</div>';
+  secBox(NEEDS_SEC[F]);
+  if (F !== "DUPONT" && F !== "RATIO" && F !== "TVM") { setStatus("LOADING CURVE"); await loadCurve(); setStatus(""); }
+  try {
+    await RUN[F](S ? usTicker(S) : null);
+    if (NEEDS_SEC[F] && S && !usTicker(S) && F !== "DUPONT" && F !== "RATIO") setStatus("NON-US: ENTER FIGURES BY HAND");
+  } catch (e) {
+    setStatus("");
+    $("view").insertAdjacentHTML("afterbegin", '<div class="warn">' + esc(String(e.message || e).toUpperCase()) + "</div>");
+  }
+})();
+</script>
+</body>
+</html>

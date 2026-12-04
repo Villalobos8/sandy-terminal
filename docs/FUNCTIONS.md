@@ -2,7 +2,7 @@
 
 How Sandy will accept Bloomberg-style commands, which Bloomberg functions it can reproduce with free data, and in what order to build them.
 
-Reference material: Bloomberg equity research and equity options function sheets, a CFA Level I formula booklet (formula numbers `#n` below refer to it) and the 2026 CFA Program Level I curriculum as the theory reference (see §5). Status: **steps 1 (grammar + directory), 2 (security pages: `DES`, `FA`, `GV`, `EMEQ`) and 3 (Finnhub functions) are built** (30 Nov and 4 Dec 2026). Everything else below is design unless marked ✅ *exists*. The catalogue the terminal uses lives in `assets/functions.js`; type `HELP` for the live directory.
+Reference material: Bloomberg equity research and equity options function sheets, a CFA Level I formula booklet (formula numbers `#n` below refer to it) and the 2026 CFA Program Level I curriculum as the theory reference (see §5). Status: **steps 1 (grammar + directory), 2 (security pages: `DES`, `FA`, `GV`, `EMEQ`), 3 (Finnhub functions) and 4 (calculators) are built** (30 Nov and 4 Dec 2026). Everything else below is design unless marked ✅ *exists*. The catalogue the terminal uses lives in `assets/functions.js`; type `HELP` for the live directory.
 
 ## 1. Command grammar
 
@@ -43,7 +43,7 @@ Bloomberg's command line reads left to right: `SECURITY  MARKET  YELLOW-KEY  FUN
 
 **Keys** (with the keyboard-shortcut work): Enter = `<GO>`, Esc = `<CANCEL>`, `/` = focus the command line, `F1` = `HELP` (function directory). The yellow keys can map to F-keys later as on a Bloomberg keyboard.
 
-**Each function opens as a panel** named like Bloomberg (`GP <NVDA US>`), linked to its security, movable like any other panel. Its panel id carries the function and security (`fn|GP|NASDAQ:NVDA|NVDA US`), so saved layouts rebuild it. A function typed without a security uses the screen's linked one (else the screen's lead symbol). *Not built yet:* re-pointing a function panel by typing a new security into its header.
+**Each function opens as a panel** named like Bloomberg (`GP <NVDA US>`), linked to its security, movable like any other panel. Its panel id carries the function and security (`fn|GP|NASDAQ:NVDA|NVDA US`), so saved layouts rebuild it. A function typed without a security uses the screen's linked one (else the screen's lead symbol). Calculator panels have a `CHANGE SECURITY ›` box that re-points the panel in place (the terminal swaps it for the same function on the new security); other function panels don't have the box yet.
 
 ## 2. Data we can reach
 
@@ -90,7 +90,7 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 | `IPOTRA` / `IPO` | IPO monitor | ✅ | Finnhub IPO calendar, 30 days back to 60 ahead: UPCOMING / PRICED / ALL |
 | `BETA` | Beta regression | ✅◐ | Finnhub's beta with 13/26/52-week, YTD and S&P-relative returns and 3-month volatility; the regression itself needs daily history (step 5) |
 | `EV` | Enterprise value breakdown | ✅◐ | Market cap + total debt − cash (formula sheet #171), debt and cash rebuilt from Finnhub's quarterly per-share and ratio figures, next to Finnhub's own EV |
-| `WACC` | Cost of capital | ● | Calculator: CAPM cost of equity (beta, 10Y yield, equity premium), after-tax cost of debt, weights (formula sheet #138–141, #147); inputs editable |
+| `WACC` | Cost of capital | ✅ | `panels/calc.html`: CAPM cost of equity (Finnhub beta, Treasury yield for a chosen tenor, equity and country risk premiums), after-tax cost of debt (10-K interest ÷ average debt, 10-K effective tax rate), market-cap and latest-quarter debt weights, asset beta, β × ERP sensitivity (#138–141, #144, #146) |
 | `CRP` | Country risk premiums | ◐ | Damodaran's yearly dataset via the data job (annual, not live) |
 | `MEMB` | Index members | ◐ | Heatmap per index; curated lists for majors |
 | `DVD` | Dividend history | ◐ | SEC filings (dividends per share) via EDGAR; Finnhub dividends are premium |
@@ -108,11 +108,11 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 | `GP` | Price chart | ✅ | Advanced chart, daily |
 | `GIP` | Intraday chart | ✅ | Advanced chart, 5-minute (European listings: daily data only) |
 | `GV` | Compare up to four securities | ✅ | Advanced chart, daily, 12 months, with the others overlaid on the same % scale. One security is compared with its home benchmark (S&P 500 for US listings, DAX, CAC 40, Euro Stoxx 50, Ibovespa, DXY for FX) |
-| `OVME` | Option pricer | ● | Black-Scholes calculator with Greeks; put-call parity check (formula sheet #194–198) |
+| `OVME` | Option pricer | ✅ | Black-Scholes-Merton with a dividend yield: call and put value, intrinsic and time value, delta, gamma, vega, theta, rho, risk-neutral P(ITM), implied vol from a quoted price, put-call parity check, value and Greeks across spot; rate from the Treasury curve at expiry (#194–197). Spot and 3-month realised vol from Finnhub; ADD TO OSA |
 | `OMON` | Option chain monitor | ◐ | Cboe's free delayed (15-min) chains via the data job, for a chosen list of US underlyings; to be confirmed technically |
 | `OMST` | Most active options | ◐ | Same source, sorted by volume, for that list |
 | `HVG` | Historical volatility | ◐ | Needs daily history (data job, a chosen list); implied vol from the Cboe chains |
-| `OSA` | Options risk | ◐ | Portfolio Greeks from OVME applied to holdings you enter (step 4) |
+| `OSA` | Option scenario analysis | ✅ | A book of calls, puts and stock lines you enter (any underlying; spot and vol prefill for US listings): dollar delta, gamma, vega, theta, rho, spot × vol P&L grid now / +1D / +1W / +1M, P&L curve now and at first expiry. Full revaluation |
 | `OTD` | Futures options | ✗ | No free source |
 | `XLTP` / `XSTR` | Excel templates | ✗ | Not applicable |
 
@@ -120,12 +120,12 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 
 | Function | Formulas |
 |---|---|
-| `TVM` | FV/PV, annuity, perpetuity, EAR, IRR/NPV (#1–10) |
-| `DDM` | Gordon growth and multi-stage dividend discount (#142, #168) |
-| `DUPONT` | 3- and 5-step ROE decomposition from FA data (#127) |
-| `RATIO` | Liquidity, solvency, profitability ratios from FA data (#100–128) |
-| `YAS` | Bond price, yield, current yield, Macaulay/modified duration, convexity, PVBP (#177–189) |
-| `PORT` | Your portfolio's return, volatility, Sharpe, Treynor, Jensen's alpha, beta (#23, #159–162) |
+| `TVM` ✅ | N, I/Y, PV, PMT, FV with CPT (BGN/END, P/Y) and a balance schedule; NPV, IRR, payback, NPV profile; EAR at any compounding; perpetuities and growing perpetuities (#3–7) |
+| `DDM` ✅ | Gordon growth and two-stage (#142, #168), CAPM required return, sustainable growth (#129), implied k and g, k × g sensitivity; Finnhub's FY, TTM and indicated dividends side by side |
+| `DUPONT` ✅ | 3- and 5-step ROE decomposition for up to four fiscal years from 10-K figures as filed (Finnhub financials-reported), and which factor moved ROE (#106, #117, #120, #122, #127) |
+| `RATIO` ✅ | Activity, liquidity, solvency, profitability and cash-flow ratios for up to four fiscal years from 10-K figures, with trends; valuation tiles from Finnhub (#100–128, #172, #174) |
+| `YAS` ✅ | Price ↔ yield for a fixed-rate bond (frequency, day count), accrued interest, current yield, Macaulay/modified duration, convexity (exact and approximate), money duration, PVBP, ±bp repricing vs the duration-convexity estimate, G-spread to the FRED Treasury curve, Treasury templates (#177–179, #182, #186–189) |
+| `PORT` ✅ | Holdings you search and weight (or import from WATCHLIST › PORT): expected return, beta, volatility from the single-index model, Sharpe, Treynor, M², Jensen's alpha, security market line (#23, #159–162). Daily history for a full covariance matrix comes with step 5 |
 
 ### Sandy additions with function codes ✅
 
@@ -136,7 +136,7 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 1. ✅ **Grammar and directory** (built 30 Nov 2026). Parser for `SECURITY MARKET YELLOW-KEY FUNCTION`, market-code mapping, the `HELP` directory, and function names for what already exists (`GP`, `GIP`, `WEI`, `WM`, `EVTS`, `ECO`, `EQS`, `TOP`/`N`, `MRR`, `BI` screens).
 2. ✅ **Security pages with free widgets** (built 4 Dec 2026): `DES` (and `BICO`), `FA`, `GV`, `EMEQ`. Catalogue also lists `GF`, `MEMB`, `OSA` and `IPO` (= `IPOTRA`).
 3. ✅ **Finnhub functions** (built 4 Dec 2026): `ANR`, `EM`/`SURP`, `RV` + `RVC`, `IPOTRA`, `EVT`, `SPLC`, `INS`, `BETA`, `EV`, all in `panels/company.html`, through the relay (no Worker change needed: every endpoint was already allowed). US listings only on the free plan; each panel says so, and says when an endpoint is premium or rate-limited.
-4. **Calculators:** `WACC`, `OVME`, `DDM`, `YAS`, `TVM`, `PORT`, `DUPONT`/`RATIO`. These connect to the options-modelling and volatility-surface work.
+4. ✅ **Calculators** (built 4 Dec 2026): `WACC`, `OVME`, `OSA`, `DDM`, `YAS`, `TVM`, `PORT`, `DUPONT`, `RATIO`, all in `panels/calc.html`, prefilled from Finnhub, SEC 10-K figures (Finnhub financials-reported) and the FRED curve (`rates.json`). `OVME`/`OSA` connect to the options-modelling and volatility-surface work; implied vol surfaces need the step-5 option chains.
 5. **New data-job feeds:** Cboe option chains (`OMON`, `OMST`, implied vol), daily history for a chosen list (`HVG`, `BETA` regression, `SURP` reaction), Damodaran `CRP`.
 6. **Keyboard:** shortcuts and F-key mapping once the functions exist.
 
@@ -146,4 +146,4 @@ Not planned (paid data): `PEBD`, `EEG`, `CCB`, `ICS`, `CACT`, `DS RES`, `OTD`.
 
 The calculators and the reading of statements follow the CFA Program Level I curriculum: financial statement analysis for `FA`, `DES` ratios, `RATIO` and `DUPONT`; corporate issuers for `WACC`; equity valuation for `DDM` and `EV`; fixed income for `YAS`; portfolio management for `PORT` and `BETA`; derivatives for `OVME` ([CFA Institute. 2025](https://www.cfainstitute.org/programs/cfa-program/curriculum)). Formula numbers (`#n`) refer to the Level I formula booklet ([Centre for Financial Learning. 2023](https://res.cloudinary.com/dun3slcfg/image/upload/v1697129772/cloud-files/ICFLCFABooklet.pdf)). The curriculum is licensed for candidate use: cite it, never copy its text into this repository.
 
-Neither the booklet nor the Level I derivatives volume gives the Black-Scholes-Merton formula (Level I covers intrinsic value, put-call parity and the binomial model), so `OVME` will cite the original paper for it.
+Neither the booklet nor the Level I derivatives volume gives the Black-Scholes-Merton formula (Level I covers intrinsic value, put-call parity and the binomial model), so `OVME` and `OSA` cite the original paper ([Black and Scholes. 1973](https://doi.org/10.1086/260062)) and the dividend-yield extension ([Merton. 1973](https://doi.org/10.2307/3003143)). Each calculator's footer names its curriculum topic and formula numbers.

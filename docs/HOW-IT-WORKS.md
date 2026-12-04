@@ -36,7 +36,7 @@ Key pieces inside `terminal.html`, in order:
 | `panelsFor(screen)` | Combines `TOP` + the screen + `EXTRAS`, shifts the screen below the top block, applies the linked security. |
 | Layout storage | One saved layout per screen (`mt-layout-v4`, `mt-layout-v4:DEFENSE`, …). Only panel ids and positions are stored. |
 | Command line | `assets/symsearch.js` for securities, `assets/functions.js` for the Bloomberg grammar (`SandyFn.parse`), plus `functions()` for the suggestion list (command line, function codes, screens, panels, commands). Picking a security calls `linkTo()`; a command calls `runCommand()`. |
-| Functions | `FN_OPEN` maps function codes to existing panels (`ECO` → calendar…); `FN_PANELS` builds the panels a function creates (`GP`, `GIP`, `TECH`, `BQ`, `WEI`, `MRR`). `fnPanel(id)` rebuilds them from a saved layout. The HELP panel runs commands by `postMessage` (same site only). |
+| Functions | `FN_OPEN` maps function codes to existing panels (`ECO` → calendar…); `FN_PANELS` builds the panels a function creates (charts, `DES`, the `company.html` and `calc.html` functions…). `fnPanel(id)` rebuilds them from a saved layout. Panels talk to the terminal by `postMessage` (same site only): `{ sandy: "run", cmd }` runs a command (HELP, company pages, OVME → OSA); `{ sandy: "repoint", it }` swaps the sending function panel for the same function on another security, in the same place. |
 
 **Panel definition.** Every panel is one object:
 
@@ -69,6 +69,7 @@ Each panel is a standalone page you can also open on its own. They share `assets
 | `earnings.html` | Regards of Wallstreet embed; Finnhub `/calendar/earnings` with a key | 30 min |
 | `tv-wall.html` | YouTube live embeds by channel; Bloomberg by video ID (BBG LINK to update) | n/a |
 | `company.html` | Finnhub through the relay: recommendation, earnings, earnings calendar, insider transactions, company news, metric, profile2, peers, IPO calendar. One page draws every step-3 function from `#f=CODE&s=SYMBOL&lb=LABEL`; responses cached 30 min per tab (sessionStorage `sandy-fh:*`), at most 3 requests at a time, one retry on 429 | on open |
+| `calc.html` | Step-4 calculators from `#f=CODE[&s=SYMBOL&lb=LABEL]`, pure math in the browser. Prefills: Finnhub `quote`, `stock/metric`, `stock/profile2` and `stock/financials-reported` (10-K figures as filed) through the relay, same cache as `company.html`; Treasury curve from `data/rates.json`. Each input shows its source tag (FINNHUB …, 10-K …, FRED DGSxx, ASSUMPTION, INPUT). `CHANGE SECURITY ›` re-points the panel | on open |
 | `des.html` | TradingView symbol-info, symbol-profile and financials widgets (via `widgets/w.html`); Finnhub `stock/profile2` + `stock/metric` for US listings, cached 30 min per tab | on open |
 | `help.html` | `assets/functions.js` (function catalogue, market codes, aliases); clicks run commands in the terminal | n/a |
 
@@ -122,6 +123,9 @@ Everything personal stays in the browser (per site address, per browser; Notion 
 | `mt-poly-v1` | Polymarket filter, topic and sort |
 | `mt-help-live` | HELP panel's LIVE ONLY toggle |
 | `mt-globe` | Selected globe tab |
+| `mt-osa-v1` | OSA option positions and scenario horizon |
+| `mt-port-calc-v1` | PORT holdings (weights, betas, volatilities, expected returns) |
+| `mt-yas-v1`, `mt-tvm-v1` | Last YAS bond and TVM worksheets |
 | `tv-bbg-video` | Current Bloomberg TV video ID |
 
 Bump `KEY` in `terminal.html` (e.g. `mt-layout-v5`) whenever default layouts change, so old saved layouts don't hide new panels.

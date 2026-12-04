@@ -16,6 +16,7 @@ Sandy is the name of the wider platform; this repository is its terminal. Other 
 | **Screens (presets)** | MAIN, INTEL, Industrial manufacturing, Commodities, Macro, FX, Defense, Energy, Mining, Quantum, Cryptography, AI. Each remembers its own layout. |
 | **Panels** | Every box can be dragged by its title bar, resized from its corner, closed with `×`, and re-added from `+ PANEL` or the command line. |
 | **Top of every screen** | Market hours (13 exchanges), breaking prediction markets, news crawl, PizzINT Pentagon Pizza Index, globe (world events / weather / wind). |
+| **Calculators** | `WACC`, `DDM`, `OVME` (Black-Scholes-Merton and Greeks), `OSA` (option book scenarios), `YAS` (bond yield, duration, spread to Treasuries), `TVM`, `PORT`, `DUPONT`, `RATIO`. Prefilled from Finnhub, SEC 10-K figures and the FRED Treasury curve; every input stays editable and says where its number came from. |
 | **Watchlist & portfolio** | Search-driven; starts empty. Optional free Finnhub key gives live P&L. |
 | **Earnings** | Free embed (no key) or a detailed table with a Finnhub key. |
 | **News** | RSS wire from 21 outlets in 5 regions, plus a scrolling headline crawl with BREAKING tags. |
@@ -49,6 +50,7 @@ panels/              Sandy's own panels (built here, use the shared theme)
   watchlist.html       Watchlist and portfolio
   earnings.html        Earnings calendar
   company.html         Finnhub functions: ANR, EM, SURP, INS, EVT, BETA, EV, RV, RVC, SPLC, IPOTRA
+  calc.html            Calculators: WACC, DDM, OVME, OSA, YAS, TVM, PORT, DUPONT, RATIO
   des.html             DES company description (quote, profile, fundamentals, Finnhub key figures)
   tv-wall.html         YouTube live news grid (incl. Bloomberg TV)
   help.html            HELP / FL function directory
