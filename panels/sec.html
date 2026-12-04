@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>SEC filings functions</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  header button, header select { font:inherit; background:#000; color:var(--dim); border:1px solid var(--line); padding:1px 6px; cursor:pointer; letter-spacing:var(--ls); }
+  header button:hover { color:var(--txt); }
+  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  #tools { display:flex; gap:3px; align-items:center; flex-wrap:wrap; }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; position:relative; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th a { color:var(--dim); text-decoration:none; } th a:hover { color:var(--amber); }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 8px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  tr.sub td { color:var(--dim); }
+  tr.tot td { border-top:1px solid var(--line); font-weight:700; }
+  tr.pick { cursor:pointer; } tr.pick:hover td { background:#111; } tr.sel td { background:#1a1206; }
+  td.d { color:var(--dim); }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .am { color:var(--amber); }
+  .note { padding:6px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .warn { padding:4px 8px; color:var(--dn); font-size:var(--fs-ui); }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); border-bottom:1px solid var(--rule); }
+  .tile { padding:5px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; }
+  .tile.hero b { color:var(--amber); font-weight:700; }
+  .hb { position:relative; height:10px; min-width:120px; }
+  .hb .v { position:absolute; top:0; height:100%; border-radius:2px; }
+  svg text { font-family:var(--font); font-size:10px; fill:var(--dim); }
+  svg .lbl { fill:var(--txt); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui);
+    line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  iframe.fb { border:0; width:100%; height:100%; display:block; }
+  .chart { padding:4px 8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand" id="brand">SEC</span>
+  <span id="name"></span>
+  <span id="tools"></span>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/sandydata.js"></script>
+<script>
+// Sandy's SEC filings functions (build step 5), one page for all of them:
+//   sec.html#f=FA&s=NASDAQ:AAPL&lb=AAPL US
+// FA financial statements · GF graph a line over time · EV enterprise value · DVD dividend history
+// Data: SEC EDGAR XBRL company facts as filed in 10-K and 10-Q, trimmed and published daily by the data job
+// (edgar/<TICKER>.json on the data branch) for the S&P 500, the Nasdaq-100 and the US stocks on Sandy's screens.
+// Prices for market value and yield come from Finnhub through Sandy's relay (browser only).
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const F = (H.get("f") || "").toUpperCase(), S = (H.get("s") || "").toUpperCase(), LB = H.get("lb") || S.split(":").pop();
+const TITLES = { FA: "FINANCIAL STATEMENTS · SEC FILINGS", GF: "GRAPH FUNDAMENTALS", EV: "ENTERPRISE VALUE", DVD: "DIVIDEND HISTORY" };
+$("brand").textContent = F || "SEC";
+$("name").textContent = "<" + LB + "> · " + (TITLES[F] || "");
+
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const pc = (n, d = 1) => ok(n) ? num(n * 100, d) + "%" : "—";
+const big = v => !ok(v) ? "—" : v === 0 ? "0" : Math.abs(v) >= 1e12 ? num(v / 1e12) + "T" : Math.abs(v) >= 1e9 ? num(v / 1e9, 1) + "B" : Math.abs(v) >= 1e6 ? num(v / 1e6, 1) + "M" : num(v, 0);
+const mn = v => ok(v) ? num(v / 1e6, 0) : "—";          // statements in USD millions
+const div = (a, b) => ok(a) && ok(b) && b !== 0 ? a / b : null;
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const CFA = topic => topic + " (" + A("https://www.cfainstitute.org/programs/cfa-program/curriculum", "CFA Institute. 2025") + ")";
+const BOOK = nums => "formula sheet " + nums + " (" + A("https://res.cloudinary.com/dun3slcfg/image/upload/v1697129772/cloud-files/ICFLCFABooklet.pdf", "Centre for Financial Learning. 2023") + ")";
+const setStatus = t => $("status").textContent = t;
+const view = h => $("view").innerHTML = h;
+const note = h => view('<div class="note">' + h + "</div>");
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const usTicker = s => { const [ex, t] = s.split(":"); return /^(NASDAQ|NYSE|AMEX|CBOE)$/.test(ex) && t ? t.replace(/_/g, ".") : null; };
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+// ---------- Finnhub (price only; relay keeps the key server-side) ----------
+const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/";
+const fhKey = () => { try { return JSON.parse(localStorage.getItem("mt-finnhub-key")) || "relay"; } catch (e) { return "relay"; } };
+async function fh(path) {
+  const k = fhKey(), u = k !== "relay" ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k) : RELAY + path;
+  try { const r = await fetch(u); return r.ok ? await r.json() : null; } catch (e) { return null; }
+}
+
+// ---------- Tooltip ----------
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - w - 4) + "px";
+  tip.style.top = (e.clientY + 14 + h > innerHeight ? e.clientY - h - 8 : e.clientY + 14) + "px";
+});
+document.addEventListener("mouseleave", () => tip.style.display = "none");
+
+// ---------- Statement lines ----------
+// [label, line or computed fn(filing, end, kind), format, style]  style: "tot" bold total · "sub" derived/ratio row
+const flow = k => (c, e, kind) => c.at(k, e, kind);
+const bal = k => (c, e) => c.at(k, e, "i");
+const M = "m", P = "%", E = "eps", SH = "sh";
+const IS = [
+  ["Revenue", flow("Revenue"), M, "tot", "Revenue"],
+  ["  growth vs prior period", (c, e, kind, prev) => prev ? div(c.at("Revenue", e, kind), c.at("Revenue", prev, kind)) - 1 : null, P, "sub"],
+  ["Cost of revenue", flow("CostOfRevenue"), M, "", "CostOfRevenue"],
+  ["Gross profit", (c, e, k) => { const g = c.at("GrossProfit", e, k); if (ok(g)) return g; const r = c.at("Revenue", e, k), x = c.at("CostOfRevenue", e, k); return ok(r) && ok(x) ? r - x : null; }, M, "tot", "GrossProfit"],
+  ["  gross margin", (c, e, k) => div(c.std(e, k).gp, c.at("Revenue", e, k)), P, "sub"],
+  ["Research and development", flow("RnD"), M, "", "RnD"],
+  ["Selling, general and admin.", flow("SGA"), M, "", "SGA"],
+  ["Operating income (EBIT)", flow("OperatingIncome"), M, "tot", "OperatingIncome"],
+  ["  operating margin", (c, e, k) => div(c.at("OperatingIncome", e, k), c.at("Revenue", e, k)), P, "sub"],
+  ["Interest expense", flow("InterestExpense"), M, "", "InterestExpense"],
+  ["Pre-tax income", flow("PretaxIncome"), M, "", "PretaxIncome"],
+  ["Income tax", flow("IncomeTax"), M, "", "IncomeTax"],
+  ["  effective tax rate", (c, e, k) => div(c.at("IncomeTax", e, k), c.at("PretaxIncome", e, k)), P, "sub"],
+  ["Net income", flow("NetIncome"), M, "tot", "NetIncome"],
+  ["  net margin", (c, e, k) => div(c.at("NetIncome", e, k), c.at("Revenue", e, k)), P, "sub"],
+  ["EPS, basic", flow("EPSBasic"), E, "", "EPSBasic"],
+  ["EPS, diluted", flow("EPSDiluted"), E, "tot", "EPSDiluted"],
+  ["Diluted shares (weighted, M)", flow("SharesDiluted"), SH, "", "SharesDiluted"]];
+const BS = [
+  ["Cash and equivalents", bal("Cash"), M, "", "Cash"],
+  ["Short-term investments", bal("STInvestments"), M, "", "STInvestments"],
+  ["Receivables", bal("Receivables"), M, "", "Receivables"],
+  ["Inventory", bal("Inventory"), M, "", "Inventory"],
+  ["Total current assets", bal("CurrentAssets"), M, "tot", "CurrentAssets"],
+  ["Property, plant and equipment", bal("PPE"), M, "", "PPE"],
+  ["Goodwill", bal("Goodwill"), M, "", "Goodwill"],
+  ["Total assets", bal("Assets"), M, "tot", "Assets"],
+  ["Accounts payable", bal("Payables"), M, "", "Payables"],
+  ["Total current liabilities", bal("CurrentLiabilities"), M, "tot", "CurrentLiabilities"],
+  ["Total debt", (c, e) => c.debt(e), M, "", "_debt"],
+  ["Operating lease liabilities", bal("OpLeaseLiab"), M, "", "OpLeaseLiab"],
+  ["Total liabilities", bal("Liabilities"), M, "tot", "Liabilities"],
+  ["Shareholders' equity", bal("Equity"), M, "tot", "Equity"],
+  ["Non-controlling interest", bal("MinorityInterest"), M, "", "MinorityInterest"],
+  ["  current ratio", (c, e) => div(c.at("CurrentAssets", e, "i"), c.at("CurrentLiabilities", e, "i")), "x", "sub"],
+  ["  debt to equity", (c, e) => div(c.debt(e), c.at("Equity", e, "i")), "x", "sub"]];
+const CF = [
+  ["Cash from operations", flow("CFO"), M, "tot", "CFO"],
+  ["Depreciation and amortisation", flow("DandA"), M, "", "DandA"],
+  ["Capital expenditure", flow("Capex"), M, "", "Capex"],
+  ["Free cash flow (CFO − capex)", (c, e, k) => { const a = c.at("CFO", e, k), b = c.at("Capex", e, k); return ok(a) && ok(b) ? a - b : null; }, M, "tot", "_fcf"],
+  ["Cash from investing", flow("CFI"), M, "", "CFI"],
+  ["Cash from financing", flow("CFF"), M, "", "CFF"],
+  ["Dividends paid", flow("DividendsPaid"), M, "", "DividendsPaid"],
+  ["Share buybacks", flow("Buybacks"), M, "", "Buybacks"],
+  ["Dividends declared per share", flow("DPS"), E, "", "DPS"]];
+const fmt = (v, f) => f === M ? mn(v) : f === P ? pc(v, 1) : f === E ? (ok(v) ? num(v, 2) : "—") : f === SH ? (ok(v) ? num(v / 1e6, 0) : "—") : f === "x" ? (ok(v) ? num(v, 2) + "×" : "—") : num(v);
+
+// Bars over time: [[label, value, title]…]
+function bars(rows, o = {}) {
+  const W = o.w || Math.max(320, $("view").clientWidth - 20), Hh = o.h || 150, pad = 26, n = rows.length;
+  const vals = rows.map(r => r[1]).filter(ok); if (!vals.length) return '<div class="note">Nothing to chart.</div>';
+  const hi = Math.max(0, ...vals), lo = Math.min(0, ...vals), sc = v => pad + (hi - v) / ((hi - lo) || 1) * (Hh - pad * 2);
+  const bw = Math.min(46, (W - 20) / n * 0.7), step = (W - 20) / n;
+  let s = '<svg width="' + W + '" height="' + Hh + '" role="img"><line x1="10" x2="' + (W - 10) + '" y1="' + sc(0) + '" y2="' + sc(0) + '" stroke="#333"/>';
+  rows.forEach(([lab, v, t], i) => {
+    const x = 10 + i * step + (step - bw) / 2;
+    if (ok(v)) {
+      const y = Math.min(sc(v), sc(0)), h = Math.max(1, Math.abs(sc(v) - sc(0)));
+      s += '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + h + '" rx="2" fill="' + (v < 0 ? "var(--dn)" : o.color || "var(--amber)") + '" data-tip="' + esc("<b>" + lab + "</b> " + (t || "")) + '"/>';
+      s += '<text class="lbl" x="' + (x + bw / 2) + '" y="' + (v < 0 ? y + h + 11 : y - 3) + '" text-anchor="middle">' + esc(o.lab ? o.lab(v) : big(v)) + "</text>";
+    }
+    s += '<text x="' + (x + bw / 2) + '" y="' + (Hh - 6) + '" text-anchor="middle">' + esc(lab) + "</text>";
+  });
+  return s + "</svg>";
+}
+
+function source(c, extra) {
+  const at = c.fetched_at ? new Date(c.fetched_at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  $("src").innerHTML = "Data: " + A("https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=" + c.cik, "SEC EDGAR") + " XBRL company facts for " + esc(c.name) +
+    " (CIK " + c.cik + "), as filed in 10-K and 10-Q" + (at ? " · fetched " + esc(at) : "") + (extra ? " · " + extra : "");
+}
+
+let C = null, KIND = store.get("mt-sec-kind", "y");
+const periods = () => KIND === "q" ? C.quarters(8) : C.years(6);
+function kindButtons(after) {
+  $("tools").insertAdjacentHTML("beforeend", '<button data-k="y">ANNUAL</button><button data-k="q">QUARTERLY</button>');
+  const paint = () => $("tools").querySelectorAll("[data-k]").forEach(b => b.classList.toggle("on", b.dataset.k === KIND));
+  $("tools").querySelectorAll("[data-k]").forEach(b => b.onclick = () => { KIND = b.dataset.k; store.set("mt-sec-kind", KIND); paint(); after(); });
+  paint();
+}
+
+// =====================================================================================================
+// FA: income statement, balance sheet, cash flow
+// =====================================================================================================
+let FA_TAB = store.get("mt-fa-tab", "IS"), FA_PICK = null;
+function FA() {
+  $("tools").insertAdjacentHTML("beforeend", '<button data-t="IS">INCOME</button><button data-t="BS">BALANCE SHEET</button><button data-t="CF">CASH FLOW</button><span class="dim">|</span>');
+  const paint = () => $("tools").querySelectorAll("[data-t]").forEach(b => b.classList.toggle("on", b.dataset.t === FA_TAB));
+  $("tools").querySelectorAll("[data-t]").forEach(b => b.onclick = () => { FA_TAB = b.dataset.t; store.set("mt-fa-tab", FA_TAB); FA_PICK = null; paint(); draw(); });
+  paint(); kindButtons(draw);
+  function draw() {
+    const rows = { IS, BS, CF }[FA_TAB], E = periods();
+    if (!E.length) return note("No " + (KIND === "q" ? "quarterly" : "annual") + " figures in the filings for " + esc(LB) + ".");
+    let h = '<table><tr><th class="l">USD MILLIONS · ' + (KIND === "q" ? "QUARTERS" : "FISCAL YEARS") + "</th>" + E.map(e => {
+      const u = C.docUrl(e), d = C.doc(e), lab = C.label(e, KIND);
+      return '<th data-tip="' + esc("Period ending " + e + (d ? "<br>" + d.form + " filed " + d.filed : "")) + '">' + (u ? A(u, lab) : lab) + "</th>"; }).join("") + "</tr>";
+    rows.forEach(([lab, fn, f, st, key], ri) => {
+      const v = E.map((e, i) => { try { return fn(C, e, KIND, E[i - 1]); } catch (x) { return null; } });
+      if (!v.some(ok)) return;
+      h += '<tr class="' + st + (key ? " pick" : "") + (FA_PICK === ri ? " sel" : "") + '" data-r="' + ri + '"><td class="l">' + esc(lab.trim() === lab ? lab : "  " + lab.trim()) + "</td>" +
+        v.map((x, i) => '<td class="' + (C.derived(key, E[i]) ? "d" : "") + '"' + (C.derived(key, E[i]) ? ' data-tip="Q4 = fiscal year − Q1 − Q2 − Q3 (the 10-K gives only the year)"' : "") + ">" + fmt(x, f) + "</td>").join("") + "</tr>";
+    });
+    h += "</table>";
+    if (FA_PICK != null) {
+      const [lab, fn, f] = rows[FA_PICK];
+      h += '<div class="grp">' + esc(lab.trim().toUpperCase()) + "</div><div class=\"chart\">" + bars(E.map((e, i) => [C.label(e, KIND), fn(C, e, KIND, E[i - 1]), fmt(fn(C, e, KIND, E[i - 1]), f)]),
+        { lab: v => f === M ? big(v) : fmt(v, f) }) + "</div>";
+    }
+    h += '<div class="note">Click a line to chart it (<b>GF</b> charts any line on its own). Columns link to the filing on EDGAR. ' +
+      (KIND === "q" ? "Quarterly cash flows are reported year-to-date in 10-Qs, so only lines filed as three-month periods show; grey Q4 figures are derived from the 10-K. " : "") +
+      "Lines a company files under its own (non-standard) tags show as —.</div>";
+    view(h);
+    $("view").querySelectorAll("tr.pick").forEach(tr => tr.onclick = () => { const r = +tr.dataset.r; FA_PICK = FA_PICK === r ? null : r; draw(); });
+  }
+  draw();
+  source(C, "Theory: " + CFA("Financial Statement Analysis"));
+}
+
+// =====================================================================================================
+// GF: one line over time, with growth
+// =====================================================================================================
+function GF() {
+  const all = [["IS", IS], ["BS", BS], ["CF", CF]].flatMap(([g, rows]) => rows.map(r => [g, r]));
+  let pick = store.get("mt-gf-line", "Revenue");
+  const opts = all.map(([g, r], i) => '<option value="' + i + '">' + g + " · " + esc(r[0].trim()) + "</option>").join("");
+  $("tools").insertAdjacentHTML("beforeend", '<select id="line">' + opts + '</select><span class="dim">|</span>');
+  const idx = Math.max(0, all.findIndex(([, r]) => r[0].trim() === pick));
+  $("line").value = idx;
+  $("line").onchange = () => { pick = all[+$("line").value][1][0].trim(); store.set("mt-gf-line", pick); draw(); };
+  kindButtons(draw);
+  function draw() {
+    const [, [lab, fn, f]] = all[+$("line").value], E = KIND === "q" ? C.quarters(12) : C.years(10);
+    const v = E.map((e, i) => { try { return fn(C, e, KIND, E[i - 1]); } catch (x) { return null; } });
+    if (!v.some(ok)) return view('<div class="note">' + esc(LB) + " has no " + esc(lab.trim()) + " under a standard tag.</div>");
+    const lag = KIND === "q" ? 4 : 1;
+    const g = v.map((x, i) => i >= lag && ok(x) && ok(v[i - lag]) && v[i - lag] !== 0 && f === M ? x / v[i - lag] - 1 : null);
+    const first = v.findIndex(ok), last = v.length - 1 - [...v].reverse().findIndex(ok);
+    const yrs = KIND === "q" ? (last - first) / 4 : last - first;
+    const cagr = yrs > 0 && v[first] > 0 && v[last] > 0 ? Math.pow(v[last] / v[first], 1 / yrs) - 1 : null;
+    let h = '<div class="tiles"><div class="tile hero"><i>' + esc(lab.trim().toUpperCase()) + " · " + C.label(E[last], KIND) + "</i><b>" + (f === M ? big(v[last]) : fmt(v[last], f)) + "</b></div>" +
+      '<div class="tile"><i>' + (KIND === "q" ? "VS SAME QUARTER LAST YEAR" : "VS PRIOR YEAR") + "</i><b>" + (ok(g[last]) ? '<span class="' + (g[last] >= 0 ? "up" : "dn") + '">' + pc(g[last], 1) + "</span>" : "—") + "</b></div>" +
+      '<div class="tile"><i>CAGR ' + C.label(E[first], KIND) + " → " + C.label(E[last], KIND) + "</i><b>" + pc(cagr, 1) + "</b></div></div>";
+    h += '<div class="chart">' + bars(E.map((e, i) => [C.label(e, KIND).replace(" FY", "·"), v[i], fmt(v[i], f) + (ok(g[i]) ? " · " + pc(g[i], 1) + (KIND === "q" ? " y/y" : "") : "")]),
+      { h: 190, lab: x => f === M ? big(x) : fmt(x, f) }) + "</div>";
+    h += '<table><tr><th class="l">PERIOD</th><th class="l">END</th><th>VALUE</th><th>GROWTH</th><th class="l">FILING</th></tr>' + E.map((e, i) => {
+      const d = C.doc(e), u = C.docUrl(e);
+      return '<tr><td class="l">' + C.label(e, KIND) + '</td><td class="l dim">' + e + "</td><td" + (C.derived(all[+$("line").value][1][4], e) ? ' class="d"' : "") + ">" + fmt(v[i], f) +
+        "</td><td>" + (ok(g[i]) ? '<span class="' + (g[i] >= 0 ? "up" : "dn") + '">' + pc(g[i], 1) + "</span>" : "—") + '</td><td class="l dim">' + (d && u ? A(u, d.form + " " + d.filed) : "") + "</td></tr>";
+    }).reverse().join("") + "</table>";
+    view(h);
+  }
+  draw();
+  source(C, "CAGR from FV = PV(1 + r)^N (" + BOOK("#4") + ")");
+}
+
+// =====================================================================================================
+// EV: enterprise value from the latest balance sheet
+// =====================================================================================================
+async function EV(t) {
+  const [q, m] = await Promise.all([fh("quote?symbol=" + t), fh("stock/metric?symbol=" + t + "&metric=all")]);
+  const px = q && ok(q.c) && q.c > 0 ? q.c : null;
+  const bsEnds = C.series("Assets", "i").map(([e]) => e), end = bsEnds[bsEnds.length - 1];
+  if (!end) return note("No balance sheet in the filings for " + esc(LB) + ".");
+  const sh = C.shares(), b = k => C.at(k, end, "i");
+  const cap = px && sh ? px * sh.v : null, debt = C.debt(end), mi = b("MinorityInterest"), cash = b("Cash"), sti = b("STInvestments"), lease = b("OpLeaseLiab");
+  const ev = ok(cap) ? cap + (debt || 0) + (mi || 0) - (cash || 0) - (sti || 0) : null;
+  // Trailing twelve months from the last four quarters (Q4 derived from the 10-K when needed)
+  const ttm = k => { const s = C.series(k, "q").slice(-4); return s.length === 4 && new Date(s[3][0]) - new Date(s[0][0]) < 300 * 864e5 ? s.reduce((a, [, v]) => a + v, 0) : null; };
+  const lastFY = C.years(1)[0];
+  const rev = ttm("Revenue"), ebit = ttm("OperatingIncome"), da = ok(ttm("DandA")) ? ttm("DandA") : C.at("DandA", lastFY, "y");
+  const ebitda = ok(ebit) && ok(da) ? ebit + da : null;
+  const cfo = C.at("CFO", lastFY, "y"), capex = C.at("Capex", lastFY, "y"), fcf = ok(cfo) && ok(capex) ? cfo - capex : null;
+  const comp = [["Market value of equity", cap, "Price × " + (sh ? sh.src + " " + big(sh.v) + " (" + sh.end + ")" : "shares"), 1],
+    ["+ Total debt", debt, "Short-term borrowings, current and long-term debt, " + end, 1], ["+ Non-controlling interest", mi, end, 1],
+    ["− Cash and equivalents", cash, end, -1], ["− Short-term investments", sti, end, -1]];
+  const mx = Math.max(...comp.map(c => Math.abs(c[1] || 0)), 1);
+  let h = '<div class="tiles"><div class="tile hero"><i>ENTERPRISE VALUE (#171)</i><b>' + big(ev) + "</b></div>" +
+    '<div class="tile"><i>EV / REVENUE TTM</i><b>' + (ok(div(ev, rev)) ? num(div(ev, rev), 2) + "×" : "—") + "</b></div>" +
+    '<div class="tile"><i>EV / EBITDA TTM</i><b>' + (ok(div(ev, ebitda)) ? num(div(ev, ebitda), 1) + "×" : "—") + "</b></div>" +
+    '<div class="tile"><i>EV / EBIT TTM</i><b>' + (ok(div(ev, ebit)) ? num(div(ev, ebit), 1) + "×" : "—") + "</b></div>" +
+    '<div class="tile"><i>EV / FCF FY</i><b>' + (ok(div(ev, fcf)) ? num(div(ev, fcf), 1) + "×" : "—") + "</b></div>" +
+    '<div class="tile"><i>NET DEBT</i><b>' + big(ok(debt) ? debt - (cash || 0) - (sti || 0) : null) + "</b></div></div>";
+  h += '<table><tr><th class="l">COMPONENT</th><th>USD</th><th>% OF EV</th><th class="l"></th><th class="l">AS OF</th></tr>' + comp.map(([l, v, d, s]) =>
+    '<tr><td class="l">' + l + "</td><td>" + big(v) + "</td><td>" + pc(div(v, ev) * s, 1) + '</td><td class="l"><div class="hb"><span class="v" style="left:0;width:' + (Math.abs(v || 0) / mx * 100) +
+    "%;background:" + (s > 0 ? "var(--amber)" : "#5c5c5c") + '"></span></div></td><td class="l dim">' + esc(d) + "</td></tr>").join("") +
+    '<tr class="tot"><td class="l">= Enterprise value</td><td>' + big(ev) + "</td><td>100%</td><td></td><td></td></tr></table>";
+  // Cross-check with Finnhub's own figure (reliability rule 4)
+  const fe = m && m.metric && ok(m.metric.enterpriseValue) ? m.metric.enterpriseValue * 1e6 : null, gap = div(ev, fe);
+  h += '<div class="grp">CROSS-CHECK</div><table><tr><td class="l">Finnhub enterprise value</td><td>' + big(fe) + '</td><td class="l ' + (ok(gap) && Math.abs(gap - 1) > 0.1 ? "dn" : "dim") + '">' +
+    (ok(gap) ? (Math.abs(gap - 1) > 0.1 ? "differs by " + pc(gap - 1, 0) + ": check the share count and debt lines" : "within 10% of Sandy's figure") : "not available") + "</td></tr>" +
+    '<tr><td class="l">Operating lease liabilities (not in EV above)</td><td>' + big(lease) + '</td><td class="l dim">add them for a lease-adjusted EV (IFRS 16 style)</td></tr>' +
+    '<tr><td class="l">Price (Finnhub, delayed)</td><td>' + (px ? num(px) : "—") + '</td><td class="l dim">' + (q && q.t ? new Date(q.t * 1000).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "") + "</td></tr></table>";
+  h += '<div class="note">EV = market value of equity + debt + non-controlling interest − cash and short-term investments. TTM = last four quarters' +
+    " (D&amp;A from the last fiscal year when quarters are year-to-date). Balance sheet as of " + end + (C.doc(end) ? " (" + C.doc(end).form + " filed " + C.doc(end).filed + ")" : "") + ".</div>";
+  view(h);
+  source(C, "price " + A("https://finnhub.io/docs/api", "Finnhub") + " · Theory: " + CFA("Equity Valuation, market-based valuation") + ", " + BOOK("#171"));
+}
+
+// =====================================================================================================
+// DVD: dividends per share and payout
+// =====================================================================================================
+async function DVD(t) {
+  const q = await fh("quote?symbol=" + t), px = q && ok(q.c) && q.c > 0 ? q.c : null;
+  const Y = C.years(10), Q = C.series("DPS", "q").slice(-12);
+  const dps = Y.map(e => C.at("DPS", e, "y")), paid = Y.map(e => C.at("DividendsPaid", e, "y")), ni = Y.map(e => C.at("NetIncome", e, "y"));
+  const eps = Y.map(e => C.at("EPSDiluted", e, "y"));
+  if (!dps.some(ok) && !paid.some(x => ok(x) && x > 0)) return note(esc(C.name) + " reports no dividends in its filings" + (C.has("Buybacks") ? " (it returns cash through buybacks: see <b>FA</b> › CASH FLOW)" : "") + ".");
+  const last = dps.length - 1 - [...dps].reverse().findIndex(ok), lastQ4 = Q.length >= 4 ? Q.slice(-4).reduce((a, [, v]) => a + v, 0) : null;
+  const ttm = ok(lastQ4) && new Date(Q[Q.length - 1][0]) - new Date(Q[Q.length - 4][0]) < 300 * 864e5 ? lastQ4 : null;
+  const first = dps.findIndex(ok), n = last - first;
+  const cagr = n > 0 && dps[first] > 0 ? Math.pow(dps[last] / dps[first], 1 / n) - 1 : null;
+  const payout = div(paid[paid.length - 1], ni[ni.length - 1]);
+  let h = '<div class="tiles"><div class="tile hero"><i>DPS ' + (ok(ttm) ? "LAST 4 QUARTERS" : C.label(Y[last])) + "</i><b>" + num(ok(ttm) ? ttm : dps[last]) + "</b></div>" +
+    '<div class="tile"><i>YIELD AT ' + (px ? num(px) : "—") + "</i><b>" + pc(div(ok(ttm) ? ttm : dps[last], px), 2) + "</b></div>" +
+    '<div class="tile"><i>DPS GROWTH, ' + n + "-YEAR CAGR</i><b>" + pc(cagr, 1) + "</b></div>" +
+    '<div class="tile"><i>PAYOUT ' + C.label(Y[Y.length - 1]) + " (CASH)</i><b>" + pc(payout, 0) + "</b></div>" +
+    '<div class="tile"><i>DPS ÷ EPS ' + C.label(Y[last]) + "</i><b>" + pc(div(dps[last], eps[last]), 0) + "</b></div></div>";
+  if (dps.some(ok)) h += '<div class="grp">DIVIDENDS DECLARED PER SHARE · FISCAL YEARS</div><div class="chart">' + bars(Y.map((e, i) => [C.label(e).replace("FY", ""), dps[i], num(dps[i]) + " per share"]), { lab: v => num(v, 2) }) + "</div>";
+  h += '<table><tr><th class="l">YEAR</th><th>DPS</th><th>GROWTH</th><th>EPS DIL.</th><th>DIVIDENDS PAID</th><th>NET INCOME</th><th>PAYOUT</th></tr>' + Y.map((e, i) =>
+    '<tr><td class="l">' + (C.docUrl(e) ? A(C.docUrl(e), C.label(e)) : C.label(e)) + "</td><td>" + num(dps[i]) + "</td><td>" + (ok(dps[i]) && ok(dps[i - 1]) && dps[i - 1] ? pc(dps[i] / dps[i - 1] - 1, 1) : "—") +
+    "</td><td>" + num(eps[i]) + "</td><td>" + big(paid[i]) + "</td><td>" + big(ni[i]) + "</td><td>" + pc(div(paid[i], ni[i]), 0) + "</td></tr>").reverse().join("") + "</table>";
+  if (Q.length) h += '<div class="grp">QUARTERLY DECLARATIONS</div><table><tr><th class="l">QUARTER</th><th class="l">END</th><th>DPS</th></tr>' +
+    Q.slice().reverse().map(([e, v]) => '<tr><td class="l">' + C.label(e, "q") + '</td><td class="l dim">' + e + "</td><td>" + num(v, 3) + "</td></tr>").join("") + "</table>";
+  h += '<div class="note">Per-share dividends as declared in each 10-K and 10-Q (some companies tag only cash paid, or neither). Payout = dividends paid ÷ net income; yield = dividends of the last four quarters ÷ price. Ex-dates and pay dates are not in the XBRL facts.</div>';
+  view(h);
+  source(C, "price " + A("https://finnhub.io/docs/api", "Finnhub") + " · Theory: " + CFA("Corporate Issuers, dividends and share repurchases; Equity Valuation") + ", " + BOOK("#129 (retention = 1 − payout)"));
+}
+
+// ---------- Start ----------
+const RUN = { FA, GF, EV, DVD };
+function fallback(why) {
+  // Not covered by the SEC files: FA falls back to the TradingView financials widget (any exchange)
+  if (F === "FA" && S) {
+    $("view").style.overflow = "hidden";
+    view('<iframe class="fb" src="../widgets/w.html#' + encodeURIComponent(JSON.stringify({ w: "financials", c: { symbol: S, displayMode: "regular", isTransparent: true, colorTheme: "dark", width: "100%", height: "100%" } })) + '"></iframe>');
+    $("src").innerHTML = esc(why) + " Showing TradingView's financials instead.";
+    return;
+  }
+  // EV falls back to the Finnhub-based breakdown (step 3) for US listings the SEC files don't cover yet
+  if (F === "EV" && S && usTicker(S)) return location.replace("company.html#f=EV&s=" + encodeURIComponent(S) + "&lb=" + encodeURIComponent(LB));
+  note(why);
+}
+(async function () {
+  if (!RUN[F]) return note("Unknown function.");
+  const t = S && usTicker(S);
+  if (!t) return fallback("SEC filings cover US-listed companies. For a foreign company type its US listing or ADR, e.g. SAP US " + F + ".");
+  setStatus("LOADING");
+  try {
+    C = await SandyData.edgar(t);
+    setStatus("");
+    if (!C) return fallback(LB + " is not in Sandy's SEC coverage yet (S&P 500, Nasdaq-100 and the stocks on Sandy's screens, refreshed daily).");
+    await RUN[F](t);
+  } catch (e) {
+    setStatus("");
+    note(esc(String(e.message || e).toUpperCase()));
+  }
+})();
+</script>
+</body>
+</html>

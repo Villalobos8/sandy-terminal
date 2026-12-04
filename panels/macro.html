@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Macro and index functions</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  header button, header select, header input { font:inherit; background:#000; color:var(--dim); border:1px solid var(--line); padding:1px 6px; letter-spacing:var(--ls); }
+  header button, header select { cursor:pointer; }
+  header input { color:var(--txt); width:130px; outline:none; } header input:focus { border-color:var(--amber); }
+  header button:hover { color:var(--txt); }
+  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  #tools { display:flex; gap:3px; align-items:center; flex-wrap:wrap; }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .grp td { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); text-align:left; }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 8px; border-bottom:1px solid var(--line); white-space:nowrap; cursor:pointer; }
+  th:hover, th.on { color:var(--amber); }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 8px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  tr.me td { color:var(--amber); }
+  .go { cursor:pointer; } .go:hover { color:var(--amber); text-decoration:underline; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); }
+  .note { padding:6px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); border-bottom:1px solid var(--rule); }
+  .tile { padding:5px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile.hero b { color:var(--amber); font-weight:700; }
+  .hb { position:relative; height:9px; min-width:90px; }
+  .hb .v { position:absolute; left:0; top:0; height:100%; border-radius:2px; background:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui);
+    line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg { vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand" id="brand">ECO</span>
+  <span id="name"></span>
+  <span id="tools"></span>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/sandydata.js"></script>
+<script>
+// Sandy's open-data functions (build step 5), one page for all of them:
+//   macro.html#f=CRP              country and equity risk premiums (Damodaran) with IMF growth and inflation
+//   macro.html#f=MEMB&ix=SPX      index members from ETF holdings filed with the SEC (N-PORT)
+//   macro.html#f=ECST             US macro (FRED) and world economic statistics (IMF World Economic Outlook)
+// All read files the data job publishes on the data branch: crp.json, members.json, macro.json.
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const F = (H.get("f") || "").toUpperCase();
+const TITLES = { CRP: "COUNTRY RISK PREMIUMS", MEMB: "INDEX MEMBERS", ECST: "ECONOMIC STATISTICS" };
+$("brand").textContent = F || "ECO";
+$("name").textContent = TITLES[F] || "";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const pc = (n, d = 2) => ok(n) ? num(n * 100, d) + "%" : "—";
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const CFA = topic => topic + " (" + A("https://www.cfainstitute.org/programs/cfa-program/curriculum", "CFA Institute. 2025") + ")";
+const BOOK = nums => "formula sheet " + nums + " (" + A("https://res.cloudinary.com/dun3slcfg/image/upload/v1697129772/cloud-files/ICFLCFABooklet.pdf", "Centre for Financial Learning. 2023") + ")";
+const setStatus = t => $("status").textContent = t;
+const view = h => $("view").innerHTML = h;
+const note = h => view('<div class="note">' + h + "</div>");
+const when = s => s ? new Date(s).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+$("view").addEventListener("click", e => { const g = e.target.closest("[data-cmd]"); if (g) runInTerminal(g.dataset.cmd); });
+
+// Sortable table helper: cols = [[key, label, getter, format, left?]], state persisted per function
+function table(rows, cols, state, extraRow) {
+  const c = cols.find(x => x[0] === state.k) || cols[0], dir = state.d || -1;
+  const sorted = rows.slice().sort((a, b) => { const x = c[2](a), y = c[2](b);
+    if (!ok(x) && !ok(y)) return String(x || "").localeCompare(String(y || "")) * dir; if (!ok(x)) return 1; if (!ok(y)) return -1; return (x - y) * dir; });
+  return "<table><tr>" + cols.map(x => '<th data-k="' + x[0] + '" class="' + (x[4] ? "l " : "") + (x[0] === c[0] ? "on" : "") + '">' + x[1] + (x[0] === c[0] ? (dir < 0 ? " ▼" : " ▲") : "") + "</th>").join("") + "</tr>" +
+    sorted.map(r => (extraRow ? extraRow(r) : "<tr>") + cols.map(x => '<td class="' + (x[4] ? "l" : "") + '">' + x[3](x[2](r), r) + "</td>").join("") + "</tr>").join("") + "</table>";
+}
+function sortable(state, key, redraw) {
+  $("view").querySelectorAll("th[data-k]").forEach(th => th.onclick = () => {
+    state.d = state.k === th.dataset.k ? -state.d : -1; state.k = th.dataset.k; store.set(key, state); redraw(); });
+}
+function spark(v, w = 90, h = 16) {
+  const p = v.filter(ok); if (p.length < 2) return "";
+  const lo = Math.min(...p), hi = Math.max(...p), sx = i => i / (v.length - 1) * (w - 2) + 1, sy = x => h - 1 - (x - lo) / ((hi - lo) || 1) * (h - 2);
+  return '<svg width="' + w + '" height="' + h + '"><polyline fill="none" stroke="var(--amber)" stroke-width="1.2" points="' +
+    v.map((x, i) => ok(x) ? sx(i) + "," + sy(x) : "").filter(Boolean).join(" ") + '"/></svg>';
+}
+function search(ph, onInput) {
+  $("tools").insertAdjacentHTML("beforeend", '<input id="q" placeholder="' + ph + '" spellcheck="false">');
+  $("q").oninput = onInput;
+}
+
+// =====================================================================================================
+// CRP: Damodaran's country and equity risk premiums, with the IMF outlook for each country
+// =====================================================================================================
+const norm = s => String(s || "").toLowerCase().replace(/\(.*?\)/g, "").split(",")[0].replace(/[^a-z ]/g, "").replace(/\b(the|republic of|rep|of)\b/g, "").replace(/\s+/g, " ").trim();
+const ALIAS = { turkey: "trkiye", russia: "russian federation", "south korea": "korea", "czech republic": "czech republic", "hong kong": "hong kong sar", "macao": "macao sar",
+  "slovak republic": "slovak republic", "congo democratic": "congo dem", "ivory coast": "cte divoire", "cte divoire": "cte divoire" };
+async function CRP() {
+  const [d, m] = await Promise.all([SandyData.json("crp.json", 60), SandyData.json("macro.json", 60).catch(() => null)]);
+  if (!d) return note("The country risk premium file is not published yet: the data job adds it on its next run.");
+  const imf = m && m.imf, yi = imf ? imf.years.indexOf(String(new Date().getFullYear())) : -1;
+  const imfBy = {};
+  if (imf) Object.entries(imf.countries).forEach(([c, n]) => imfBy[norm(n)] = c);
+  const imfCode = name => { const n = norm(name); return imfBy[n] || imfBy[ALIAS[n] || ""] || Object.keys(imfBy).find(k => k.startsWith(n) || n.startsWith(k)) && imfBy[Object.keys(imfBy).find(k => k.startsWith(n) || n.startsWith(k))]; };
+  const iv = (code, k) => imf && code && imf.values[k] && imf.values[k][code] ? imf.values[k][code][yi] : null;
+  const rows = d.countries.map(c => { const code = imfCode(c.c); return Object.assign({ g: iv(code, "NGDP_RPCH"), inf: iv(code, "PCPIPCH"), debt: iv(code, "GGXWDG_NGDP") }, c); });
+  const regions = [...new Set(rows.map(r => r.reg).filter(Boolean))].sort();
+  $("tools").insertAdjacentHTML("beforeend", '<select id="reg"><option value="">ALL REGIONS</option>' + regions.map(r => "<option>" + esc(r) + "</option>").join("") + "</select>");
+  search("COUNTRY…", draw);
+  const st = store.get("mt-crp-sort", { k: "crp", d: -1 });
+  $("reg").value = store.get("mt-crp-reg", ""); $("reg").onchange = () => { store.set("mt-crp-reg", $("reg").value); draw(); };
+  const P = (v, r, d0 = 2) => pc(v, d0);
+  const cols = [["c", "COUNTRY", r => r.c, v => esc(v), 1], ["reg", "REGION", r => r.reg, v => '<span class="dim">' + esc(v) + "</span>", 1], ["rt", "MOODY'S", r => r.rt, v => esc(v || "—"), 1],
+    ["ds", "DEFAULT SPREAD", r => r.ds, P], ["crp", "CRP", r => r.crp, (v, r) => '<span data-tip="' + esc("<b>" + r.c + "</b> CRP = default spread × relative equity volatility " + num(d.rel_vol, 2)) + '">' + pc(v) + "</span>"],
+    ["erp", "TOTAL ERP", r => r.erp, (v, r) => "<b>" + pc(v) + "</b>"], ["crp_cds", "CRP (CDS)", r => r.crp_cds, P], ["tax", "TAX RATE", r => r.tax, (v) => pc(v, 0)],
+    ["g", "GDP " + (imf ? imf.years[yi] : ""), r => r.g, v => ok(v) ? '<span class="' + (v >= 0 ? "up" : "dn") + '">' + num(v, 1) + "%</span>" : "—"],
+    ["inf", "INFL. " + (imf ? imf.years[yi] : ""), r => r.inf, v => ok(v) ? num(v, 1) + "%" : "—"], ["debt", "DEBT/GDP", r => r.debt, v => ok(v) ? num(v, 0) + "%" : "—"]];
+  function draw() {
+    const q = ($("q").value || "").toLowerCase(), reg = $("reg").value;
+    const list = rows.filter(r => (!reg || r.reg === reg) && (!q || r.c.toLowerCase().includes(q)));
+    view('<div class="tiles"><div class="tile hero"><i>MATURE MARKET ERP</i><b>' + pc(d.mature_erp) + '</b></div><div class="tile"><i>US ERP</i><b>' + pc(d.us_erp) +
+      '</b></div><div class="tile"><i>REL. EQUITY VOLATILITY</i><b>' + num(d.rel_vol, 2) + '×</b></div><div class="tile"><i>DATASET</i><b>' + esc(d.updated || "") + "</b></div>" +
+      '<div class="tile"><i>COUNTRIES</i><b>' + list.length + "</b></div></div>" + table(list, cols, st, r => '<tr class="' + (r.c === "United States" ? "me" : "") + '">') +
+      '<div class="note">Cost of equity with a country premium: <b>r = rf + β × mature ERP + CRP</b> (' + BOOK("#146") + "), or use the total ERP for a company whose operations are all in that country. " +
+      "Rating-based CRP uses Moody's local-currency rating; the CDS columns use the sovereign CDS spread net of the Swiss CDS. GDP, inflation and debt are IMF figures for " + (imf ? imf.years[yi] : "this year") + ' (projections). The <b>WACC</b> calculator takes the CRP as an input.</div>');
+    sortable(st, "mt-crp-sort", draw);
+  }
+  draw();
+  $("src").innerHTML = "Data: " + A(d.url, "Damodaran. " + String(d.updated || "").slice(0, 4)) + " (country default spreads and risk premiums, NYU Stern; free to use with attribution)" +
+    (imf ? " · " + A("https://www.imf.org/external/datamapper/datasets/WEO", "IMF World Economic Outlook") : "") + " · fetched " + esc(when(d.fetched_at)) + " · Theory: " + CFA("Corporate Issuers, cost of capital");
+}
+
+// =====================================================================================================
+// MEMB: index members
+// =====================================================================================================
+const IX_OF = { SPX: "SPX", SPXUSD: "SPX", NDX: "NDX", NSXUSD: "NDX", CCMP: "NDX", SX5E: "SX5E", EU50: "SX5E", DAX: "DAX", IVV: "SPX", SPY: "SPX", VOO: "SPX", QQQ: "NDX", QQQM: "NDX", FEZ: "SX5E" };
+const MKT = { US: "US", GY: "GY", FP: "FP", NA: "NA", IM: "IM", SM: "SM", BB: "BB", FH: null, ID: null };
+async function MEMB() {
+  const d = await SandyData.json("members.json", 60);
+  if (!d || !d.indices || !Object.keys(d.indices).length) return note("The index member lists are not published yet: the data job adds them once the SEC contact is set up.");
+  const want = (H.get("ix") || "").toUpperCase().split(/[ :]/).map(x => IX_OF[x] || (d.indices[x] ? x : null)).find(Boolean);
+  const saved = store.get("mt-memb-ix", "SPX");
+  let ix = want || IX_OF[saved] || saved; if (!d.indices[ix]) ix = d.indices.SPX ? "SPX" : Object.keys(d.indices)[0];
+  $("tools").insertAdjacentHTML("beforeend", Object.keys(d.indices).map(k => '<button data-ix="' + k + '">' + k + "</button>").join(""));
+  search("TICKER OR NAME…", draw);
+  $("tools").querySelectorAll("[data-ix]").forEach(b => b.onclick = () => { ix = b.dataset.ix; store.set("mt-memb-ix", ix); draw(); });
+  const st = store.get("mt-memb-sort", { k: "w", d: -1 });
+  function draw() {
+    $("tools").querySelectorAll("[data-ix]").forEach(b => b.classList.toggle("on", b.dataset.ix === ix));
+    const I = d.indices[ix], q = ($("q").value || "").toLowerCase();
+    $("name").textContent = "INDEX MEMBERS · " + I.n;
+    const rows = I.m.map((m, i) => ({ t: m[0], ex: m[1], n: m[2], w: m[3], isin: m[4], c: m[5], rank: i + 1 })).filter(r => !q || (r.t || "").toLowerCase().includes(q) || (r.n || "").toLowerCase().includes(q));
+    const mx = Math.max(...I.m.map(m => m[3] || 0), 0.01), top10 = I.m.slice(0, 10).reduce((a, m) => a + (m[3] || 0), 0);
+    const cmd = r => r.t && MKT[r.ex] ? r.t.replace(/\//g, "/") + " " + r.ex + " DES" : null;
+    const cols = [["rank", "#", r => r.rank, v => '<span class="dim">' + v + "</span>"],
+      ["t", "TICKER", r => r.t, (v, r) => v ? (cmd(r) ? '<span class="go" data-cmd="' + esc(cmd(r)) + '" data-tip="Open DES">' + esc(v + " " + (r.ex || "")) + "</span>" : esc(v + " " + (r.ex || ""))) : '<span class="dim">' + esc(r.isin || "—") + "</span>", 1],
+      ["n", "NAME", r => r.n, v => esc(v), 1], ["c", "CTRY", r => r.c, v => '<span class="dim">' + esc(v || "") + "</span>", 1],
+      ["w", "WEIGHT", r => r.w, v => ok(v) ? num(v, 2) + "%" : "—"], ["bar", "", r => r.w, v => '<div class="hb"><span class="v" style="width:' + (ok(v) ? v / mx * 100 : 0) + '%"></span></div>', 1]];
+    view('<div class="tiles"><div class="tile hero"><i>MEMBERS</i><b>' + I.count + '</b></div><div class="tile"><i>TOP 10 WEIGHT</i><b>' + num(top10, 1) + "%</b></div>" +
+      '<div class="tile"><i>HOLDINGS AS OF</i><b>' + esc(I.asof || "—") + '</b></div><div class="tile"><i>FILED</i><b>' + esc(I.filed || "—") + "</b></div>" +
+      '<div class="tile"><i>FROM ETF</i><b>' + esc(I.etf) + "</b></div></div>" + table(rows, cols, st) +
+      '<div class="note">Members and weights are the holdings of the <b>' + esc(I.etf) + "</b> ETF, which tracks the " + esc(I.n) + ", from its latest SEC form N-PORT (quarterly, public about 60 days after the quarter ends). " +
+      "Weights drift with prices since that date. Click a ticker to open its description; <b>IMAP</b> shows today's S&amp;P 500 moves.</div>");
+    sortable(st, "mt-memb-sort", draw);
+    $("src").innerHTML = "Data: " + A("https://www.sec.gov/Archives/edgar/data/" + ({ SPX: 1100663, NDX: 1067839, SX5E: 1168164, DAX: 1432353 }[ix] || "") + "/" + String(I.acc || "").replace(/-/g, "") + "/" + I.acc + "-index.htm", "SEC N-PORT " + esc(I.acc)) +
+      " · tickers " + A("https://www.openfigi.com/", "OpenFIGI") + " · fetched " + esc(when(d.fetched_at));
+  }
+  draw();
+}
+
+// =====================================================================================================
+// ECST: US macro monitor (FRED) and world economic statistics (IMF WEO)
+// =====================================================================================================
+async function ECST() {
+  const d = await SandyData.json("macro.json", 30);
+  if (!d) return note("The macro file is not published yet: the data job adds it on its next run.");
+  let tab = store.get("mt-ecst-tab", d.fred ? "US" : "WORLD");
+  $("tools").insertAdjacentHTML("beforeend", '<button data-t="US">US · FRED</button><button data-t="WORLD">WORLD · IMF</button><span id="wt"></span>');
+  $("tools").querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tab = b.dataset.t; store.set("mt-ecst-tab", tab); draw(); });
+  function draw() {
+    $("tools").querySelectorAll("[data-t]").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
+    $("wt").innerHTML = "";
+    tab === "US" ? us() : world();
+  }
+  function us() {
+    if (!d.fred) return note("FRED series are not published yet.");
+    const S = d.fred.series; let h = '<table><tr><th class="l">SERIES</th><th>LATEST</th><th class="l">DATE</th><th>PRIOR</th><th>CHANGE</th><th class="l">HISTORY</th></tr>', g0 = "";
+    Object.entries(S).forEach(([id, s]) => {
+      if (s.g !== g0) { g0 = s.g; h += '<tr class="grp"><td colspan="6">' + esc(g0) + "</td></tr>"; }
+      const o = s.obs, L = o[o.length - 1], P = o[o.length - 2], ch = L && P ? L[1] - P[1] : null, dg = Math.abs(L[1]) >= 1000 ? 0 : 2;
+      const hist = o.slice(-(s.f === "D" ? 260 : s.f === "W" ? 104 : s.f === "M" ? 36 : 20)).map(x => x[1]);
+      h += '<tr><td class="l">' + A("https://fred.stlouisfed.org/series/" + id, esc(s.n)) + (s.u ? ' <span class="dim">' + esc(s.u) + "</span>" : "") + "</td><td><b>" + num(L[1], dg) + (s.u ? "%" : "") +
+        '</b></td><td class="l dim">' + esc(L[0]) + "</td><td>" + (P ? num(P[1], dg) : "—") + '</td><td class="' + (ch > 0 ? "up" : ch < 0 ? "dn" : "") + '">' + (ok(ch) ? (ch > 0 ? "+" : "") + num(ch, dg) : "—") +
+        '</td><td class="l" data-tip="' + esc("<b>" + s.n + "</b><br>" + hist.length + " observations to " + L[0]) + '">' + spark(hist) + "</td></tr>";
+    });
+    view(h + '</table><div class="note">"% y/y" series are computed from the index levels FRED publishes. Copyrighted third-party series on FRED are left out. The Treasury curve is in <b>YAS</b> and <b>WACC</b>.</div>');
+    $("src").innerHTML = "Data: " + A("https://fred.stlouisfed.org/", "FRED, Federal Reserve Bank of St. Louis") + " · fetched " + esc(when(d.fred.fetched_at)) + " · Theory: " + CFA("Economics, monetary and fiscal policy");
+  }
+  function world() {
+    const I = d.imf; if (!I) return note("IMF figures are not published yet.");
+    const kk = store.get("mt-ecst-ind", "NGDP_RPCH"), y0 = I.years.indexOf(String(new Date().getFullYear()));
+    $("wt").innerHTML = '<select id="ind">' + Object.entries(I.labels).map(([k, l]) => '<option value="' + k + '">' + esc(l) + "</option>").join("") + '</select><input id="q" placeholder="COUNTRY…" spellcheck="false">';
+    $("ind").value = I.labels[kk] ? kk : "NGDP_RPCH";
+    $("ind").onchange = () => { store.set("mt-ecst-ind", $("ind").value); paint(); };
+    $("q").oninput = paint;
+    const st = store.get("mt-ecst-sort", { k: "y" + y0, d: -1 });
+    function paint() {
+      const k = $("ind").value, V = I.values[k] || {}, q = ($("q").value || "").toLowerCase(), dg = /NGDPD$|NGDPDPC/.test(k) ? 0 : 1;
+      const rows = Object.entries(I.countries).filter(([c, n]) => V[c] && (!q || String(n).toLowerCase().includes(q))).map(([c, n]) => ({ c, n, v: V[c] }));
+      const cols = [["n", "COUNTRY", r => r.n, v => esc(v), 1]].concat(I.years.map((y, i) => ["y" + i, y + (i > y0 ? " P" : i === y0 ? " E" : ""), r => r.v[i],
+        v => ok(v) ? (k === "NGDP_RPCH" || /CNL|BCA/.test(k) ? '<span class="' + (v >= 0 ? "up" : "dn") + '">' + num(v, dg) + "</span>" : num(v, dg)) : "—"]));
+      view(table(rows, cols, st, r => '<tr class="' + (r.c === "USA" ? "me" : "") + '">') + '<div class="note">E = IMF estimate for the current year, P = projection. Click a column to sort.</div>');
+      sortable(st, "mt-ecst-sort", paint);
+    }
+    paint();
+    $("src").innerHTML = "Data: " + A("https://www.imf.org/external/datamapper/datasets/WEO", "IMF World Economic Outlook (DataMapper)") + " · fetched " + esc(when(I.fetched_at));
+  }
+  draw();
+}
+
+const RUN = { CRP, MEMB, ECST };
+(async function () {
+  if (!RUN[F]) return note("Unknown function.");
+  setStatus("LOADING");
+  try { await RUN[F](); setStatus(""); }
+  catch (e) { setStatus(""); note(esc(String(e.message || e).toUpperCase())); }
+})();
+</script>
+</body>
+</html>

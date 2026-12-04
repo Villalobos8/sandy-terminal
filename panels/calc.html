@@ -7,6 +7,7 @@
 <title>Calculators</title>
 <link rel="stylesheet" href="../assets/theme.css">
 <script src="../assets/symsearch.js"></script>
+<script src="../assets/sandydata.js"></script>
 <style>
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
@@ -112,7 +113,7 @@
 // WACC cost of capital · OVME option pricer (Black-Scholes-Merton and Greeks) · DDM dividend discount model
 // YAS bond yield and spread · TVM time value of money · PORT portfolio risk and return · DUPONT ROE decomposition
 // RATIO financial ratios · OSA option scenario analysis (positions priced with OVME's model)
-// Inputs are prefilled from Finnhub (US listings, through Sandy's relay), SEC 10-K figures (Finnhub financials-reported)
+// Inputs are prefilled from Finnhub (US listings, through Sandy's relay), SEC 10-K figures (SEC EDGAR via the data job, else Finnhub financials-reported)
 // and the FRED Treasury curve (rates.json on the data branch). Every input stays editable; its tag says where the number came from.
 // Formula numbers (#n) refer to the CFA Level I formula booklet, as in docs/FUNCTIONS.md.
 const $ = id => document.getElementById(id);
@@ -189,19 +190,32 @@ const profile = async t => (await fh("stock/profile2?symbol=" + t)) || {};
 const quote = async t => (await fh("quote?symbol=" + t)) || {};
 const settle = p => p.then(v => v, () => null);
 
-// SEC 10-K figures (as filed, via Finnhub financials-reported), newest first, condensed to { concept: value } per year.
+// SEC 10-K figures, newest first. First choice: SEC EDGAR XBRL company facts published by Sandy's data job
+// (edgar/<TICKER>.json, S&P 500 + Nasdaq-100 + screen stocks); otherwise Finnhub's copy (financials-reported).
+// Each row: { year, end, filed, acc, cik, form, nbs, s: standard line items, via: source label }
+const VIA_EDGAR = A("https://www.sec.gov/edgar/sec-api-documentation", "SEC EDGAR") + " XBRL company facts (Sandy data job)";
 async function sec10K(t) {
   const ck = "sec10k:" + t, c = cache.get(ck);
-  if (c) return c.d;
-  const d = await fh("stock/financials-reported?symbol=" + t + "&freq=annual", true);
-  const rows = ((d && d.data) || []).filter(r => /^10-K/.test(r.form || "")).slice(0, 5).map(r => {
-    const m = {};
-    ["bs", "ic", "cf"].forEach(k => (((r.report || {})[k]) || []).forEach(x => {
-      const n = String(x.concept || "").split("_").pop();
-      if (m[n] === undefined && ok(x.value)) m[n] = +x.value;
-    }));
-    return { year: r.year, nbs: (((r.report || {}).bs) || []).length, end: String(r.endDate || "").slice(0, 10), filed: String(r.filedDate || "").slice(0, 10), acc: r.accessNumber, cik: r.cik, form: r.form, m };
-  });
+  if (c) return c.d.map(r => Object.assign(r, { s: r.s || std(r.m) }));
+  let rows = [];
+  try {
+    const E = await SandyData.edgar(t);
+    if (E) rows = E.years(5).reverse().map(end => { const d = E.doc(end) || {};
+      return { year: SandyData.fyLabel(end).slice(2), end, filed: d.filed || "", acc: d.acc, cik: E.cik, form: d.form || "10-K", nbs: 1, s: E.std(end), via: VIA_EDGAR }; });
+  } catch (e) { rows = []; }
+  if (!rows.length) {
+    const d = await fh("stock/financials-reported?symbol=" + t + "&freq=annual", true);
+    rows = ((d && d.data) || []).filter(r => /^10-K/.test(r.form || "")).slice(0, 5).map(r => {
+      const m = {};
+      ["bs", "ic", "cf"].forEach(k => (((r.report || {})[k]) || []).forEach(x => {
+        const n = String(x.concept || "").split("_").pop();
+        if (m[n] === undefined && ok(x.value)) m[n] = +x.value;
+      }));
+      return { year: r.year, nbs: (((r.report || {}).bs) || []).length, end: String(r.endDate || "").slice(0, 10), filed: String(r.filedDate || "").slice(0, 10), acc: r.accessNumber, cik: r.cik, form: r.form, m,
+        via: FH + " (financials-reported)" };
+    });
+    rows.forEach(r => r.s = std(r.m));
+  }
   cache.set(ck, rows);
   return rows;
 }
@@ -492,7 +506,7 @@ async function WACC(t) {
   setStatus("");
   if (p && ok(p.marketCapitalization)) setv("E", p.marketCapitalization, "FINNHUB MKT CAP", 0);
   if (m && ok(m.beta)) setv("beta", m.beta, "FINNHUB BETA", 2);
-  const Y = (y || []).map(r => Object.assign({ r }, std(r.m)));
+  const Y = (y || []).map(r => Object.assign({ r }, r.s));
   filing = Y[0] && Y[0].r;
   // Debt: latest quarter (debt/equity × book equity) when Finnhub has it, else the last 10-K.
   const shares = p && p.shareOutstanding, de = m && m["totalDebt/totalEquityQuarterly"], bvps = m && m.bookValuePerShareQuarterly;
@@ -506,7 +520,7 @@ async function WACC(t) {
   else { setv("kd", (pv_("rf") + .015) * 100, "RF + 150 BP", 2); dataNotes.push("Pre-tax cost of debt defaults to the risk-free rate + 150 bp (no usable interest expense in the 10-K). Use the yield on the company's bonds if you have it."); }
   if (!p || !ok(p.marketCapitalization)) dataNotes.push("Finnhub returned no market capitalisation: enter it.");
   src("Theory: " + CFA("Corporate Issuers, cost of capital") + ", " + BOOK("#138–141, #144, #146") + ". " + curveSrc() + ". Company data: " + FH + " (stock/profile2, stock/metric)" +
-    (filing ? ", " + filingLink(filing) + " filed " + esc(filing.filed) + " via Finnhub" : "") + ". Book debt stands in for market value.");
+    (filing ? ", " + filingLink(filing) + " filed " + esc(filing.filed) + " via " + filing.via : "") + ". Book debt stands in for market value.");
   recalc();
 }
 
@@ -1058,13 +1072,13 @@ async function PORT() {
 }
 
 // =====================================================================================================
-// DUPONT and RATIO: from the company's 10-K filings (as filed, via Finnhub financials-reported)
+// DUPONT and RATIO: from the company's 10-K filings as filed (SEC EDGAR via the data job, else Finnhub financials-reported)
 // =====================================================================================================
 async function filings(t) {
   setStatus("LOADING");
   const y = await sec10K(t);
   setStatus("");
-  const Y = (y || []).map(r => Object.assign({ r }, std(r.m)));
+  const Y = (y || []).map(r => Object.assign({ r }, r.s));
   // Averages of this year-end and last year-end for balance-sheet items (the last year shown uses its year-end alone)
   const avg = (k, i) => ok(Y[i] && Y[i][k]) ? (ok(Y[i + 1] && Y[i + 1][k]) ? (Y[i][k] + Y[i + 1][k]) / 2 : Y[i][k]) : null;
   const yrs = Y.slice(0, 4).map((_, i) => i);
@@ -1109,7 +1123,7 @@ async function DUPONT(t) {
   }
   h += '<div class="note">EBIT is operating income as filed (else pre-tax income + interest expense). Averages use this and last year-end' + (D.some(d => d.est) ? "; * = year-end values only (no prior year in the data)" : "") + ".</div>";
   $("view").innerHTML = gapNote + h;
-  src("Data: " + filingLink(Y[0].r) + " filed " + esc(Y[0].r.filed) + " and earlier 10-Ks via " + FH + " (financials-reported). Theory: " + CFA("Financial Statement Analysis, financial analysis techniques") + ", " + BOOK("#106, #117, #120, #122, #124, #127") + ".");
+  src("Data: " + filingLink(Y[0].r) + " filed " + esc(Y[0].r.filed) + " and earlier 10-Ks via " + Y[0].r.via + ". Theory: " + CFA("Financial Statement Analysis, financial analysis techniques") + ", " + BOOK("#106, #117, #120, #122, #124, #127") + ".");
 }
 async function RATIO(t) {
   if (!t) return $("view").innerHTML = '<div class="note">RATIO uses SEC filings through Finnhub: <b>US listings</b> only. Type the company\'s US listing, e.g. <b>SAP US RATIO</b>.</div>';
@@ -1169,7 +1183,7 @@ async function RATIO(t) {
   });
   h += '</table></div><div class="note">From each 10-K as filed. Averages use this and last year-end. A dash means the company does not report that line under a standard tag (banks and insurers often do not have current assets, inventory or cost of sales).</div>';
   $("view").innerHTML = h;
-  src("Data: " + filingLink(Y[0].r) + " filed " + esc(Y[0].r.filed) + " and earlier 10-Ks via " + FH + " (financials-reported); valuation tiles " + FH + " stock/metric. Theory: " + CFA("Financial Statement Analysis, financial analysis techniques") + ", " + BOOK("#100–128, #172, #174") + ".");
+  src("Data: " + filingLink(Y[0].r) + " filed " + esc(Y[0].r.filed) + " and earlier 10-Ks via " + Y[0].r.via + "; valuation tiles " + FH + " stock/metric. Theory: " + CFA("Financial Statement Analysis, financial analysis techniques") + ", " + BOOK("#100–128, #172, #174") + ".");
 }
 
 // ---------- Start ----------

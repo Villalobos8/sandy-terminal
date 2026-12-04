@@ -1,0 +1,448 @@
+#!/usr/bin/env python3
+"""Sandy data job, step-5 feeds (open data only, Tier A in docs/DATA-SOURCES.md).
+
+Run from .github/workflows/data-feeds.yml once per round:  python .github/scripts/feeds.py out
+Each feed keeps the last good file when its source fails (a ::warning:: is printed) and refreshes
+only when its file is older than its own interval, so a 10-minute round is cheap.
+
+  crp.json             Damodaran country and equity risk premiums (yearly dataset, checked daily)
+  macro.json           FRED US macro series (public-domain series only) + IMF World Economic Outlook by country
+  members.json         Index members from ETF holdings filed with the SEC (form N-PORT), tickers from OpenFIGI
+  edgar/<TICKER>.json  SEC XBRL company facts, trimmed to the statement lines Sandy uses (needs SEC_CONTACT)
+  edgar/index.json     Which companies are covered and when each was fetched
+
+Environment: FRED_API_KEY (FRED), SEC_CONTACT (the contact email the SEC asks automated clients to send in
+their User-Agent; kept as a repository secret so it is never written to a file or a log).
+"""
+import datetime as dt, gzip, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else "out"
+REPO = os.environ.get("GITHUB_REPOSITORY", "Villalobos8/sandy-terminal")
+SEC_CONTACT = os.environ.get("SEC_CONTACT", "").strip()
+FRED_KEY = os.environ.get("FRED_API_KEY", "").strip()
+UA = "Mozilla/5.0 (personal market terminal; github.com/%s)" % REPO
+SEC_UA = "Sandy Terminal personal research github.com/%s %s" % (REPO, SEC_CONTACT)
+NOW = dt.datetime.now(dt.timezone.utc)
+STAMP = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def warn(msg): print("::warning::" + msg, flush=True)
+def log(msg): print(msg, flush=True)
+
+
+def get(url, ua=UA, data=None, headers=None, timeout=60, tries=2):
+    h = {"User-Agent": ua, "Accept-Encoding": "gzip"}
+    h.update(headers or {})
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, data=data, headers=h)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                b = r.read()
+                if r.headers.get("Content-Encoding") == "gzip":
+                    b = gzip.decompress(b)
+                return b
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 500, 502, 503, 504) and i + 1 < tries:
+                time.sleep(3 + 5 * i); continue
+            raise
+        except Exception:
+            if i + 1 < tries: time.sleep(3); continue
+            raise
+
+
+def path(name): return os.path.join(OUT, name)
+
+
+def load(name, default=None):
+    try:
+        with open(path(name)) as f: return json.load(f)
+    except Exception: return default
+
+
+def save(name, obj):
+    p = path(name); os.makedirs(os.path.dirname(p) or ".", exist_ok=True)
+    tmp = p + ".tmp"
+    with open(tmp, "w") as f: json.dump(obj, f, separators=(",", ":"), ensure_ascii=False)
+    os.replace(tmp, p)
+
+
+def age_h(obj, key="fetched_at"):
+    try:
+        t = dt.datetime.strptime((obj or {}).get(key, ""), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
+        return (NOW - t).total_seconds() / 3600
+    except Exception: return 1e9
+
+
+def rnd(v, d=6):
+    if v is None: return None
+    try:
+        f = float(v)
+        return int(f) if f == int(f) and abs(f) < 1e15 else round(f, d)
+    except Exception: return None
+
+
+# --------------------------------------------------------------------------------------------- CRP
+def crp():
+    old = load("crp.json")
+    if age_h(old) < 24: return
+    try:
+        import openpyxl
+        b = get("https://pages.stern.nyu.edu/~adamodar/pc/datasets/ctryprem.xlsx", timeout=90)
+        wb = openpyxl.load_workbook(io.BytesIO(b), data_only=True, read_only=True)
+        ws = wb["ERPs by country"]
+        rows = list(ws.iter_rows(values_only=True))
+        updated = next((r[1] for r in rows[:4] if r and r[0] and str(r[0]).startswith("Date of update")), None)
+        mature = next((r[4] for r in rows[:6] if r and r[0] and "mature equity market" in str(r[0])), None)
+        us_erp = next((r[4] for r in rows[:6] if r and r[0] and "risk premium for the US" in str(r[0])), None)
+        relvol = next((r[4] for r in rows[:8] if r and r[0] and "multiplier" in str(r[0])), None)
+        hdr = next(i for i, r in enumerate(rows) if r and r[0] == "Country")
+        num = lambda v: rnd(v) if isinstance(v, (int, float)) else None
+        countries = []
+        for r in rows[hdr + 1:]:
+            if not r or not r[0] or not isinstance(r[4], (int, float)): continue
+            countries.append({"c": str(r[0]).strip(), "reg": r[1], "rt": r[2], "ds": num(r[3]), "erp": num(r[4]), "crp": num(r[5]),
+                              "cds": num(r[6]), "erp_cds": num(r[7]), "crp_cds": num(r[8])})
+        # GDP and corporate tax rate per country from the regional breakdown sheet
+        try:
+            rb = list(wb["Regional breakdown"].iter_rows(values_only=True))
+            h = rb[0]; ig, it = h.index(next(x for x in h if x and str(x).startswith("GDP"))), h.index("Corporate Tax Rate")
+            extra = {str(r[0]).strip(): (num(r[ig]), num(r[it])) for r in rb[1:] if r and r[0]}
+            for c in countries:
+                if c["c"] in extra: c["gdp"], c["tax"] = extra[c["c"]]
+        except Exception as e: warn("Damodaran regional sheet not read: %s" % e)
+        if len(countries) < 100: raise ValueError("only %d countries" % len(countries))
+        save("crp.json", {"fetched_at": STAMP, "updated": updated.strftime("%Y-%m-%d") if hasattr(updated, "strftime") else str(updated),
+                          "mature_erp": num(mature), "us_erp": num(us_erp), "rel_vol": num(relvol),
+                          "source": "Aswath Damodaran, Country Default Spreads and Risk Premiums (NYU Stern), ctryprem.xlsx",
+                          "url": "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/ctryprem.html",
+                          "countries": countries})
+        log("CRP ok: %d countries, mature ERP %s" % (len(countries), mature))
+    except Exception as e:
+        warn("Damodaran country risk premiums failed, keeping previous data: %s" % e)
+
+
+# ------------------------------------------------------------------------------------------- MACRO
+# FRED series that are public domain (FRED flags third-party copyrighted ones; those are left out).
+# id: (label, group, frequency, transform)  transform: lvl = as published, yoy = % change on a year earlier
+FRED = {
+    "A191RL1Q225SBEA": ("Real GDP growth (q/q, annualised)", "GROWTH", "Q", "lvl"),
+    "INDPRO":   ("Industrial production", "GROWTH", "M", "yoy"),
+    "RSAFS":    ("Retail sales", "GROWTH", "M", "yoy"),
+    "HOUST":    ("Housing starts (thousands, annualised)", "GROWTH", "M", "lvl"),
+    "CPIAUCSL": ("CPI, all items", "INFLATION", "M", "yoy"),
+    "CPILFESL": ("Core CPI (ex food and energy)", "INFLATION", "M", "yoy"),
+    "PCEPI":    ("PCE price index", "INFLATION", "M", "yoy"),
+    "PCEPILFE": ("Core PCE price index", "INFLATION", "M", "yoy"),
+    "T10YIE":   ("10-year breakeven inflation", "INFLATION", "D", "lvl"),
+    "T5YIFR":   ("5y5y forward inflation expectation", "INFLATION", "D", "lvl"),
+    "UNRATE":   ("Unemployment rate", "LABOUR", "M", "lvl"),
+    "PAYEMS":   ("Nonfarm payrolls (thousands)", "LABOUR", "M", "lvl"),
+    "ICSA":     ("Initial jobless claims", "LABOUR", "W", "lvl"),
+    "CES0500000003": ("Average hourly earnings", "LABOUR", "M", "yoy"),
+    "DFF":      ("Fed funds effective rate", "RATES · MONEY", "D", "lvl"),
+    "SOFR":     ("SOFR", "RATES · MONEY", "D", "lvl"),
+    "DFII10":   ("10-year TIPS real yield", "RATES · MONEY", "D", "lvl"),
+    "M2SL":     ("M2 money stock", "RATES · MONEY", "M", "yoy"),
+    "WALCL":    ("Fed balance sheet, total assets ($M)", "RATES · MONEY", "W", "lvl"),
+    "NFCI":     ("Chicago Fed financial conditions (NFCI)", "RATES · MONEY", "W", "lvl"),
+    "DTWEXBGS": ("Trade-weighted dollar, broad", "MARKETS", "D", "lvl"),
+    "DCOILWTICO": ("WTI crude ($/bbl)", "MARKETS", "D", "lvl"),
+    "DCOILBRENTEU": ("Brent crude ($/bbl)", "MARKETS", "D", "lvl"),
+    "GASREGW":  ("US regular gasoline ($/gal)", "MARKETS", "W", "lvl"),
+}
+IMF = {"NGDP_RPCH": "Real GDP growth %", "PCPIPCH": "Inflation %", "LUR": "Unemployment %", "GGXWDG_NGDP": "Gov. debt % GDP",
+       "GGXCNL_NGDP": "Fiscal balance % GDP", "BCA_NGDPD": "Current account % GDP", "NGDPD": "GDP, US$ bn", "NGDPDPC": "GDP per capita, US$"}
+
+
+def macro():
+    old = load("macro.json") or {}
+    out = dict(old)
+    changed = False
+    if FRED_KEY and age_h(old.get("fred"), "fetched_at") > 6:
+        series, bad = {}, []
+        for sid, (lab, grp, fq, tr) in FRED.items():
+            try:
+                n = {"D": 300, "W": 120, "M": 40, "Q": 24}[fq]
+                j = json.loads(get("https://api.stlouisfed.org/fred/series/observations?" + urllib.parse.urlencode(
+                    {"series_id": sid, "api_key": FRED_KEY, "file_type": "json", "sort_order": "desc", "limit": n})))
+                obs = [[o["date"], rnd(o["value"], 4)] for o in j["observations"] if o["value"] != "."]
+                obs.reverse()
+                if tr == "yoy":
+                    by = {d: v for d, v in obs}
+                    yo = []
+                    for d, v in obs:
+                        p = by.get(str(int(d[:4]) - 1) + d[4:])
+                        if p: yo.append([d, round((v / p - 1) * 100, 2)])
+                    obs = yo
+                if not obs: raise ValueError("no observations")
+                series[sid] = {"n": lab, "g": grp, "f": fq, "u": "% y/y" if tr == "yoy" else "", "obs": obs}
+            except Exception as e:
+                bad.append(sid); warn("FRED %s failed: %s" % (sid, str(e).replace(FRED_KEY, "***")))
+        if series:
+            prev = (old.get("fred") or {}).get("series", {})
+            for sid in bad:
+                if sid in prev: series[sid] = prev[sid]
+            out["fred"] = {"fetched_at": STAMP, "source": "FRED, Federal Reserve Bank of St. Louis", "series": series}
+            changed = True
+            log("FRED macro ok: %d series" % len(series))
+    elif not FRED_KEY:
+        warn("FRED_API_KEY secret is not set: macro.json keeps its US series")
+    if age_h(old.get("imf"), "fetched_at") > 24:
+        try:
+            names = json.loads(get("https://www.imf.org/external/datamapper/api/v1/countries"))["countries"]
+            y = NOW.year
+            years = [str(x) for x in range(y - 2, y + 3)]
+            ind = {}
+            for code in IMF:
+                v = json.loads(get("https://www.imf.org/external/datamapper/api/v1/" + code, timeout=90))["values"][code]
+                ind[code] = {c: [rnd(s.get(yr), 3) for yr in years] for c, s in v.items() if c in names}
+                time.sleep(0.5)
+            countries = {c: (n or {}).get("label") for c, n in names.items() if any(c in ind[k] for k in ind)}
+            out["imf"] = {"fetched_at": STAMP, "years": years, "labels": IMF, "countries": countries, "values": ind,
+                          "source": "IMF World Economic Outlook (DataMapper); years from %s are IMF projections" % y}
+            changed = True
+            log("IMF ok: %d countries" % len(countries))
+        except Exception as e:
+            warn("IMF DataMapper failed, keeping previous data: %s" % e)
+    if changed:
+        out["fetched_at"] = STAMP
+        save("macro.json", out)
+
+
+# ------------------------------------------------------------------------------------------- SEC
+def sec_get(url, timeout=60):
+    time.sleep(0.15)   # SEC fair access: at most 10 requests a second; we stay well under
+    return get(url, ua=SEC_UA, headers={"Accept": "application/json, text/xml, */*"}, timeout=timeout, tries=3)
+
+
+# Index members from the holdings an ETF tracking the index files with the SEC each quarter (form N-PORT-P,
+# public for the third month of each fiscal quarter, about 60 days after it ends).
+INDICES = {
+    "SPX":  {"n": "S&P 500", "etf": "IVV", "cik": 1100663, "series": "S000004310", "home": "US"},
+    "NDX":  {"n": "Nasdaq-100", "etf": "QQQ", "cik": 1067839, "series": "S000101292", "home": "US"},
+    "SX5E": {"n": "Euro Stoxx 50", "etf": "FEZ", "cik": 1168164, "series": "S000006392", "home": "EU"},
+    "DAX":  {"n": "DAX 40", "etf": "DAX", "cik": 1432353, "series": "S000063351", "home": "DE"},
+}
+# ISIN country → Bloomberg exchange code preferred for the primary listing
+EXCH_OF = {"US": "US", "DE": "GY", "FR": "FP", "NL": "NA", "IT": "IM", "ES": "SM", "BE": "BB", "FI": "FH", "IE": "ID", "LU": "NA",
+           "GB": "LN", "CH": "SW", "SE": "SS", "DK": "DC", "NO": "NO", "AT": "AV", "PT": "PL"}
+
+
+def figi_map(ids):
+    """ISIN → (ticker, exchange code, name) through OpenFIGI (open symbology, no key: 25 requests/min, 10 ids each)."""
+    cache = load("figi-cache.json", {}) or {}
+    todo = [i for i in ids if i not in cache]
+    for k in range(0, len(todo), 10):
+        chunk = todo[k:k + 10]
+        body = json.dumps([{"idType": "ID_ISIN", "idValue": i, "marketSecDes": "Equity"} for i in chunk]).encode()
+        try:
+            res = json.loads(get("https://api.openfigi.com/v3/mapping", data=body, headers={"Content-Type": "application/json"}, tries=3))
+        except Exception as e:
+            warn("OpenFIGI failed: %s" % e); break
+        for isin, r in zip(chunk, res):
+            want = EXCH_OF.get(isin[:2])
+            rows = r.get("data") or []
+            pick = next((x for x in rows if x.get("exchCode") == want), None) or next((x for x in rows if x.get("exchCode") == "US"), None) \
+                or (rows[0] if rows else None)
+            cache[isin] = [pick.get("ticker"), pick.get("exchCode"), pick.get("name")] if pick else None
+        time.sleep(2.6)
+    save("figi-cache.json", cache)
+    return cache
+
+
+def members():
+    if not SEC_CONTACT: return
+    old = load("members.json") or {}
+    if age_h(old) < 24: return
+    out = {"fetched_at": STAMP, "source": "SEC EDGAR form N-PORT holdings of an ETF tracking each index; tickers from OpenFIGI",
+           "indices": dict(old.get("indices") or {})}
+    for code, ix in INDICES.items():
+        try:
+            atom = sec_get("https://www.sec.gov/cgi-bin/browse-edgar?" + urllib.parse.urlencode(
+                {"action": "getcompany", "CIK": ix["series"], "type": "NPORT-P", "dateb": "", "owner": "include", "count": 10, "output": "atom"})).decode()
+            acc = re.search(r"<accession-num[^>]*>([^<]+)<", atom).group(1).strip()
+            filed = (re.search(r"<filing-date>([^<]+)<", atom) or [None, None])[1]
+            if (old.get("indices") or {}).get(code, {}).get("acc") == acc: continue
+            x = sec_get("https://www.sec.gov/Archives/edgar/data/%d/%s/primary_doc.xml" % (ix["cik"], acc.replace("-", "")), timeout=120).decode("utf8", "replace")
+            asof = (re.search(r"<repPdDate>([^<]+)<", x) or [None, None])[1]
+            rows = []
+            for blk in re.findall(r"<invstOrSec>(.*?)</invstOrSec>", x, re.S):
+                g = lambda t: (re.search(r"<%s>([^<]*)</%s>" % (t, t), blk) or [None, ""])[1]
+                if g("assetCat") != "EC": continue
+                isin = (re.search(r'<isin value="([^"]+)"', blk) or [None, None])[1]
+                rows.append({"isin": isin, "n": g("name"), "w": rnd(g("pctVal"), 4), "v": rnd(g("valUSD"), 0), "c": g("invCountry")})
+            fig = figi_map([r["isin"] for r in rows if r["isin"]])
+            mem = []
+            for r in sorted(rows, key=lambda r: -(r["w"] or 0)):
+                f = fig.get(r["isin"]) if r["isin"] else None
+                mem.append([f[0] if f else None, f[1] if f else None, r["n"], r["w"], r["isin"], r["c"]])
+            out["indices"][code] = {"n": ix["n"], "etf": ix["etf"], "acc": acc, "asof": asof, "filed": filed, "count": len(mem),
+                                    "cols": ["ticker", "exch", "name", "weight_pct", "isin", "country"], "m": mem}
+            log("Members %s ok: %d holdings as of %s" % (code, len(mem), asof))
+        except Exception as e:
+            warn("Index members %s failed, keeping previous list: %s" % (code, e))
+    save("members.json", out)
+
+
+# SEC XBRL company facts, trimmed. Each line merges several us-gaap tags, first match wins per period,
+# because companies switch tags over the years (e.g. Revenues → RevenueFromContractWithCustomer...).
+# kind: "d" = duration (income and cash flow), "i" = instant (balance sheet)
+LINES = [
+    ("Revenue", "d", ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax",
+                      "SalesRevenueNet", "SalesRevenueGoodsNet", "RevenuesNetOfInterestExpense"]),
+    ("CostOfRevenue", "d", ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold", "CostOfServices"]),
+    ("GrossProfit", "d", ["GrossProfit"]),
+    ("RnD", "d", ["ResearchAndDevelopmentExpense", "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost"]),
+    ("SGA", "d", ["SellingGeneralAndAdministrativeExpense"]),
+    ("OperatingIncome", "d", ["OperatingIncomeLoss"]),
+    ("InterestExpense", "d", ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense"]),
+    ("PretaxIncome", "d", ["IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+                           "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+                           "IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic"]),
+    ("IncomeTax", "d", ["IncomeTaxExpenseBenefit"]),
+    ("NetIncome", "d", ["NetIncomeLoss", "ProfitLoss", "NetIncomeLossAvailableToCommonStockholdersBasic"]),
+    ("EPSBasic", "d", ["EarningsPerShareBasic"]),
+    ("EPSDiluted", "d", ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"]),
+    ("SharesDiluted", "d", ["WeightedAverageNumberOfDilutedSharesOutstanding"]),
+    ("DandA", "d", ["DepreciationDepletionAndAmortization", "DepreciationAmortizationAndAccretionNet", "DepreciationAndAmortization", "Depreciation"]),
+    ("CFO", "d", ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"]),
+    ("Capex", "d", ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"]),
+    ("CFI", "d", ["NetCashProvidedByUsedInInvestingActivities", "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations"]),
+    ("CFF", "d", ["NetCashProvidedByUsedInFinancingActivities", "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations"]),
+    ("DividendsPaid", "d", ["PaymentsOfDividendsCommonStock", "PaymentsOfDividends"]),
+    ("Buybacks", "d", ["PaymentsForRepurchaseOfCommonStock"]),
+    ("DPS", "d", ["CommonStockDividendsPerShareDeclared", "CommonStockDividendsPerShareCashPaid"]),
+    ("Cash", "i", ["CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "Cash"]),
+    ("STInvestments", "i", ["ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"]),
+    ("Receivables", "i", ["AccountsReceivableNetCurrent", "ReceivablesNetCurrent"]),
+    ("Inventory", "i", ["InventoryNet"]),
+    ("CurrentAssets", "i", ["AssetsCurrent"]),
+    ("PPE", "i", ["PropertyPlantAndEquipmentNet"]),
+    ("Goodwill", "i", ["Goodwill"]),
+    ("Assets", "i", ["Assets"]),
+    ("Payables", "i", ["AccountsPayableCurrent"]),
+    ("CurrentLiabilities", "i", ["LiabilitiesCurrent"]),
+    ("ShortTermBorrowings", "i", ["ShortTermBorrowings"]),
+    ("CommercialPaper", "i", ["CommercialPaper"]),
+    ("DebtCurrent", "i", ["DebtCurrent"]),                       # usually current LTD + short-term borrowings together
+    ("LTDebtCurrent", "i", ["LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent"]),
+    ("LTDebtNoncurrent", "i", ["LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations"]),
+    ("LTDebtTotal", "i", ["LongTermDebt"]),                      # current + noncurrent, when only the total is tagged
+    ("OpLeaseLiab", "i", ["OperatingLeaseLiability"]),
+    ("Liabilities", "i", ["Liabilities"]),
+    ("Equity", "i", ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"]),
+    ("MinorityInterest", "i", ["MinorityInterest"]),
+]
+YEARS, QUARTERS = 10, 13
+
+
+def days(a, b): return (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days
+
+
+def trim_facts(j):
+    g = j.get("facts", {}).get("us-gaap", {})
+    out = {}
+    docs = {}   # period end → [accession, filed, form, fiscal year, fiscal period] of the filing whose own period it is
+    for name, kind, tags in LINES:
+        y, q, i = {}, {}, {}
+        unit_seen = None
+        for tag in tags:
+            units = (g.get(tag) or {}).get("units") or {}
+            unit = next((u for u in ("USD", "USD/shares", "shares") if u in units), None)
+            if not unit: continue
+            unit_seen = unit_seen or unit
+            if unit != unit_seen: continue
+            # latest filing wins for the same period (restatements)
+            for f in sorted(units[unit], key=lambda f: f.get("filed", "")):
+                if f.get("form", "") not in ("10-K", "10-K/A", "10-Q", "10-Q/A", "20-F", "40-F", "10-KT"): continue
+                end, v = f.get("end"), f.get("val")
+                if kind == "i":
+                    if end not in i or i[end][0] == tag: i[end] = (tag, v)
+                    continue
+                st = f.get("start")
+                if not st: continue
+                n = days(st, end)
+                tgt = y if 350 <= n <= 380 else q if 80 <= n <= 100 else None
+                if tgt is None: continue
+                form = f.get("form", "")
+                if (tgt is y) == form.startswith(("10-K", "20-F", "40-F")) and f.get("accn"):
+                    d = docs.get(end)   # first filing that reported the period = its own report
+                    if not d or f.get("filed", "") < d[1]: docs[end] = [f["accn"], f.get("filed", ""), form]
+                if end not in tgt or tgt[end][0] == tag: tgt[end] = (tag, v)
+        if not (y or q or i): continue
+        if kind == "i":
+            ends = sorted(i)[-(QUARTERS + 4):]
+            out[name] = {"u": unit_seen, "i": [[e, rnd(i[e][1])] for e in ends]}
+        else:
+            out[name] = {"u": unit_seen, "y": [[e, rnd(y[e][1])] for e in sorted(y)[-YEARS:]],
+                         "q": [[e, rnd(q[e][1])] for e in sorted(q)[-QUARTERS:]]}
+    dei = j.get("facts", {}).get("dei", {})
+    sh = ((dei.get("EntityCommonStockSharesOutstanding") or {}).get("units") or {}).get("shares") or []
+    if sh:
+        # cover-page shares outstanding (companies with several share classes tag them by class, which company facts
+        # leave out: the pages then fall back to weighted diluted shares)
+        last = max(sh, key=lambda f: (f["end"], f.get("filed", "")))
+        out["SharesOutstanding"] = {"u": "shares", "i": [[last["end"], rnd(last["val"])]]}
+    keep = {e for v in out.values() for k in ("y", "q") for e, _ in v.get(k, [])}
+    return out, {e: docs[e] for e in sorted(docs) if e in keep}
+
+
+def edgar_universe():
+    """Companies covered: index members (S&P 500, Nasdaq-100) and every US stock on Sandy's screens."""
+    tick = set()
+    for code in ("SPX", "NDX"):
+        for m in ((load("members.json") or {}).get("indices", {}).get(code, {}) or {}).get("m", []):
+            if m[0] and m[1] == "US": tick.add(m[0].replace("/", ".").replace(" ", "."))
+    try:
+        with open("terminal.html") as f: html = f.read()
+        tick |= {t.replace("_", ".") for t in re.findall(r'"(?:NASDAQ|NYSE|AMEX|CBOE):([A-Z][A-Z._]{0,6})"', html)}
+    except Exception: pass
+    return tick
+
+
+CIKS = None   # SEC ticker → CIK list, fetched once per run (not published)
+
+
+def edgar():
+    if not SEC_CONTACT:
+        warn("SEC_CONTACT secret is not set: SEC company facts (edgar/*.json) are skipped"); return
+    idx = load("edgar/index.json") or {"companies": {}}
+    global CIKS
+    try:
+        if not CIKS:
+            tk = json.loads(sec_get("https://www.sec.gov/files/company_tickers.json"))
+            CIKS = {v["ticker"].upper(): [v["cik_str"], v["title"]] for v in tk.values()}
+    except Exception as e:
+        warn("SEC ticker list failed: %s" % e); return
+    ciks = CIKS
+    uni = sorted(t for t in edgar_universe() if t.replace(".", "-") in ciks or t in ciks)
+    comp = idx.setdefault("companies", {})
+    due = sorted((t for t in uni if age_h(comp.get(t), "at") > 20), key=lambda t: (comp.get(t) or {}).get("at", ""))
+    budget, done, fail = 140, 0, 0     # about 140 companies a round keeps a round under ~3 minutes
+    for t in due[:budget]:
+        cik, title = ciks.get(t.replace(".", "-")) or ciks.get(t)
+        try:
+            j = json.loads(sec_get("https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json" % cik, timeout=90))
+            f, docs = trim_facts(j)
+            if not f: raise ValueError("no us-gaap facts")
+            save("edgar/%s.json" % t, {"t": t, "cik": cik, "name": j.get("entityName") or title, "fetched_at": STAMP,
+                                      "source": "SEC EDGAR XBRL company facts (as filed in 10-K and 10-Q)", "docs": docs, "f": f})
+            comp[t] = {"cik": cik, "at": STAMP}; done += 1
+        except urllib.error.HTTPError as e:
+            fail += 1
+            if e.code == 404: comp[t] = {"cik": cik, "at": STAMP, "none": True}
+            elif e.code == 403:
+                warn("SEC refused the request (403): check the SEC_CONTACT secret; stopping this round"); break
+        except Exception as e:
+            fail += 1; warn("SEC company facts %s failed: %s" % (t, e))
+    idx["fetched_at"] = STAMP
+    idx["covered"] = sorted(t for t in comp if not comp[t].get("none") and os.path.exists(path("edgar/%s.json" % t)))
+    save("edgar/index.json", idx)
+    log("SEC company facts: %d refreshed, %d failed, %d due, %d covered" % (done, fail, len(due), len(idx["covered"])))
+
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    for feed in (crp, macro, members, edgar):
+        try: feed()
+        except Exception as e: warn("%s feed crashed: %s" % (feed.__name__, e))

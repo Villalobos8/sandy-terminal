@@ -24,7 +24,9 @@
     { c: "IMAP",   n: "Market heatmap · S&P 500",                   g: "MARKETS",   st: "live" },
     { c: "FXC",    n: "FX cross rates",                      g: "MARKETS",   st: "live" },
     { c: "EMEQ",   n: "Emerging-market equity monitor (country ETFs and indices)", g: "MARKETS", st: "live" },
-    { c: "MEMB",   n: "Index members",                       g: "MARKETS",   st: "plan", step: 5 },
+    { c: "MEMB",   n: "Index members (S&P 500, Nasdaq-100, Euro Stoxx 50, DAX), e.g. NDX INDEX MEMB", g: "MARKETS", st: "live" },
+    { c: "ECST",   n: "Economic statistics: US macro (FRED) and world outlook (IMF)", g: "MARKETS", st: "live" },
+    { c: "CRP",    n: "Country risk premiums (Damodaran) with IMF growth and inflation", g: "MARKETS", st: "live" },
     { c: "IPOTRA", n: "IPO monitor",                         g: "MARKETS",   st: "live" },
     { c: "IPO",    n: "IPO monitor (same as IPOTRA)",        g: "MARKETS",   to: "IPOTRA" },
     // News and events
@@ -46,8 +48,8 @@
     // Company analysis
     { c: "DES",    n: "Company description (tear sheet)",    g: "COMPANY",   st: "live", sec: true },
     { c: "BICO",   n: "Company primer (opens DES)",          g: "COMPANY",   to: "DES" },
-    { c: "FA",     n: "Financial statements",                g: "COMPANY",   st: "live", sec: true },
-    { c: "GF",     n: "Graph financials (SEC filings)",      g: "COMPANY",   st: "plan", step: 5, sec: true },
+    { c: "FA",     n: "Financial statements (SEC filings)",  g: "COMPANY",   st: "live", sec: true },
+    { c: "GF",     n: "Graph fundamentals (SEC filings)",    g: "COMPANY",   st: "live", sec: true },
     { c: "ANR",    n: "Analyst recommendations",             g: "COMPANY",   st: "live", sec: true },
     { c: "EM",     n: "Earnings actuals vs estimates",       g: "COMPANY",   st: "live", sec: true },
     { c: "SURP",   n: "Earnings surprises",                  g: "COMPANY",   st: "live", sec: true },
@@ -57,8 +59,8 @@
     { c: "INS",    n: "Insider transactions",                g: "COMPANY",   st: "live", sec: true },
     { c: "EVT",    n: "Company events",                      g: "COMPANY",   st: "live", sec: true },
     { c: "BETA",   n: "Beta",                                g: "COMPANY",   st: "live", sec: true },
-    { c: "EV",     n: "Enterprise value breakdown",          g: "COMPANY",   st: "live", sec: true },
-    { c: "DVD",    n: "Dividend history (SEC filings)",      g: "COMPANY",   st: "plan", step: 5, sec: true },
+    { c: "EV",     n: "Enterprise value breakdown (SEC filings)", g: "COMPANY", st: "live", sec: true },
+    { c: "DVD",    n: "Dividend history (SEC filings)",      g: "COMPANY",   st: "live", sec: true },
     // Calculators (CFA formula sheet)
     { c: "WACC",   n: "Weighted average cost of capital",    g: "CALCULATORS", st: "live", sec: true },
     { c: "OVME",   n: "Option pricer · Black-Scholes and Greeks", g: "CALCULATORS", st: "live", sec: true },
@@ -72,7 +74,6 @@
     { c: "OMON",   n: "Option chain monitor (delayed)",      g: "OPTIONS",   st: "plan", step: 5, sec: true },
     { c: "OMST",   n: "Most active options",                 g: "OPTIONS",   st: "plan", step: 5, sec: true },
     { c: "HVG",    n: "Historical volatility",               g: "OPTIONS",   st: "plan", step: 5, sec: true },
-    { c: "CRP",    n: "Country risk premiums (Damodaran)",   g: "OPTIONS",   st: "plan", step: 5 },
     { c: "OSA",    n: "Option scenario analysis (positions, Greeks, P&L grid)", g: "OPTIONS", st: "live" },
     // Needs paid data
     { c: "PEBD",   n: "P/E bands",                           g: "PAID DATA", st: "paid" },

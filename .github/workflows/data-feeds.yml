@@ -4,6 +4,12 @@
 #   polymarket.json  the 500 most active open Polymarket events
 #   symbols.json     every US-listed stock and ETF (Nasdaq Trader directory), once a day
 #   rates.json       US Treasury yield curve + fed funds from FRED (needs the FRED_API_KEY secret), hourly
+# and, from .github/scripts/feeds.py (open data only, see docs/DATA-SOURCES.md):
+#   crp.json         Damodaran country and equity risk premiums, checked daily
+#   macro.json       FRED US macro series (6-hourly) + IMF World Economic Outlook by country (daily)
+#   members.json     index members from ETF holdings filed with the SEC (N-PORT) + OpenFIGI tickers, daily
+#   edgar/*.json     SEC XBRL company facts for S&P 500, Nasdaq-100 and screen stocks, each refreshed daily
+#                    (needs the SEC_CONTACT secret: the contact email the SEC asks automated clients to send)
 # and publishes them on the "data" branch (one commit, replaced each round).
 # Pages read them from raw.githubusercontent.com, which allows cross-site reads. See docs/HOW-IT-WORKS.md.
 name: Refresh data feeds
@@ -14,7 +20,7 @@ on:
   workflow_dispatch:
   push:                      # also run right away when this file changes
     branches: [main]
-    paths: [".github/workflows/data-feeds.yml"]
+    paths: [".github/workflows/data-feeds.yml", ".github/scripts/**"]
 
 permissions:
   contents: write
@@ -28,11 +34,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
+      - uses: actions/checkout@v5          # the feed script and terminal.html (screen tickers for SEC coverage)
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: pip install -q openpyxl       # reads Damodaran's spreadsheet
       - name: Fetch and publish every 10 minutes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}   # masked in logs; never written to files
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}     # masked in logs; only sent in the User-Agent to sec.gov
         run: |
+          # Start from everything last published (the SEC files are many, so clone rather than curl each one)
+          mkdir -p out
+          if git clone -q --depth 1 -b data "https://github.com/${GITHUB_REPOSITORY}.git" prev; then
+            rm -rf prev/.git; cp -r prev/. out/; rm -rf prev
+          else echo "::warning::could not restore the data branch"; fi
           refresh() {
             set -uo pipefail
             mkdir -p out
@@ -150,7 +166,10 @@ jobs:
             else
               echo "::warning::Polymarket fetch failed, keeping previous data"
             fi
-            ls -la out
+
+            # Step-5 feeds: Damodaran CRP, FRED/IMF macro, index members, SEC company facts (each keeps its last good file)
+            python .github/scripts/feeds.py out || echo "::warning::feeds.py failed"
+            ls -la out | head -20; echo "edgar files: $(ls out/edgar 2>/dev/null | wc -l)"
 
           }
           publish() (   # subshell: its "cd" and errors stay inside
