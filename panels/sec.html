@@ -86,6 +86,7 @@ const pc = (n, d = 1) => ok(n) ? num(n * 100, d) + "%" : "—";
 const big = v => !ok(v) ? "—" : v === 0 ? "0" : Math.abs(v) >= 1e12 ? num(v / 1e12) + "T" : Math.abs(v) >= 1e9 ? num(v / 1e9, 1) + "B" : Math.abs(v) >= 1e6 ? num(v / 1e6, 1) + "M" : num(v, 0);
 const mn = v => ok(v) ? num(v / 1e6, 0) : "—";          // statements in USD millions
 const div = (a, b) => ok(a) && ok(b) && b !== 0 ? a / b : null;
+const growth = (a, b) => { const r = div(a, b); return r == null ? null : r - 1; };
 const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
 const CFA = topic => topic + " (" + A("https://www.cfainstitute.org/programs/cfa-program/curriculum", "CFA Institute. 2025") + ")";
 const BOOK = nums => "formula sheet " + nums + " (" + A("https://res.cloudinary.com/dun3slcfg/image/upload/v1697129772/cloud-files/ICFLCFABooklet.pdf", "Centre for Financial Learning. 2023") + ")";
@@ -124,7 +125,7 @@ const bal = k => (c, e) => c.at(k, e, "i");
 const M = "m", P = "%", E = "eps", SH = "sh";
 const IS = [
   ["Revenue", flow("Revenue"), M, "tot", "Revenue"],
-  ["  growth vs prior period", (c, e, kind, prev) => prev ? div(c.at("Revenue", e, kind), c.at("Revenue", prev, kind)) - 1 : null, P, "sub"],
+  ["  growth vs prior period", (c, e, kind, prev) => prev ? growth(c.at("Revenue", e, kind), c.at("Revenue", prev, kind)) : null, P, "sub"],
   ["Cost of revenue", flow("CostOfRevenue"), M, "", "CostOfRevenue"],
   ["Gross profit", (c, e, k) => { const g = c.at("GrossProfit", e, k); if (ok(g)) return g; const r = c.at("Revenue", e, k), x = c.at("CostOfRevenue", e, k); return ok(r) && ok(x) ? r - x : null; }, M, "tot", "GrossProfit"],
   ["  gross margin", (c, e, k) => div(c.std(e, k).gp, c.at("Revenue", e, k)), P, "sub"],

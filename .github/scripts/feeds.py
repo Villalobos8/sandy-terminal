@@ -356,8 +356,53 @@ YEARS, QUARTERS = 10, 13
 def days(a, b): return (dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days
 
 
+SPLIT_RATIOS = [2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50, 1.5]
+PER_SHARE = ("EPSBasic", "EPSDiluted", "DPS")
+
+
+def stock_splits(g):
+    """Stock splits seen in the facts themselves: after a split, filings restate earlier periods' EPS (and weighted
+    shares) by the split ratio. Returns [(first filing date showing the restated figures, per-share multiplier)]:
+    a value filed before that date is multiplied by it (shares divided) so every period is on today's share basis."""
+    ev = {}
+    for tag, inv in (("EarningsPerShareDiluted", False), ("EarningsPerShareBasic", False), ("WeightedAverageNumberOfDilutedSharesOutstanding", True)):
+        units = (g.get(tag) or {}).get("units") or {}
+        facts = units.get("shares" if inv else "USD/shares") or []
+        per = {}
+        for f in facts:
+            if f.get("start") and f.get("val"): per.setdefault((f["start"], f["end"]), []).append((f.get("filed", ""), f["val"]))
+        for vals in per.values():
+            vals.sort()
+            for (f0, v0), (f1, v1) in zip(vals, vals[1:]):
+                if not v0 or not v1 or (v0 > 0) != (v1 > 0): continue
+                r = (v0 / v1) if inv else (v1 / v0)   # per-share multiplier
+                for k in SPLIT_RATIOS:
+                    for m in (1 / k, k):
+                        if abs(r / m - 1) < 0.006 and abs(k - 1) > 0.4:
+                            key = round(m, 6)
+                            ev.setdefault(key, []).append(f1)
+    out = []
+    for m, dates in ev.items():
+        dates.sort()
+        cluster = []
+        for d in dates + [None]:   # the same ratio years apart is a second split
+            if cluster and (d is None or days(cluster[-1], d) > 540):
+                if len(cluster) >= 2: out.append((cluster[0], m))   # one coincidence is not a split
+                cluster = []
+            if d: cluster.append(d)
+    return sorted(out)
+
+
+def split_adj(splits, filed):
+    m = 1.0
+    for d, k in splits:
+        if filed < d: m *= k
+    return m
+
+
 def trim_facts(j):
     g = j.get("facts", {}).get("us-gaap", {})
+    splits = stock_splits(g)
     out = {}
     docs = {}   # period end → [accession, filed, form, fiscal year, fiscal period] of the filing whose own period it is
     for name, kind, tags in LINES:
@@ -373,15 +418,19 @@ def trim_facts(j):
             for f in sorted(units[unit], key=lambda f: f.get("filed", "")):
                 if f.get("form", "") not in ("10-K", "10-K/A", "10-Q", "10-Q/A", "20-F", "40-F", "10-KT"): continue
                 end, v = f.get("end"), f.get("val")
+                if splits and v is not None and (name in PER_SHARE or name == "SharesDiluted"):
+                    m = split_adj(splits, f.get("filed", ""))
+                    v = v * m if name in PER_SHARE else v / m
                 if kind == "i":
                     if end not in i or i[end][0] == tag: i[end] = (tag, v)
                     continue
                 st = f.get("start")
                 if not st: continue
                 n = days(st, end)
-                tgt = y if 350 <= n <= 380 else q if 80 <= n <= 100 else None
-                if tgt is None: continue
                 form = f.get("form", "")
+                # a year is a fiscal year from an annual report, not a trailing twelve months some 10-Qs also show
+                tgt = y if 350 <= n <= 380 and form.startswith(("10-K", "20-F", "40-F")) else q if 80 <= n <= 100 else None
+                if tgt is None: continue
                 if (tgt is y) == form.startswith(("10-K", "20-F", "40-F")) and f.get("accn"):
                     d = docs.get(end)   # first filing that reported the period = its own report
                     if not d or f.get("filed", "") < d[1]: docs[end] = [f["accn"], f.get("filed", ""), form]
@@ -432,6 +481,7 @@ def earnings_releases(cik):
     return out[:12]
 
 
+EDGAR_V = 2   # file format version: a change re-fetches every company (2: split-adjusted per-share lines, fiscal years only, er)
 CIKS = None   # SEC ticker → CIK list, fetched once per run (not published)
 
 
@@ -449,7 +499,8 @@ def edgar():
     ciks = CIKS
     uni = sorted(t for t in edgar_universe() if t.replace(".", "-") in ciks or t in ciks)
     comp = idx.setdefault("companies", {})
-    due = sorted((t for t in uni if age_h(comp.get(t), "at") > 20), key=lambda t: (comp.get(t) or {}).get("at", ""))
+    stale = lambda t: age_h(comp.get(t), "at") > 20 or (comp.get(t) or {}).get("v") != EDGAR_V
+    due = sorted((t for t in uni if stale(t)), key=lambda t: ((comp.get(t) or {}).get("v") == EDGAR_V, (comp.get(t) or {}).get("at", "")))
     budget, done, fail = 140, 0, 0     # about 140 companies a round keeps a round under ~3 minutes
     for t in due[:budget]:
         cik, title = ciks.get(t.replace(".", "-")) or ciks.get(t)
@@ -462,7 +513,7 @@ def edgar():
             save("edgar/%s.json" % t, {"t": t, "cik": cik, "name": j.get("entityName") or title, "fetched_at": STAMP,
                                       "source": "SEC EDGAR XBRL company facts (as filed in 10-K and 10-Q)", "docs": docs, "f": f,
                                       **({"er": er} if er is not None else {})})
-            comp[t] = {"cik": cik, "at": STAMP}; done += 1
+            comp[t] = {"cik": cik, "at": STAMP, "v": EDGAR_V}; done += 1
         except urllib.error.HTTPError as e:
             fail += 1
             if e.code == 404: comp[t] = {"cik": cik, "at": STAMP, "none": True}
