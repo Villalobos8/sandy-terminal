@@ -437,7 +437,7 @@ function functions(q) {
     m.forEach(n => out.push(screenItem(n, n + " BI")));
     return out;
   }
-  if (oneWord) SandyFn.FUNCTIONS.filter(f => f.c !== Q && f.c.startsWith(Q)).slice(0, 6).forEach(f => out.push(fnItem(f, null)));
+  if (oneWord) SandyFn.FUNCTIONS.filter(f => f.c !== Q && f.c.startsWith(Q) && !(p.fn && f.c === p.fn.c)).slice(0, 6).forEach(f => out.push(fnItem(f, null)));
   PRESET_NAMES.forEach(n => {
     const label = n === "MAIN" ? "MAIN" : PRESETS[n].label;
     if (hit(n, label + " screen")) out.push(Object.assign(screenItem(n), { exact: n === Q }));
@@ -480,6 +480,26 @@ const WEI_GROUPS = [
   { name: "ASIA-PACIFIC", syms: [["FOREXCOM:JPXJPY", "Nikkei 225"], ["AMEX:EWH", "Hong Kong (EWH)"], ["AMEX:FXI", "China large caps (FXI)"], ["AMEX:EWY", "Korea (EWY)"],
                                  ["AMEX:EWT", "Taiwan (EWT)"], ["AMEX:INDA", "India (INDA)"], ["AMEX:EWA", "Australia (EWA)"]] }
 ];
+// EMEQ: emerging markets through US-listed country ETFs (USD), since the free widgets refuse most EM exchanges.
+const EMEQ_GROUPS = [
+  { name: "BROAD EM", syms: [["AMEX:EEM", "MSCI Emerging Markets (EEM)"], ["AMEX:VWO", "FTSE Emerging Markets (VWO)"], ["AMEX:IEMG", "MSCI EM IMI (IEMG)"]] },
+  { name: "LATAM", syms: [["BMFBOVESPA:IBOV", "Ibovespa"], ["AMEX:EWZ", "Brazil (EWZ)"], ["AMEX:EWW", "Mexico (EWW)"], ["CBOE:ECH", "Chile (ECH)"],
+                          ["AMEX:EPU", "Peru (EPU)"], ["AMEX:ARGT", "Argentina (ARGT)"], ["AMEX:ILF", "Latin America 40 (ILF)"]] },
+  { name: "ASIA", syms: [["AMEX:FXI", "China large caps (FXI)"], ["NASDAQ:MCHI", "China (MCHI)"], ["AMEX:KWEB", "China internet (KWEB)"], ["CBOE:INDA", "India (INDA)"],
+                         ["AMEX:EWY", "Korea (EWY)"], ["AMEX:EWT", "Taiwan (EWT)"], ["AMEX:EIDO", "Indonesia (EIDO)"], ["AMEX:EPHE", "Philippines (EPHE)"],
+                         ["AMEX:THD", "Thailand (THD)"], ["AMEX:EWM", "Malaysia (EWM)"], ["CBOE:VNM", "Vietnam (VNM)"]] },
+  { name: "EMEA", syms: [["AMEX:EZA", "South Africa (EZA)"], ["NASDAQ:TUR", "Turkey (TUR)"], ["AMEX:KSA", "Saudi Arabia (KSA)"], ["NASDAQ:QAT", "Qatar (QAT)"],
+                         ["NASDAQ:UAE", "UAE (UAE)"], ["AMEX:EPOL", "Poland (EPOL)"]] }
+];
+// GV with one security compares it with its home benchmark.
+const BENCH = [[/^(XETR):/, "XETR:DAX"], [/^EURONEXT:/, "EURONEXT:PX1"], [/^(MIL|BME|SIX|OMXSTO|OMXCOP|OSL):/, "CAPITALCOM:EU50"],
+  [/^BMFBOVESPA:/, "BMFBOVESPA:IBOV"], [/^TSX:/, "AMEX:EWC"], [/^(FX_IDC|FX|BITSTAMP|COINBASE):/, "CAPITALCOM:DXY"], [/./, "FOREXCOM:SPXUSD"]];
+const compare = syms => {
+  if (syms.length === 1) { const b = BENCH.find(([r]) => r.test(syms[0]))[1]; if (b !== syms[0]) syms = syms.concat(b); }
+  return W("advanced-chart", { autosize: true, symbol: syms[0], interval: "D", range: "12M", timezone: "Europe/Paris", theme: "dark", style: "2",
+    backgroundColor: "#000000", allow_symbol_change: false, calendar: false, support_host: "https://www.tradingview.com",
+    compareSymbols: syms.slice(1).map(symbol => ({ symbol, position: "SameScale" })) });
+};
 const chartAt = (sym, interval) => W("advanced-chart", { autosize: true, symbol: sym, interval, timezone: "Europe/Paris", theme: "dark", style: "1",
   backgroundColor: "#000000", allow_symbol_change: true, calendar: false, support_host: "https://www.tradingview.com" });
 const FN_PANELS = {
@@ -488,6 +508,11 @@ const FN_PANELS = {
   TECH: x => ({ title: "TECH <" + x.lb + "> · TECHNICALS",   src: techs(x.s), s: [3, 9] }),
   BQ:   x => ({ title: "BQ <" + x.lb + "> · QUOTE",          src: W("symbol-info", { symbol: x.s }), s: [4, 5] }),
   WEI:  () => ({ title: "WEI · WORLD EQUITY INDICES",        src: quotes(WEI_GROUPS), s: [4, 16] }),
+  EMEQ: () => ({ title: "EMEQ · EMERGING MARKETS (USD ETFs)", src: quotes(EMEQ_GROUPS), s: [4, 18] }),
+  DES:  x => ({ title: "DES <" + x.lb + "> · DESCRIPTION",   src: BASE + "panels/des.html#s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [6, 18] }),
+  FA:   x => ({ title: "FA <" + x.lb + "> · FINANCIALS",     src: W("financials", { symbol: x.s, displayMode: "regular" }), s: [5, 16] }),
+  // GV: up to four securities, comma-separated in the panel id (fn|GV|NASDAQ:NVDA,NASDAQ:AMD|NVDA US vs AMD US)
+  GV:   x => ({ title: "GV <" + x.lb + "> · COMPARE",        src: compare(x.s.split(",")), s: [6, 14] }),
   MRR:  () => ({ title: "MRR · US MOVERS",                   src: W("hotlists", { exchange: "US", dateRange: "1D", showChart: true, showSymbolLogo: true, showFloatingTooltip: false, largeChartUrl: "" }), s: [4, 14] })
 };
 function fnPanel(id) {
@@ -506,8 +531,8 @@ function linkedSec() {
 const STATUS = f => f.st === "live" ? "LIVE" : f.st === "paid" ? "PAID DATA" : "STEP " + f.step;
 function fnItem(f, p) {
   const sec = f.sec ? ((p && p.sec) || linkedSec()) : null;
-  const lb = sec ? (sec.lb || SandyFn.label(sec)) : "";
-  return { group: "FUNCTIONS", tk: f.c + (lb ? " <" + lb + ">" : ""), n: f.n + (sec && sec.n ? " · " + sec.n : ""), xl: STATUS(f), t: "FUNCTION",
+  const lb = p && p.secs && p.secs.length > 1 ? p.secs.map(x => SandyFn.label(x)).join(" vs ") : sec ? (sec.lb || SandyFn.label(sec)) : "";
+  return { group: "FUNCTIONS", tk: f.c + (lb ? " <" + lb + ">" : ""), n: f.n + (sec && sec.n && !(p && p.secs) ? " · " + sec.n : ""), xl: STATUS(f), t: "FUNCTION",
     exact: !!p, run: () => runCommand(p || { fn: f, sec: null, q: "" }) };
 }
 function commandItem(p) {
@@ -515,7 +540,7 @@ function commandItem(p) {
   if (p.refused) return { group: "COMMAND", tk: Q, n: p.refused.d + " is refused by the free widgets: type the company name for its US listing", t: "FUNCTION", exact: true, run: () => runCommand(p) };
   if (p.error && p.q) return { group: "COMMAND", tk: Q + (p.fn ? " " + p.fn.c : ""), n: p.error.replace(/^NO SECURITY MATCHES .*/, "No security matches"), t: "FUNCTION", exact: true, run: () => runCommand(p) };
   if (p.fn && p.fn.c === "BI" && p.q) return Object.assign(fnItem(p.fn, p), { group: "COMMAND", tk: p.q + " BI", n: "Switch to the matching sector screen" });
-  if (p.fn) return Object.assign(fnItem(p.fn, p), { group: "COMMAND" });
+  if (p.fn) return Object.assign(fnItem(p.as ? SandyFn.BY_CODE[p.as] : p.fn, p), { group: "COMMAND" });
   const lb = SandyFn.label(p.sec);
   return { group: "COMMAND", tk: "<" + lb + ">", n: (p.sec.n || p.sec.s) + " → link charts", xl: SymSearch.EXCH[p.sec.ex] || p.sec.ex, t: p.sec.t, exact: true, run: () => linkTo(p.sec) };
 }
@@ -529,6 +554,7 @@ function showPanel(id) {
   }
 }
 function runCommand(p) {
+  if (p.fn && p.fn.to) p = Object.assign({}, p, { fn: SandyFn.BY_CODE[p.fn.to], as: p.fn.c });   // BICO → DES, IPO → IPOTRA
   if (p.refused) return say(p.refused.d.toUpperCase() + " LISTINGS ARE REFUSED BY THE FREE WIDGETS · TYPE THE COMPANY NAME FOR ITS US LISTING (ADR)");
   if (!p.fn) { if (p.sec) linkTo(p.sec); else say(p.error || "NO MATCH"); return; }
   const f = p.fn;
@@ -543,11 +569,12 @@ function runCommand(p) {
   if (f.c === "SECF") { const c = document.getElementById("cmd"); setTimeout(() => c.focus(), 0); return say("SECF · TYPE A TICKER OR A COMPANY NAME"); }
   if (FN_OPEN[f.c]) { showPanel(FN_OPEN[f.c]); return say(f.c + " · " + f.n.toUpperCase()); }
   if (f.sec && !p.sec && p.error) return say(p.error);
-  const sec = f.sec ? (p.sec || linkedSec()) : null;
+  let sec = f.sec ? (p.sec || linkedSec()) : null;
+  if (p.secs && p.secs.length > 1) sec = { s: p.secs.map(x => x.s).join(","), lb: p.secs.map(x => SandyFn.label(x)).join(" vs "), n: "" };
   const lb = sec ? (sec.lb || SandyFn.label(sec)) : "";
   const id = sec ? ["fn", f.c, sec.s, lb].join("|") : "fn|" + f.c;
   showPanel(id);
-  say(f.c + (lb ? " <" + lb + ">" : "") + " · " + (sec && sec.n ? sec.n : f.n).toUpperCase());
+  say(f.c + (lb ? " <" + lb + ">" : "") + " · " + (sec && sec.n ? sec.n : f.n).toUpperCase() + (p.dropped ? " · FIRST " + f.multi + " ONLY" : ""));
 }
 // The HELP panel runs commands by message (same site only).
 window.addEventListener("message", e => {

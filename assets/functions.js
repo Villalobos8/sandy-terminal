@@ -2,7 +2,9 @@
 //
 //   SECURITY  [MARKET]  [YELLOW KEY]  [FUNCTION]  <GO>        e.g.  NVDA US EQUITY GP · SIE GY GIP · EURUSD CURNCY GP · WEI
 //
-// SandyFn.parse(text, search) -> { fn, sec, mkt, yk, q, refused, error }
+// SandyFn.parse(text, search) -> { fn, sec, secs, as, mkt, yk, q, refused, error }
+//   fn is the function opened (BICO gives DES; "as" keeps the code typed). secs: the securities of a
+//   multi-security function (GV), e.g. NVDA AMD INTC GV or SIE GY SAP GY GV.
 //   search(query, filter) must return SymSearch-style items ({ s, n, t, ex, tk }), best first.
 // See docs/FUNCTIONS.md for the design and build order.
 (function (root) {
@@ -21,8 +23,10 @@
     { c: "EQS",    n: "Equity screener",                     g: "MARKETS",   st: "live" },
     { c: "IMAP",   n: "Market heatmap · S&P 500",                   g: "MARKETS",   st: "live" },
     { c: "FXC",    n: "FX cross rates",                      g: "MARKETS",   st: "live" },
-    { c: "EMEQ",   n: "Emerging-market equity indices",      g: "MARKETS",   st: "plan", step: 2 },
+    { c: "EMEQ",   n: "Emerging-market equity monitor (country ETFs and indices)", g: "MARKETS", st: "live" },
+    { c: "MEMB",   n: "Index members",                       g: "MARKETS",   st: "plan", step: 5 },
     { c: "IPOTRA", n: "IPO monitor",                         g: "MARKETS",   st: "plan", step: 3 },
+    { c: "IPO",    n: "IPO monitor (same as IPOTRA)",        g: "MARKETS",   to: "IPOTRA" },
     // News and events
     { c: "TOP",    n: "Top news (news wire)",                g: "NEWS · EVENTS", st: "live" },
     { c: "N",      n: "News wire",                           g: "NEWS · EVENTS", st: "live" },
@@ -37,11 +41,13 @@
     { c: "GIP",    n: "Intraday chart (5-minute)",           g: "CHARTS",    st: "live", sec: true },
     { c: "TECH",   n: "Technical ratings",                   g: "CHARTS",    st: "live", sec: true },
     { c: "BQ",     n: "Quote and symbol info",               g: "CHARTS",    st: "live", sec: true },
-    { c: "GV",     n: "Compare up to four securities",       g: "CHARTS",    st: "plan", step: 2, sec: true },
+    { c: "GV",     n: "Compare up to four securities",       g: "CHARTS",    st: "live", sec: true, multi: 4 },
     { c: "WATCH",  n: "Watchlist · portfolio",               g: "CHARTS",    st: "live" },
     // Company analysis
-    { c: "DES",    n: "Company description (tear sheet)",    g: "COMPANY",   st: "plan", step: 2, sec: true },
-    { c: "FA",     n: "Financial statements",                g: "COMPANY",   st: "plan", step: 2, sec: true },
+    { c: "DES",    n: "Company description (tear sheet)",    g: "COMPANY",   st: "live", sec: true },
+    { c: "BICO",   n: "Company primer (opens DES)",          g: "COMPANY",   to: "DES" },
+    { c: "FA",     n: "Financial statements",                g: "COMPANY",   st: "live", sec: true },
+    { c: "GF",     n: "Graph financials (SEC filings)",      g: "COMPANY",   st: "plan", step: 5, sec: true },
     { c: "ANR",    n: "Analyst recommendations",             g: "COMPANY",   st: "plan", step: 3, sec: true },
     { c: "EM",     n: "Earnings actuals vs estimates",       g: "COMPANY",   st: "plan", step: 3, sec: true },
     { c: "SURP",   n: "Earnings surprises",                  g: "COMPANY",   st: "plan", step: 3, sec: true },
@@ -67,6 +73,7 @@
     { c: "OMST",   n: "Most active options",                 g: "OPTIONS",   st: "plan", step: 5, sec: true },
     { c: "HVG",    n: "Historical volatility",               g: "OPTIONS",   st: "plan", step: 5, sec: true },
     { c: "CRP",    n: "Country risk premiums (Damodaran)",   g: "OPTIONS",   st: "plan", step: 5 },
+    { c: "OSA",    n: "Options risk (portfolio Greeks from OVME)", g: "OPTIONS", st: "plan", step: 4 },
     // Needs paid data
     { c: "PEBD",   n: "P/E bands",                           g: "PAID DATA", st: "paid" },
     { c: "EEG",    n: "Estimate revisions over time",        g: "PAID DATA", st: "paid" },
@@ -76,6 +83,8 @@
     { c: "OTD",    n: "Futures options",                     g: "PAID DATA", st: "paid" }
   ];
   const BY_CODE = Object.fromEntries(FUNCTIONS.map(f => [f.c, f]));
+  // Other names for a function (to: "DES") share its status and open it.
+  FUNCTIONS.forEach(f => { if (f.to) { const t = BY_CODE[f.to]; f.st = t.st; f.step = t.step; f.sec = t.sec; } });
 
   // Yellow keys narrow the search to a symbol type. COMDTY is Bloomberg's spelling; CMDTY is accepted too.
   const YELLOW = {
@@ -136,17 +145,45 @@
     if (!item) return "";
     if (item.bb) return item.bb;
     const code = CODE_OF[item.ex];
-    return item.tk + (code && (item.t === "EQ" || item.t === "ETF") ? " " + code : "");
+    // Share classes: TradingView's BRK.B is Bloomberg's BRK/B US.
+    // and OMXSTO's SAAB_B is SAAB B SS.
+    const tk = (code === "US" ? item.tk.replace(/\./g, "/") : item.tk).replace(/_/g, " ");
+    return tk + (code && (item.t === "EQ" || item.t === "ETF") ? " " + code : "");
   }
 
+  const bare = t => String(t).replace(/[./_]/g, "");
   function parse(text, search) {
     let toks = String(text || "").toUpperCase().replace(/<GO>/g, " ").trim().split(/\s+/).filter(Boolean);
     if (toks.length > 1 && toks[toks.length - 1] === "GO") toks.pop();
     const out = { fn: null, sec: null, mkt: null, yk: null, q: "", refused: null, error: null };
+    let unknown = null;   // GV words that matched nothing, for the error message
     if (!toks.length) return out;
     // Read from the right, like Bloomberg: function, then yellow key, then market code.
-    if (BY_CODE[toks[toks.length - 1]]) out.fn = BY_CODE[toks.pop()];
+    if (BY_CODE[toks[toks.length - 1]]) {
+      out.fn = BY_CODE[toks.pop()];
+      if (out.fn.to) { out.as = out.fn.c; out.fn = BY_CODE[out.fn.to]; }
+    }
     if (toks.length && YELLOW[toks[toks.length - 1]]) out.yk = toks.pop();
+    // Several securities for GV: each word is a ticker, a market code after a ticker belongs to it.
+    if (out.fn && out.fn.multi && toks.length > 1) {
+      const parts = [];
+      toks.forEach(t => { if (parts.length && MARKETS[t] && parts[parts.length - 1].length === 1) parts[parts.length - 1].push(t); else parts.push([t]); });
+      if (parts.length > 1) {
+        const subs = parts.map(w => parse(w.join(" ") + (out.yk ? " " + out.yk : ""), search));
+        // Each word must be a ticker exactly (or a Bloomberg alias), so company names are not split.
+        if (subs.every((x, i) => x.sec && (x.sec.bb || bare(x.sec.tk) === bare(parts[i][0])))) {
+          out.q = toks.join(" ");
+          out.secs = subs.map(x => x.sec).slice(0, out.fn.multi);
+          out.dropped = Math.max(0, subs.length - out.fn.multi);
+          out.sec = out.secs[0];
+          return out;
+        }
+        const bad = subs.find(x => x.refused);
+        if (bad) { out.q = toks.join(" "); out.refused = bad.refused; return out; }
+        unknown = parts.filter((w, i) => !subs[i].sec).map(w => w.join(" "));
+        // Otherwise read the words as one name (e.g. BANK OF AMERICA GV).
+      }
+    }
     if (toks.length > 1 && MARKETS[toks[toks.length - 1]]) out.mkt = toks.pop();
     out.q = toks.join(" ");
     if (!out.q) return out;
@@ -172,11 +209,13 @@
     const tk = out.q.replace(/\s+/g, "_").replace(/\//g, "");
     const filter = it => (!types || types.includes(it.t)) && (!M || M.ex.includes(it.ex));
     // With a market code the first word is a ticker: match it exactly (Bloomberg's SIE GY = Siemens on Xetra).
-    let hits = search(M ? tk : out.q, M ? (it => filter(it) && (it.tk === tk || it.tk === out.q)) : filter) || [];
+    const dot = out.q.replace(/\//g, ".");   // Bloomberg's BRK/B = TradingView's BRK.B
+    let hits = search(M ? tk : out.q, M ? (it => filter(it) && (it.tk === tk || it.tk === out.q || it.tk === dot)) : filter) || [];
+    if (!hits.length && dot !== out.q) hits = search(dot, it => filter(it) && it.tk === dot) || [];
     if (!hits.length && M) hits = search(out.q, filter) || [];
     if (hits.length) out.sec = hits[0];
     else if (M && M.ex.length === 1) out.sec = { s: M.ex[0] + ":" + tk, n: "", t: "EQ", ex: M.ex[0], tk };   // not in our list: try it as typed
-    else out.error = "NO SECURITY MATCHES " + out.q + (out.mkt ? " " + out.mkt : "") + (out.yk ? " " + out.yk : "");
+    else out.error = "NO SECURITY MATCHES " + (unknown && unknown.length ? unknown.join(", ") : out.q + (out.mkt ? " " + out.mkt : "")) + (out.yk ? " " + out.yk : "");
     return out;
   }
 

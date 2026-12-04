@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>DES · company description</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:8px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  header img { height:14px; width:14px; object-fit:contain; background:#fff; }
+  #name { color:var(--amber); font-weight:700; }
+  #meta { color:var(--dim); }
+  #status { margin-left:auto; color:var(--dim); }
+  /* Key figures from Finnhub (US listings) */
+  #kv { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); border-bottom:1px solid var(--line); }
+  #kv:empty { display:none; }
+  #kv div { padding:2px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #kv i { color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); margin-right:6px; }
+  #kv a { color:var(--txt); text-decoration:none; } #kv a:hover { color:var(--amber); }
+  iframe { border:0; display:block; width:100%; background:var(--bg); }
+  #info { flex:0 0 150px; border-bottom:1px solid var(--line); }
+  #row { flex:1; min-height:0; display:flex; }
+  #row iframe { flex:1; height:auto; min-height:0; min-width:0; }
+  #row iframe + iframe { border-left:1px solid var(--line); }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  .err { padding:10px; color:var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">DES</span>
+  <img id="logo" alt="" hidden>
+  <span id="name"></span>
+  <span id="meta"></span>
+  <span id="status"></span>
+</header>
+<div id="kv"></div>
+<iframe id="info" title="Quote"></iframe>
+<div id="row">
+  <iframe id="profile" title="Company profile"></iframe>
+  <iframe id="fund" title="Fundamental data"></iframe>
+</div>
+<div class="src" id="src"></div>
+
+<script>
+// DES <security>: Bloomberg's company description page, built from free sources.
+//   des.html#s=NASDAQ:NVDA&lb=NVDA US
+// - TradingView widgets (through ../widgets/w.html, which keeps TradingView's attribution): quote strip,
+//   company profile, fundamental data.
+// - Finnhub (US listings, through Sandy's relay or a personal key from WATCHLIST › EDIT): logo, industry,
+//   market cap, IPO date, website and key ratios, labelled with source and time.
+const $ = id => document.getElementById(id);
+const h = new URLSearchParams(location.hash.slice(1));
+const S = (h.get("s") || "").toUpperCase(), LB = h.get("lb") || S.split(":").pop();
+const W = (w, c) => "../widgets/w.html#" + encodeURIComponent(JSON.stringify({ w, c }));
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+
+// ---------- Finnhub: US listings only on the free plan ----------
+const FKEY = "mt-finnhub-key";
+const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/";
+const fh = (path, k) => k && k !== "relay"
+  ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
+  : RELAY + path;
+const key = () => { try { return JSON.parse(localStorage.getItem(FKEY)) || "relay"; } catch (e) { return "relay"; } };
+const usTicker = s => { const [ex, t] = s.split(":"); return /^(NASDAQ|NYSE|AMEX|CBOE)$/.test(ex) ? t : null; };
+const num = (n, d = 2) => n == null || isNaN(n) ? "—" : Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+// Finnhub gives market cap and shares in millions.
+const big = m => m == null || isNaN(m) ? "—" : m >= 1e6 ? num(m / 1e6) + "T" : m >= 1e3 ? num(m / 1e3) + "B" : num(m, 0) + "M";
+const ss = { get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch (e) { return null; } },
+             set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+async function loadFinnhub() {
+  const src = '<a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a> (quote, profile, fundamentals)';
+  const t = usTicker(S);
+  if (!t) { $("src").innerHTML = "Source: " + src + " · Finnhub's free plan covers US listings only"; return; }
+  const ck = "sandy-des:" + t;
+  let d = ss.get(ck);
+  if (!d || Date.now() - d.at > 30 * 60 * 1000) {
+    $("status").textContent = "LOADING";
+    try {
+      const k = key();
+      const [p, m] = await Promise.all([
+        fetch(fh("stock/profile2?symbol=" + encodeURIComponent(t), k)).then(r => r.ok ? r.json() : null),
+        fetch(fh("stock/metric?symbol=" + encodeURIComponent(t) + "&metric=all", k)).then(r => r.ok ? r.json() : null)
+      ]);
+      d = { at: Date.now(), p: p || {}, m: (m && m.metric) || {} };
+      if (p || m) ss.set(ck, d);
+    } catch (e) { d = null; }
+    $("status").textContent = "";
+  }
+  if (!d || (!d.p.name && !Object.keys(d.m).length)) {
+    $("src").innerHTML = "Source: " + src + " · Finnhub unavailable right now";
+    return;
+  }
+  const p = d.p, m = d.m;
+  if (p.logo) { $("logo").src = p.logo; $("logo").hidden = false; }
+  if (p.name) $("name").textContent = LB + " · " + p.name;
+  $("meta").textContent = [p.finnhubIndustry, p.country, p.exchange].filter(Boolean).join(" · ");
+  const rows = [
+    ["MKT CAP", p.marketCapitalization != null ? (p.currency || "") + " " + big(p.marketCapitalization) : "—"],
+    ["SHARES", big(p.shareOutstanding)],
+    ["P/E TTM", num(m.peTTM != null ? m.peTTM : m.peBasicExclExtraTTM)],
+    ["P/B", num(m.pbQuarterly != null ? m.pbQuarterly : m.pbAnnual)],
+    ["EV/EBITDA", num(m["evEbitdaTTM"])],
+    ["NET MARGIN", m.netProfitMarginTTM != null ? num(m.netProfitMarginTTM) + "%" : "—"],
+    ["ROE TTM", m.roeTTM != null ? num(m.roeTTM) + "%" : "—"],
+    ["BETA", num(m.beta)],
+    ["52W HIGH", num(m["52WeekHigh"])],
+    ["52W LOW", num(m["52WeekLow"])],
+    ["DIV YIELD", m.dividendYieldIndicatedAnnual != null ? num(m.dividendYieldIndicatedAnnual) + "%" : "—"],
+    ["IPO", p.ipo || "—"],
+    ["WEB", p.weburl ? '<a href="' + esc(p.weburl) + '" target="_blank" rel="noopener">' + esc(p.weburl.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")) + "</a>" : "—", true]
+  ];
+  $("kv").innerHTML = rows.map(([k, v, html]) => "<div><i>" + k + "</i>" + (html ? v : esc(v)) + "</div>").join("");
+  const at = new Date(d.at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+  $("src").innerHTML = "Sources: " + src + ' · <a href="https://finnhub.io" target="_blank" rel="noopener">Finnhub</a> (key figures, ' + esc(at) + ")";
+}
+
+if (!S) {
+  document.body.innerHTML = '<div class="err">No security given. Type for example NVDA DES in the command line.</div>';
+} else {
+  $("name").textContent = LB;
+  $("info").src = W("symbol-info", { symbol: S });
+  $("profile").src = W("symbol-profile", { symbol: S });
+  $("fund").src = W("financials", { symbol: S, displayMode: "compact" });
+  loadFinnhub();
+}
+</script>
+</body>
+</html>

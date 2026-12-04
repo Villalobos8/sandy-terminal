@@ -48,6 +48,7 @@ panels/              Sandy's own panels (built here, use the shared theme)
   polymarket.html      Polymarket browser with topic and word filters
   watchlist.html       Watchlist and portfolio
   earnings.html        Earnings calendar
+  des.html             DES company description (quote, profile, fundamentals, Finnhub key figures)
   tv-wall.html         YouTube live news grid (incl. Bloomberg TV)
   help.html            HELP / FL function directory
 widgets/             TradingView widgets

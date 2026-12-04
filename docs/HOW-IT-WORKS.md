@@ -48,7 +48,7 @@ Key pieces inside `terminal.html`, in order:
 
 The grid has 12 columns. Row height is set so that 38 rows fill the visible height; anything below scrolls.
 
-**Function panels** have ids of the form `fn|CODE` or `fn|CODE|TRADINGVIEW-SYMBOL|LABEL` (e.g. `fn|GP|XETR:SIE|SIE GY`), so they are saved and restored like any panel without extra storage.
+**Function panels** have ids of the form `fn|CODE` or `fn|CODE|TRADINGVIEW-SYMBOL|LABEL` (e.g. `fn|GP|XETR:SIE|SIE GY`), so they are saved and restored like any panel without extra storage. `GV` puts up to four symbols in the id, comma-separated, with labels joined by ` vs ` (`fn|GV|NASDAQ:NVDA,NASDAQ:AMD|NVDA US vs AMD US`).
 
 **Linked security.** Picking a security in the command line stores `{ s, tk, lb }` under `mt-link:<screen>` (`lb` is the Bloomberg-style label, e.g. `NVDA US`). `panelsFor` then rewrites the `chart`, `tech` and `info` panels of that screen to that symbol. The `<TICKER> ×` button in the top bar unlinks.
 
@@ -68,6 +68,7 @@ Each panel is a standalone page you can also open on its own. They share `assets
 | `watchlist.html` | TradingView quotes widget; Finnhub `/quote` with a key | 60 s (portfolio) |
 | `earnings.html` | Regards of Wallstreet embed; Finnhub `/calendar/earnings` with a key | 30 min |
 | `tv-wall.html` | YouTube live embeds by channel; Bloomberg by video ID (BBG LINK to update) | n/a |
+| `des.html` | TradingView symbol-info, symbol-profile and financials widgets (via `widgets/w.html`); Finnhub `stock/profile2` + `stock/metric` for US listings, cached 30 min per tab | on open |
 | `help.html` | `assets/functions.js` (function catalogue, market codes, aliases); clicks run commands in the terminal | n/a |
 
 **Addresses are worked out from the page's own location**, never hard-coded: `BASE` is the site root and the data address is built from the host and first path segment. Renaming the repository or forking it therefore breaks nothing.
