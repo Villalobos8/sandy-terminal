@@ -9,7 +9,9 @@
 <style>
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
-  body { display:flex; flex-direction:column; overflow:hidden; }
+  /* Fills the panel when it is tall enough; scrolls when it is short (the widgets need room to be readable). */
+  body { display:flex; flex-direction:column; overflow-y:auto; }
+  body::-webkit-scrollbar { width:6px; } body::-webkit-scrollbar-thumb { background:#444; }
   header { display:flex; align-items:center; gap:8px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
     font-size:var(--fs-ui); letter-spacing:var(--ls); }
   .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
@@ -25,7 +27,7 @@
   #kv a { color:var(--txt); text-decoration:none; } #kv a:hover { color:var(--amber); }
   iframe { border:0; display:block; width:100%; background:var(--bg); }
   #info { flex:0 0 150px; border-bottom:1px solid var(--line); }
-  #row { flex:1; min-height:0; display:flex; }
+  #row { flex:1 0 360px; display:flex; }
   #row iframe { flex:1; height:auto; min-height:0; min-width:0; }
   #row iframe + iframe { border-left:1px solid var(--line); }
   .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); }
