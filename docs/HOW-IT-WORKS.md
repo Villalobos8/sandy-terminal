@@ -6,16 +6,17 @@ Sandy is a static website: plain HTML, CSS and JavaScript, no build step, no ser
 flowchart LR
   subgraph GitHub
     main["main branch<br/>HTML · JS · CSS"] -->|GitHub Pages| site["villalobos8.github.io/sandy-terminal"]
-    job["Action: data-feeds.yml<br/>every 10 min"] -->|force-push| data["data branch<br/>pizza · breaking · polymarket · symbols .json"]
+    job["Action: data-feeds.yml<br/>every 10 min"] -->|force-push| data["data branch<br/>pizza · breaking · polymarket · symbols · rates<br/>crp · macro · members · edgar/*.json"]
   end
   PizzINT --> job
   Polymarket["Polymarket Gamma API"] --> job
   Nasdaq["Nasdaq Trader directory"] --> job
+  Open["FRED · IMF · SEC EDGAR · OpenFIGI · Damodaran"] --> job
   site --> browser["Browser / Notion embed"]
   data -->|raw.githubusercontent.com| browser
   TV["TradingView widgets"] --> browser
   RSS["RSS via rss2json / allorigins"] --> browser
-  Other["Finnhub · Regards of Wallstreet · YouTube · globes"] --> browser
+  Other["Finnhub and Tradier (via Sandy's relay) · Regards of Wallstreet · YouTube · globes"] --> browser
 ```
 
 ## 1. The terminal (`terminal.html`)
@@ -70,6 +71,9 @@ Each panel is a standalone page you can also open on its own. They share `assets
 | `tv-wall.html` | YouTube live embeds by channel; Bloomberg by video ID (BBG LINK to update) | n/a |
 | `company.html` | Finnhub through the relay: recommendation, earnings, earnings calendar, insider transactions, company news, metric, profile2, peers, IPO calendar. One page draws every step-3 function from `#f=CODE&s=SYMBOL&lb=LABEL`; responses cached 30 min per tab (sessionStorage `sandy-fh:*`), at most 3 requests at a time, one retry on 429 | on open |
 | `calc.html` | Step-4 calculators from `#f=CODE[&s=SYMBOL&lb=LABEL]`, pure math in the browser. Prefills: Finnhub `quote`, `stock/metric`, `stock/profile2` and `stock/financials-reported` (10-K figures as filed) through the relay, same cache as `company.html`; Treasury curve from `data/rates.json`. Each input shows its source tag (FINNHUB …, 10-K …, FRED DGSxx, ASSUMPTION, INPUT). `CHANGE SECURITY ›` re-points the panel | on open |
+| `sec.html` | Step-5 SEC functions from `#f=FA|GF|EV|DVD&s=SYMBOL&lb=LABEL`: `data/edgar/<TICKER>.json` through `assets/sandydata.js`; price from Finnhub `quote` (relay). Not covered: FA shows TradingView's financials widget, EV opens the Finnhub breakdown in `company.html` | on open (files cached 1 h) |
+| `opt.html` | Step-5 options functions from `#f=OMON|OMST|HVG&s=SYMBOL&lb=LABEL`: `assets/sandymkt.js` (Tradier through the relay's `/tradier/` route: history cached 6 h, chains 5 min, per tab); rates from `data/rates.json`, dividend yield from Finnhub | on open |
+| `macro.html` | `#f=CRP` (`data/crp.json` + IMF figures from `data/macro.json`), `#f=MEMB` (`data/members.json`), `#f=ECST` (`data/macro.json`) | on open |
 | `des.html` | TradingView symbol-info, symbol-profile and financials widgets (via `widgets/w.html`); Finnhub `stock/profile2` + `stock/metric` for US listings, cached 30 min per tab | on open |
 | `help.html` | `assets/functions.js` (function catalogue, market codes, aliases); clicks run commands in the terminal | n/a |
 
@@ -92,8 +96,9 @@ GitHub drops most frequent schedules, so the job starts **hourly** and each run 
 Each round:
 1. Keeps the previous files (restored from the `data` branch when missing), so a failed source never blanks a panel.
 2. Fetches PizzINT dashboard and breaking markets, Polymarket's 500 most active events (gzip required), the FRED yield curve hourly, and once a day the Nasdaq Trader symbol directory.
+   Then runs `.github/scripts/feeds.py` (Python; the workflow checks out the repo and installs `openpyxl`): Damodaran country risk premiums (daily check), FRED macro series (6-hourly) and IMF World Economic Outlook (daily), index members from ETF N-PORT filings (daily, only when a new filing appears; OpenFIGI maps ISINs to tickers, cached in `figi-cache.json`), and SEC company facts for about 140 companies a round until each is less than a day old.
 3. Trims each to a small JSON file with `jq`.
-4. Force-pushes the files as a single commit to `data` (the branch never grows).
+4. Force-pushes the files as a single commit to `data` (the branch never grows). The run first clones the last `data` commit so the many `edgar/` files carry over.
 
 Failures show as **warnings** on the run page (with the HTTP status) and keep the previous data.
 
@@ -104,6 +109,11 @@ Failures show as **warnings** on the run page (with the HTTP status) and keep th
 | `polymarket.json` | `events[]` (`title`, `slug`, `tags[]`, `volume24hr`, `volume`, `endDate`, `markets[]` with `q`, `outcomes[]`, `prices[]`) |
 | `symbols.json` | `date`, `rows[]` as `[TradingView symbol, name, "EQ"|"ETF"]` |
 | `rates.json` | `fetched_at`, `source`, `series` keyed by FRED id (`DGS1MO` … `DGS30`, `DFF`, `T10Y2Y`), each the 5 latest `{d, v}` observations. Hourly; needs the `FRED_API_KEY` secret |
+| `crp.json` | `updated`, `mature_erp`, `us_erp`, `rel_vol`, `countries[]` (`c` country, `reg`, `rt` Moody's rating, `ds` default spread, `crp`, `erp`, `cds`, `crp_cds`, `erp_cds`, `gdp`, `tax`), decimals (0.0423 = 4.23%) |
+| `macro.json` | `fred.series[id]` (`n` name, `g` group, `f` frequency, `u` "% y/y" when computed from levels, `obs[]` as `[date, value]`); `imf` (`years`, `labels`, `countries` code → name, `values[indicator][country]` one value per year) |
+| `members.json` | `indices.SPX|NDX|SX5E|DAX` (`n`, `etf`, `acc` N-PORT accession, `asof`, `filed`, `count`, `m[]` as `[ticker, exchange code, name, weight %, ISIN, country]`) |
+| `edgar/<TICKER>.json` | `t`, `cik`, `name`, `fetched_at`, `docs[end]` = `[accession, filed, form]`, `f[LINE]` = `{u, y: [[end, value]…], q: […], i: […]}` for about 40 standard lines (Revenue, NetIncome, Assets, Cash, LTDebtNoncurrent, DPS…; list in `feeds.py`). Needs the `SEC_CONTACT` secret |
+| `edgar/index.json` | `covered[]` tickers and `companies[t].at` (last fetch) |
 
 ## 5. Security search (`assets/symsearch.js`)
 
@@ -126,6 +136,9 @@ Everything personal stays in the browser (per site address, per browser; Notion 
 | `mt-osa-v1` | OSA option positions and scenario horizon |
 | `mt-port-calc-v1` | PORT holdings (weights, betas, volatilities, expected returns) |
 | `mt-yas-v1`, `mt-tvm-v1` | Last YAS bond and TVM worksheets |
+| `mt-omon-w`, `mt-omst-sort`, `mt-beta-mode` | OMON strike range, OMST sort, BETA regression window |
+| `mt-sec-kind`, `mt-fa-tab`, `mt-gf-line` | FA / GF: annual or quarterly, statement tab, charted line |
+| `mt-crp-sort`, `mt-crp-reg`, `mt-memb-ix`, `mt-memb-sort`, `mt-ecst-tab`, `mt-ecst-ind`, `mt-ecst-sort` | CRP, MEMB and ECST choices |
 | `tv-bbg-video` | Current Bloomberg TV video ID |
 
 Bump `KEY` in `terminal.html` (e.g. `mt-layout-v5`) whenever default layouts change, so old saved layouts don't hide new panels.

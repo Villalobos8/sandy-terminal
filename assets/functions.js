@@ -71,9 +71,9 @@
     { c: "DUPONT", n: "DuPont ROE decomposition",            g: "CALCULATORS", st: "live", sec: true },
     { c: "RATIO",  n: "Financial ratios",                    g: "CALCULATORS", st: "live", sec: true },
     // Options
-    { c: "OMON",   n: "Option chain monitor (delayed)",      g: "OPTIONS",   st: "plan", step: 5, sec: true },
-    { c: "OMST",   n: "Most active options",                 g: "OPTIONS",   st: "plan", step: 5, sec: true },
-    { c: "HVG",    n: "Historical volatility",               g: "OPTIONS",   st: "plan", step: 5, sec: true },
+    { c: "OMON",   n: "Option chain monitor with IV and smile (15-min delayed)", g: "OPTIONS", st: "live", sec: true },
+    { c: "OMST",   n: "Most active options on an underlying", g: "OPTIONS", st: "live", sec: true },
+    { c: "HVG",    n: "Historical vs implied volatility", g: "OPTIONS", st: "live", sec: true },
     { c: "OSA",    n: "Option scenario analysis (positions, Greeks, P&L grid)", g: "OPTIONS", st: "live" },
     // Needs paid data
     { c: "PEBD",   n: "P/E bands",                           g: "PAID DATA", st: "paid" },

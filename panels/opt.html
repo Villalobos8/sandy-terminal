@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Options functions</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  header button, header select { font:inherit; background:#000; color:var(--dim); border:1px solid var(--line); padding:1px 6px; cursor:pointer; letter-spacing:var(--ls); }
+  header button:hover { color:var(--txt); }
+  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  #tools { display:flex; gap:3px; align-items:center; flex-wrap:wrap; }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; } th.c, td.c { text-align:center; }
+  td { text-align:right; padding:1px 6px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  td.k { text-align:center; color:var(--amber); background:#0d0d0d; font-weight:700; }
+  td.itm { background:#0f1a14; } tr.atm td { border-top:1px solid var(--amber); }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .am { color:var(--amber); }
+  .note { padding:6px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(110px, 1fr)); border-bottom:1px solid var(--rule); }
+  .tile { padding:5px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile.hero b { color:var(--amber); font-weight:700; }
+  svg text { font-family:var(--font); font-size:10px; fill:var(--dim); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui);
+    line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  .chart { padding:4px 8px 0; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand" id="brand">OPT</span>
+  <span id="name"></span>
+  <span id="tools"></span>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/sandydata.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script>
+// Sandy's options functions (build step 5), one page for all of them:
+//   opt.html#f=OMON&s=NASDAQ:AAPL&lb=AAPL US
+// OMON option chain monitor · OMST most active options · HVG historical vs implied volatility
+// Data: SandyMkt (assets/sandymkt.js: Tradier, 15-minute delayed, through Sandy's relay); risk-free rate from the FRED
+// curve (data/rates.json); dividend yield from Finnhub. Implied vols are solved from mid prices with Black-Scholes-Merton.
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const F = (H.get("f") || "").toUpperCase(), S = (H.get("s") || "").toUpperCase(), LB = H.get("lb") || S.split(":").pop();
+const TITLES = { OMON: "OPTION MONITOR", OMST: "MOST ACTIVE OPTIONS", HVG: "HISTORICAL VS IMPLIED VOLATILITY" };
+$("brand").textContent = F || "OPT";
+$("name").textContent = "<" + LB + "> · " + (TITLES[F] || "");
+const M = SandyMkt;
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const pc = (n, d = 1) => ok(n) ? num(n * 100, d) + "%" : "—";
+const int = n => ok(n) && n > 0 ? Number(n).toLocaleString("en-US") : "—";
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const CFA = topic => topic + " (" + A("https://www.cfainstitute.org/programs/cfa-program/curriculum", "CFA Institute. 2025") + ")";
+const BOOK = nums => "formula sheet " + nums + " (" + A("https://res.cloudinary.com/dun3slcfg/image/upload/v1697129772/cloud-files/ICFLCFABooklet.pdf", "Centre for Financial Learning. 2023") + ")";
+const BS73 = A("https://doi.org/10.1086/260062", "Black and Scholes. 1973");
+const setStatus = t => $("status").textContent = t;
+const view = h => $("view").innerHTML = h;
+const note = h => view('<div class="note">' + h + "</div>");
+const usTicker = s => { const [ex, t] = s.split(":"); return /^(NASDAQ|NYSE|AMEX|CBOE)$/.test(ex) && t ? t.replace(/_/g, ".") : null; };
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+const srcLine = extra => { $("src").innerHTML = "Data: " + A(M.SOURCE.url, M.SOURCE.name) + " (" + M.SOURCE.note + ", via Sandy's relay)" + (extra ? " · " + extra : ""); };
+
+// Risk-free rate at a maturity from the FRED curve (continuous), dividend yield from Finnhub
+let CURVE = null, QDIV = 0;
+async function inputs(t) {
+  try { const d = await SandyData.json("rates.json", 60); CURVE = d && d.series; } catch (e) {}
+  try {
+    const r = await fetch("https://sandy-finnhub.fabiovillalobos2005.workers.dev/stock/metric?symbol=" + encodeURIComponent(t) + "&metric=all");
+    const m = r.ok ? (await r.json()).metric || {} : {}; if (ok(m.currentDividendYieldTTM)) QDIV = m.currentDividendYieldTTM / 100;
+  } catch (e) {}
+}
+const TEN = [["DGS1MO", 1 / 12], ["DGS3MO", .25], ["DGS6MO", .5], ["DGS1", 1], ["DGS2", 2], ["DGS5", 5]];
+function rAt(T) {
+  if (!CURVE) return 0.04;
+  const pts = TEN.map(([id, t]) => [t, CURVE[id] && CURVE[id][0] && CURVE[id][0].v]).filter(p => ok(p[1]));
+  if (!pts.length) return 0.04;
+  let y = pts[0][1];
+  for (let i = 0; i < pts.length; i++) { if (T >= pts[i][0]) y = pts[i][1]; if (i && T >= pts[i - 1][0] && T <= pts[i][0]) { const [a, ya] = pts[i - 1], [b, yb] = pts[i]; y = ya + (yb - ya) * (T - a) / (b - a); break; } }
+  return Math.log(1 + y / 100);
+}
+const curveNote = () => "rates " + A("https://fred.stlouisfed.org/series/DGS3MO", "FRED Treasury curve") + " (continuous) · dividend yield " + pc(QDIV, 2) + " (Finnhub)";
+
+// Volatility smile / term chart: series [{ name, pts:[[x,y]…], c }]
+function lines(series, o) {
+  const W = Math.max(320, $("view").clientWidth - 20), Hh = o.h || 170, L = 40, R = 10, T = 10, B = 22;
+  const all = series.flatMap(s => s.pts).filter(p => ok(p[1])); if (all.length < 2) return "";
+  const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys) * .95, y1 = Math.max(...ys) * 1.05;
+  const sx = x => L + (x - x0) / ((x1 - x0) || 1) * (W - L - R), sy = y => T + (y1 - y) / ((y1 - y0) || 1) * (Hh - T - B);
+  let s = '<svg width="' + W + '" height="' + Hh + '">';
+  for (let i = 0; i <= 4; i++) { const y = y0 + (y1 - y0) * i / 4; s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + sy(y) + '" y2="' + sy(y) + '" stroke="#1f1f1f"/><text x="' + (L - 4) + '" y="' + (sy(y) + 3) + '" text-anchor="end">' + o.yf(y) + "</text>"; }
+  for (let i = 0; i <= 5; i++) { const x = x0 + (x1 - x0) * i / 5; s += '<text x="' + sx(x) + '" y="' + (Hh - 6) + '" text-anchor="middle">' + o.xf(x) + "</text>"; }
+  if (o.vline) s += '<line x1="' + sx(o.vline[0]) + '" x2="' + sx(o.vline[0]) + '" y1="' + T + '" y2="' + (Hh - B) + '" stroke="var(--amber)" stroke-dasharray="3 3"/><text x="' + (sx(o.vline[0]) + 3) + '" y="' + (T + 9) + '" style="fill:var(--amber)">' + esc(o.vline[1]) + "</text>";
+  series.forEach(se => {
+    const p = se.pts.filter(q => ok(q[1]));
+    s += '<polyline fill="none" stroke="' + se.c + '" stroke-width="1.5"' + (se.dash ? ' stroke-dasharray="4 3"' : "") + ' points="' + p.map(q => sx(q[0]) + "," + sy(q[1])).join(" ") + '"/>';
+    p.forEach(q => s += '<circle cx="' + sx(q[0]) + '" cy="' + sy(q[1]) + '" r="' + (se.dots ? 2.5 : 0) + '" fill="' + se.c + '" data-tip="' + esc("<b>" + se.name + "</b> " + o.xf(q[0]) + " · " + o.yf(q[1])) + '"/>');
+  });
+  s += "</svg>";
+  return '<div class="chart">' + s + '<div class="note" style="padding:0 0 4px">' + series.map(se => '<span style="color:' + se.c + '">━ ' + esc(se.name) + "</span>").join(" &nbsp; ") + "</div></div>";
+}
+
+// =====================================================================================================
+// OMON: option chain monitor (calls | strike | puts)
+// =====================================================================================================
+async function OMON(t) {
+  const [exps, q] = await Promise.all([M.expirations(t), M.quote(t)]);
+  if (!exps.length) return note("No listed options for " + esc(LB) + ".");
+  const spot = q && q.px;
+  let exp = exps.find(e => M.yearFrac(e) * 365 >= 7) || exps[0], width = store.get("mt-omon-w", 10);
+  $("tools").innerHTML = '<select id="exp">' + exps.slice(0, 40).map(e => '<option value="' + e + '">' + e + " · " + Math.round(M.yearFrac(e) * 365) + "D</option>").join("") +
+    '</select><select id="wd">' + [5, 10, 15, 25, 999].map(w => '<option value="' + w + '">' + (w === 999 ? "ALL" : "±" + w) + " STRIKES</option>").join("") + "</select>";
+  $("exp").value = exp; $("wd").value = String(width);
+  $("exp").onchange = () => { exp = $("exp").value; draw(); };
+  $("wd").onchange = () => { width = +$("wd").value; store.set("mt-omon-w", width); draw(); };
+  async function draw() {
+    setStatus("LOADING");
+    const rows = await M.chain(t, exp); setStatus("");
+    const T = M.yearFrac(exp), r = rAt(T), ks = [...new Set(rows.map(o => o.k))].sort((a, b) => a - b);
+    const i0 = ks.findIndex(k => k >= spot), lo = Math.max(0, i0 - width), hi = Math.min(ks.length, i0 + width);
+    const shown = ks.slice(lo, hi), by = {}; rows.forEach(o => by[o.cp + o.k] = o);
+    const atm = M.atmIV(rows, spot, T, r, QDIV);
+    const cv = rows.filter(o => o.cp === "C").reduce((s, o) => s + o.vol, 0), pv = rows.filter(o => o.cp === "P").reduce((s, o) => s + o.vol, 0);
+    const coi = rows.filter(o => o.cp === "C").reduce((s, o) => s + o.oi, 0), poi = rows.filter(o => o.cp === "P").reduce((s, o) => s + o.oi, 0);
+    // Expected move to expiry from the ATM straddle ≈ ATM IV × √T
+    const cell = (o, side) => {
+      if (!o) return '<td></td><td></td><td></td><td></td><td></td><td></td>';
+      const v = M.ivOf(o, spot, T, r, QDIV), itm = side === "C" ? o.k < spot : o.k > spot, c = itm ? ' class="itm"' : "";
+      const cells = [num(o.bid), num(o.ask), o.last != null ? num(o.last) : "—", int(o.vol), int(o.oi), v ? pc(v, 1) : "—"];
+      return (side === "C" ? cells : cells.slice().reverse()).map((x, j) => "<td" + c + (j === (side === "C" ? 5 : 0) ? ' data-tip="' + esc("<b>" + o.sym + "</b><br>IV from the mid " + (M.mid(o) ? num(M.mid(o)) : "—")) + '"' : "") + ">" + x + "</td>").join("");
+    };
+    let h = '<div class="tiles"><div class="tile hero"><i>' + esc(LB) + " SPOT</i><b>" + num(spot) + (q && ok(q.pct) ? ' <span class="' + (q.pct >= 0 ? "up" : "dn") + '">' + num(q.pct, 2) + "%</span>" : "") + "</b></div>" +
+      '<div class="tile"><i>ATM IV ' + exp + "</i><b>" + pc(atm, 1) + '</b></div><div class="tile"><i>EXPECTED MOVE ±1σ</i><b>' + (atm ? "±" + num(spot * atm * Math.sqrt(T)) + " (" + pc(atm * Math.sqrt(T), 1) + ")" : "—") +
+      '</b></div><div class="tile"><i>PUT/CALL VOLUME</i><b>' + (cv ? num(pv / cv, 2) : "—") + '</b></div><div class="tile"><i>PUT/CALL OPEN INT.</i><b>' + (coi ? num(poi / coi, 2) : "—") +
+      '</b></div><div class="tile"><i>DAYS · RATE</i><b>' + Math.round(T * 365) + " · " + pc(r, 2) + "</b></div></div>";
+    h += '<table><tr><th colspan="6" class="c am">CALLS</th><th></th><th colspan="6" class="c am">PUTS</th></tr><tr><th>BID</th><th>ASK</th><th>LAST</th><th>VOLUME</th><th>OPEN INT.</th><th>IV</th><th class="c">STRIKE</th><th>IV</th><th>OPEN INT.</th><th>VOLUME</th><th>LAST</th><th>ASK</th><th>BID</th></tr>' +
+      shown.map((k, j) => '<tr class="' + (shown[j - 1] < spot && k >= spot ? "atm" : "") + '">' + cell(by["C" + k], "C") + '<td class="k">' + num(k, k % 1 ? 2 : 0) + "</td>" + cell(by["P" + k], "P") + "</tr>").join("") + "</table>";
+    // Smile: IV by strike for this expiry (OTM side of each strike: puts below the forward, calls above)
+    const Fw = spot * Math.exp((r - QDIV) * T), smile = ks.map(k => { const o = by[(k < Fw ? "P" : "C") + k]; return [k, o ? M.ivOf(o, spot, T, r, QDIV) : null]; }).filter(p => p[1] && p[0] > spot * .6 && p[0] < spot * 1.4);
+    if (smile.length > 3) h += '<div class="grp">VOLATILITY SMILE · ' + exp + "</div>" + lines([{ name: "OUT-OF-THE-MONEY IV", pts: smile.map(p => [p[0], p[1] * 100]), c: "var(--amber)", dots: true }],
+      { xf: x => num(x, 0), yf: y => num(y, 0) + "%", vline: [spot, "SPOT"] });
+    h += '<div class="note">Shaded = in the money. IV is solved from each contract\'s mid price with Black-Scholes-Merton (European; US equity options are American, so deep in-the-money puts read a little high). Expected move = spot × ATM IV × √T. <b>OVME</b> prices any of these strikes; <b>HVG</b> compares implied with realised volatility.</div>';
+    view(h);
+    srcLine(curveNote() + " · Theory: " + BS73 + "; " + CFA("Derivatives, pricing and valuation of options"));
+  }
+  await draw();
+}
+
+// =====================================================================================================
+// OMST: most active contracts on the underlying, across the next expiries
+// =====================================================================================================
+async function OMST(t) {
+  const [exps, q] = await Promise.all([M.expirations(t), M.quote(t)]);
+  if (!exps.length) return note("No listed options for " + esc(LB) + ".");
+  const spot = q && q.px, use = exps.slice(0, 8);
+  let sort = store.get("mt-omst-sort", "vol");
+  $("tools").innerHTML = '<button data-s="vol">VOLUME</button><button data-s="oi">OPEN INTEREST</button><button data-s="ratio">VOLUME / OI</button>';
+  setStatus("LOADING " + use.length + " EXPIRIES");
+  const all = (await Promise.all(use.map(e => M.chain(t, e).catch(() => [])))).flat();
+  setStatus("");
+  function draw() {
+    $("tools").querySelectorAll("[data-s]").forEach(b => b.classList.toggle("on", b.dataset.s === sort));
+    const key = { vol: o => o.vol, oi: o => o.oi, ratio: o => o.oi > 0 && o.vol >= 100 ? o.vol / o.oi : 0 }[sort];
+    const top = all.filter(o => key(o) > 0).sort((a, b) => key(b) - key(a)).slice(0, 40);
+    const cv = all.filter(o => o.cp === "C").reduce((s, o) => s + o.vol, 0), pv = all.filter(o => o.cp === "P").reduce((s, o) => s + o.vol, 0);
+    let h = '<div class="tiles"><div class="tile hero"><i>' + esc(LB) + ' SPOT</i><b>' + num(spot) + '</b></div><div class="tile"><i>CALL VOLUME</i><b>' + int(cv) + '</b></div><div class="tile"><i>PUT VOLUME</i><b>' + int(pv) +
+      '</b></div><div class="tile"><i>PUT/CALL</i><b>' + (cv ? num(pv / cv, 2) : "—") + '</b></div><div class="tile"><i>EXPIRIES SCANNED</i><b>' + use.length + " (to " + use[use.length - 1] + ")</b></div></div>";
+    h += '<table><tr><th class="l">CONTRACT</th><th class="l">EXPIRY</th><th>STRIKE</th><th class="c">TYPE</th><th>MONEYNESS</th><th>LAST</th><th>BID</th><th>ASK</th><th>VOLUME</th><th>OPEN INT.</th><th>VOL/OI</th><th>IV</th></tr>' +
+      top.map(o => { const T = M.yearFrac(o.exp), v = M.ivOf(o, spot, T, rAt(T), QDIV), mny = o.k / spot - 1;
+        return '<tr><td class="l dim">' + esc(o.sym) + '</td><td class="l">' + o.exp + "</td><td>" + num(o.k, o.k % 1 ? 2 : 0) + '</td><td class="c ' + (o.cp === "C" ? "up" : "dn") + '">' + (o.cp === "C" ? "CALL" : "PUT") +
+          "</td><td>" + (mny >= 0 ? "+" : "") + pc(mny, 1) + "</td><td>" + (o.last != null ? num(o.last) : "—") + "</td><td>" + num(o.bid) + "</td><td>" + num(o.ask) + "</td><td><b>" + int(o.vol) + "</b></td><td>" + int(o.oi) +
+          "</td><td" + (o.oi && o.vol / o.oi > 1 ? ' class="am"' : "") + ">" + (o.oi ? num(o.vol / o.oi, 2) : "—") + "</td><td>" + (v ? pc(v, 1) : "—") + "</td></tr>"; }).join("") + "</table>";
+    h += '<div class="note">Today\'s most traded contracts on ' + esc(LB) + " across the next " + use.length + " expiries. Volume above open interest (VOL/OI &gt; 1, amber) points to new positions being opened. Volume is today's, open interest is as of the prior close.</div>";
+    view(h);
+    srcLine(curveNote());
+  }
+  $("tools").querySelectorAll("[data-s]").forEach(b => b.onclick = () => { sort = b.dataset.s; store.set("mt-omst-sort", sort); draw(); });
+  draw();
+}
+
+// =====================================================================================================
+// HVG: realised volatility over several windows, its history, and implied volatility by expiry
+// =====================================================================================================
+async function HVG(t) {
+  const [px, exps, q] = await Promise.all([M.history(t, 3 * 365 + 30), M.expirations(t).catch(() => []), M.quote(t).catch(() => null)]);
+  if (px.length < 70) return note("Not enough price history for " + esc(LB) + ".");
+  const c = px.map(x => x.c), r = M.logRet(c), ann = Math.sqrt(252);
+  const hv = n => r.length >= n ? M.sd(r.slice(-n)) * ann : null;
+  // Parkinson (high-low) estimator over 20 days: σ² = Σ ln(H/L)² / (4 ln 2 · n)
+  const park = n => { const s = px.slice(-n).filter(x => x.h > 0 && x.l > 0); return s.length ? Math.sqrt(s.reduce((a, x) => a + Math.log(x.h / x.l) ** 2, 0) / (4 * Math.log(2) * s.length)) * ann : null; };
+  const W = [10, 20, 30, 60, 90, 120, 252];
+  // Rolling 30-day HV over the history, and its percentile
+  const roll = []; for (let i = 30; i <= r.length; i++) roll.push([px[i].d, M.sd(r.slice(i - 30, i)) * ann]);
+  const now30 = hv(30), year = roll.slice(-252).map(x => x[1]), pct = year.filter(v => v <= now30).length / year.length;
+  // Implied: ATM IV for the next expiries (term structure)
+  const spot = (q && q.px) || c[c.length - 1], term = [];
+  for (const e of exps.slice(0, 8)) {
+    const T = M.yearFrac(e); if (T * 365 < 3) continue;
+    try { const rows = await M.chain(t, e); const v = M.atmIV(rows, spot, T, rAt(T), QDIV); if (v) term.push([Math.round(T * 365), v, e]); } catch (x) {}
+  }
+  const iv30 = term.length ? (term.find(x => x[0] >= 25) || term[term.length - 1])[1] : null;
+  let h = '<div class="tiles"><div class="tile hero"><i>30-DAY REALISED</i><b>' + pc(now30, 1) + '</b></div><div class="tile"><i>30D PERCENTILE (1Y)</i><b>' + pc(pct, 0) + "</b></div>" +
+    '<div class="tile"><i>1Y RANGE (30D HV)</i><b>' + pc(Math.min(...year), 0) + " – " + pc(Math.max(...year), 0) + '</b></div><div class="tile"><i>ATM IV ~30D</i><b>' + pc(iv30, 1) + "</b></div>" +
+    '<div class="tile"><i>IV − HV 30D</i><b class="' + (iv30 && now30 ? (iv30 > now30 ? "am" : "up") : "") + '">' + (iv30 && now30 ? (iv30 > now30 ? "+" : "") + num((iv30 - now30) * 100, 1) + " pts" : "—") + "</b></div>" +
+    '<div class="tile"><i>PARKINSON 20D</i><b>' + pc(park(20), 1) + "</b></div></div>";
+  h += '<table><tr><th class="l">WINDOW (TRADING DAYS)</th>' + W.map(n => "<th>" + n + "D</th>").join("") + '</tr><tr><td class="l">Close-to-close, annualised</td>' + W.map(n => "<td>" + pc(hv(n), 1) + "</td>").join("") + "</tr></table>";
+  h += '<div class="grp">30-DAY REALISED VOLATILITY · ' + roll[0][0].slice(0, 7) + " → " + roll[roll.length - 1][0] + "</div>" +
+    lines([{ name: "30D REALISED", pts: roll.map((x, i) => [i, x[1] * 100]), c: "var(--amber)" }].concat(iv30 ? [{ name: "ATM IV ~30D TODAY", pts: [[0, iv30 * 100], [roll.length - 1, iv30 * 100]], c: "#62c59c", dash: true }] : []),
+      { xf: i => (roll[Math.round(i)] || roll[roll.length - 1])[0].slice(0, 7), yf: y => num(y, 0) + "%" });
+  if (term.length > 1) h += '<div class="grp">IMPLIED VOLATILITY TERM STRUCTURE (ATM)</div>' +
+    lines([{ name: "ATM IV", pts: term.map(x => [x[0], x[1] * 100]), c: "#62c59c", dots: true }, { name: "REALISED, SAME HORIZON", pts: term.map(x => [x[0], (hv(Math.max(10, Math.min(252, Math.round(x[0] * 252 / 365)))) || 0) * 100]), c: "var(--amber)", dash: true }],
+      { xf: x => num(x, 0) + "D", yf: y => num(y, 0) + "%" });
+  h += '<div class="note">Realised volatility = standard deviation of daily log returns × √252 (' + BOOK("#19, #20, #44") + "). Parkinson uses each day's high-low range. Implied volatility is the at-the-money Black-Scholes-Merton vol of each expiry, from mid prices. " +
+    "Implied above realised (amber) means options price more movement than the stock has shown lately. Links to the options-modelling and volatility-surface work on open-auction media pricing.</div>";
+  view(h);
+  srcLine(px.length + " daily closes " + px[0].d + " → " + px[px.length - 1].d + " · " + curveNote() + " · Theory: " + CFA("Quantitative Methods; Derivatives"));
+}
+
+// ---------- Start ----------
+const RUN = { OMON, OMST, HVG };
+(async function () {
+  if (!RUN[F]) return note("Unknown function.");
+  const t = S && usTicker(S);
+  if (!t) return note("Option chains and price history cover <b>US listings</b>. Type the company's US listing or ADR, e.g. <b>SAP US " + esc(F) + "</b>.");
+  setStatus("LOADING");
+  try { await inputs(t); await RUN[F](t); setStatus(""); }
+  catch (e) {
+    setStatus("");
+    if (e instanceof M.NotSetUp) return note("<b>" + esc(F) + "</b> needs delayed option and price data, which come from a free Tradier developer token kept in Sandy's relay. It is not set up yet: see docs/DATA-SOURCES.md, \"Tradier through the relay\".");
+    note(esc(String(e.message || e).toUpperCase()));
+  }
+})();
+</script>
+</body>
+</html>

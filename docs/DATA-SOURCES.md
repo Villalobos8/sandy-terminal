@@ -10,15 +10,18 @@ Official or openly licensed. The data job may fetch these and publish trimmed fi
 
 | Source | Use in Sandy | Access |
 |---|---|---|
-| **SEC EDGAR** (XBRL company facts) | Financial statements, debt, cash, shares, dividends per share: `FA`, `EV`, `RATIO`, `DUPONT`, `WACC`, `DDM`, `DVD` | Free; requires a descriptive User-Agent with contact email; no CORS, so via the job |
-| **FRED** (St. Louis Fed) | Risk-free rates, yield curve, macro series (`ECO`, `WACC`, `YAS`) | ✅ `rates.json` (Treasury curve + fed funds, hourly). Key in the `FRED_API_KEY` secret. Most series are public domain; a few third-party series are copyrighted and flagged on FRED: skip those |
+| **SEC EDGAR** (XBRL company facts) | Financial statements, debt, cash, shares, dividends per share: `FA`, `GF`, `EV`, `RATIO`, `DUPONT`, `WACC`, `DVD` | ✅ `edgar/*.json` (S&P 500, Nasdaq-100 and screen stocks, daily). Free; the SEC refuses automated requests without a User-Agent naming the client and a contact email, kept in the `SEC_CONTACT` secret; at most 10 requests a second; no CORS, so via the job |
+| **SEC EDGAR** (form N-PORT) | Index members and weights from the quarterly holdings of ETFs that track them (IVV, QQQ, FEZ, DAX): `MEMB` | ✅ `members.json`, daily check. Holdings are public about 60 days after each quarter |
+| **OpenFIGI** | ISIN → ticker and exchange for those holdings | ✅ open symbology API, no key (25 requests a minute) |
+| **Damodaran** (NYU Stern) | Country default spreads, country and equity risk premiums, tax rates: `CRP`, `WACC` input | ✅ `crp.json`, yearly dataset checked daily. The author states the data is free to use with acknowledgement ([Damodaran. 2026](https://aswathdamodaran.blogspot.com/2026/01/data-update-1-for-2026-push-and-pull-of.html)) |
+| **FRED** (St. Louis Fed) | Risk-free rates, yield curve, macro series (`ECST`, `WACC`, `YAS`) | ✅ `rates.json` (Treasury curve + fed funds, hourly) and `macro.json` (24 growth, inflation, labour, money and market series, 6-hourly). Key in the `FRED_API_KEY` secret. Most series are public domain; a few third-party series are copyrighted and flagged on FRED: skip those |
 | **US Treasury** (Fiscal Data, daily par yield curve) | Yield curve, bills/notes/bonds | Free, no key |
 | **BLS / BEA** (via Data.gov) | CPI, jobs, GDP, PCE | Free; BEA needs a key |
-| **IMF** (SDMX / DataMapper) | Country macro: GDP, inflation, debt, current account; inputs for `CRP` | Free, no key |
+| **IMF** (DataMapper, World Economic Outlook) | Country macro: GDP, inflation, unemployment, debt, fiscal and current-account balances: `ECST`, `CRP` | ✅ `macro.json`, daily. Free, no key |
 | **World Bank, OECD, ECB, Eurostat** | Country and euro-area macro, rates, FX references | Free, no key |
 | **Nasdaq Trader** symbol directory | US listings for search | ✅ in use |
 | **PizzINT, Polymarket** | Pizza index, prediction markets | ✅ in use; PizzINT is the site's own feed, not a published API |
-| **Cboe delayed quotes** | Option chains (`OMON`, `OMST`, implied vol) | Free 15-min delayed; check Cboe's display terms before publishing |
+
 
 ## Tier B: personal API keys, browser only
 
@@ -27,6 +30,7 @@ The key is pasted into the terminal (WATCHLIST › EDIT), stays in the user's br
 | Source | Use | Notes |
 |---|---|---|
 | **Finnhub** | Quotes, metrics, peers, recommendations, surprises, IPO/earnings calendars | ✅ via **Sandy's relay** (below), or a personal key pasted in WATCHLIST › EDIT; free tier 60 calls/min |
+| **Tradier** (developer sandbox) | Daily price history, quotes, option expirations and chains, 15-minute delayed: `OMON`, `OMST`, `HVG`, `BETA` regression, `SURP` reaction, `PORT` covariance, `OVME`/`OSA` implied vol | Free developer account; token kept in Sandy's relay (route `/tradier/…`), never published. The sandbox has no Greeks, so Sandy solves implied vol from mid prices |
 | **Nasdaq Data Link** | Selected datasets (e.g. retail activity) | Free and premium datasets; terms per dataset |
 | **Trading Economics** API | Global macro calendar and indicators | Paid API; the free guest access is very limited |
 
@@ -39,6 +43,7 @@ Used by a person (or by Claude in the browser with the user's own login, when as
 | **FactSet** | Estimates, fundamentals, ownership, deep company and market research |
 | **Statista** | Industry and market statistics for reports |
 | **Yahoo Finance** | Manual checks; its terms don't allow automated scraping or redistribution |
+| **Cboe delayed quotes** | Checked 4 Dec 2026: Cboe requires a signed licence for any use of the data on its sites ([Cboe. 2026](https://www.cboe.com/use-of-content)), its servers refuse GitHub's runners and its feed refuses browser reads. Not used |
 
 ## Not a data source
 
@@ -54,8 +59,19 @@ Used by a person (or by Claude in the browser with the user's own login, when as
 
 ## Secrets
 
-API keys the job needs are stored as **GitHub repository secrets** (Settings → Secrets and variables → Actions), never in files. Only the repository owner can add them. Current secrets: `FRED_API_KEY` (used by the job) and `FINNHUB_API_KEY` (available to the job, but Finnhub data is never published on the data branch: it stays browser-only per Tier B).
+API keys the job needs are stored as **GitHub repository secrets** (Settings → Secrets and variables → Actions), never in files. Only the repository owner can add them. Current secrets: `FRED_API_KEY` (used by the job), `SEC_CONTACT` (the contact email sent to sec.gov in the User-Agent; never written to a file) and `FINNHUB_API_KEY` (available to the job, but Finnhub data is never published on the data branch: it stays browser-only per Tier B).
 
-## Finnhub relay (Cloudflare Worker)
+## Sandy's relay (Cloudflare Worker)
+
+The Worker's code is in [`relay/sandy-relay.js`](../relay/sandy-relay.js) (no keys in it). To change it: Cloudflare dashboard → Workers & Pages → sandy-finnhub → Edit code, paste the file, Deploy. Earlier versions stay under Deployments for a one-click rollback.
+
+### Tradier through the relay (step 5)
+
+1. Create a free developer account at [tradier.com](https://tradier.com/) (Developer / API access) and copy the **sandbox access token** from the API access page.
+2. In Cloudflare: Workers & Pages → sandy-finnhub → Settings → Variables and Secrets → Add → type *Secret*, name `TRADIER_TOKEN`, value = the token → Deploy.
+3. Paste `relay/sandy-relay.js` into the Worker (Edit code → Deploy) so it knows the `/tradier/` route.
+Until then the options functions say the data is not set up, and BETA, SURP, PORT, OVME and OSA keep their Finnhub-only behaviour.
+
+### Finnhub
 
 `https://sandy-finnhub.fabiovillalobos2005.workers.dev/<finnhub path>` forwards requests to Finnhub and adds the key, stored as the Worker secret `FINNHUB_API_KEY` in Cloudflare (Workers & Pages → sandy-finnhub → Settings → Variables and Secrets). It only answers requests whose `Origin` is the Sandy site, and only for the free endpoints Sandy uses (`quote`, `search`, `company-news`, `stock/profile2|metric|peers|recommendation|earnings|insider-transactions|financials-reported`, `calendar/earnings|ipo`). Nothing is stored or published. To add an endpoint, edit `ALLOWED_PATHS` in the Worker's code; to rotate the key, change the secret in Cloudflare. Pages use it through `fh(path)`; a personal key saved in the browser takes precedence.

@@ -123,8 +123,9 @@ function search(ph, onInput) {
 // CRP: Damodaran's country and equity risk premiums, with the IMF outlook for each country
 // =====================================================================================================
 const norm = s => String(s || "").toLowerCase().replace(/\(.*?\)/g, "").split(",")[0].replace(/[^a-z ]/g, "").replace(/\b(the|republic of|rep|of)\b/g, "").replace(/\s+/g, " ").trim();
-const ALIAS = { turkey: "trkiye", russia: "russian federation", "south korea": "korea", "czech republic": "czech republic", "hong kong": "hong kong sar", "macao": "macao sar",
-  "slovak republic": "slovak republic", "congo democratic": "congo dem", "ivory coast": "cte divoire", "cte divoire": "cte divoire" };
+const ALIAS = { turkey: "trkiye", russia: "russian federation", "south korea": "korea", "hong kong": "hong kong sar", macao: "macao sar", laos: "lao pdr",
+  kyrgyzstan: "kyrgyz republic", slovakia: "slovak republic", "cape verde": "cabo verde", swaziland: "eswatini", macedonia: "north macedonia",
+  "st vincent grenadines": "st vincent and grenadines", "ivory coast": "cte divoire" };
 async function CRP() {
   const [d, m] = await Promise.all([SandyData.json("crp.json", 60), SandyData.json("macro.json", 60).catch(() => null)]);
   if (!d) return note("The country risk premium file is not published yet: the data job adds it on its next run.");
@@ -218,8 +219,9 @@ async function ECST() {
     Object.entries(S).forEach(([id, s]) => {
       if (s.g !== g0) { g0 = s.g; h += '<tr class="grp"><td colspan="6">' + esc(g0) + "</td></tr>"; }
       const o = s.obs, L = o[o.length - 1], P = o[o.length - 2], ch = L && P ? L[1] - P[1] : null, dg = Math.abs(L[1]) >= 1000 ? 0 : 2;
+      const pct = s.u || /^(A191RL1Q225SBEA|UNRATE|DFF|SOFR|DFII10|T10YIE|T5YIFR)$/.test(id) ? "%" : "";
       const hist = o.slice(-(s.f === "D" ? 260 : s.f === "W" ? 104 : s.f === "M" ? 36 : 20)).map(x => x[1]);
-      h += '<tr><td class="l">' + A("https://fred.stlouisfed.org/series/" + id, esc(s.n)) + (s.u ? ' <span class="dim">' + esc(s.u) + "</span>" : "") + "</td><td><b>" + num(L[1], dg) + (s.u ? "%" : "") +
+      h += '<tr><td class="l">' + A("https://fred.stlouisfed.org/series/" + id, esc(s.n)) + (s.u ? ' <span class="dim">' + esc(s.u) + "</span>" : "") + "</td><td><b>" + num(L[1], dg) + pct +
         '</b></td><td class="l dim">' + esc(L[0]) + "</td><td>" + (P ? num(P[1], dg) : "—") + '</td><td class="' + (ch > 0 ? "up" : ch < 0 ? "dn" : "") + '">' + (ok(ch) ? (ch > 0 ? "+" : "") + num(ch, dg) : "—") +
         '</td><td class="l" data-tip="' + esc("<b>" + s.n + "</b><br>" + hist.length + " observations to " + L[0]) + '">' + spark(hist) + "</td></tr>";
     });

@@ -76,6 +76,7 @@
 <div class="src" id="src"></div>
 <div id="tip"></div>
 
+<script src="../assets/sandymkt.js"></script>
 <script>
 // Sandy's Finnhub functions (build step 3), one page for all of them:
 //   company.html#f=ANR&s=NASDAQ:NVDA&lb=NVDA US      (IPOTRA needs no security: company.html#f=IPOTRA)
@@ -209,7 +210,7 @@ async function EM(t, surpOnly) {
         '<td class="l"><div class="hb" data-tip="<b>' + esc(q(r)) + "</b> surprise " + pct(v, 2) + '"><div class="z" style="left:50%"></div>' +
         '<div class="v" style="background:' + (v >= 0 ? "var(--up)" : "var(--dn)") + ";" + (v >= 0 ? "left:50%" : "left:" + (50 - w) + "%") + ";width:" + Math.max(w, 0.5) + '%"></div></div></td></tr>';
     });
-    h += '</table><div class="note">The price reaction around each report needs daily price history (build step 5).</div>';
+    h += '</table><div id="react"><div class="note">Loading the price reaction around each report…</div></div>';
   } else {
     h += '<table><tr><th class="l">QUARTER</th><th class="l">PERIOD END</th><th>EPS EST.</th><th>EPS ACTUAL</th><th>SURPRISE</th><th>SURPRISE %</th></tr>';
     e.forEach(r => h += '<tr><td class="l">' + esc(q(r)) + '</td><td class="l">' + esc(r.period) + "</td><td>" + num(r.estimate) + "</td><td>" + num(r.actual) +
@@ -218,6 +219,37 @@ async function EM(t, surpOnly) {
   }
   view(h);
   source("stock/earnings, calendar/earnings", "EPS as reported, consensus estimates");
+  if (surpOnly) await surpReaction(t, e);
+}
+// SURP price reaction: the stock's move over the report (close before → close after) and the move in excess of SPY
+async function surpReaction(t, e) {
+  const box = $("react");
+  let px, spy, cal;
+  try { [px, spy, cal] = await Promise.all([SandyMkt.history(t, 800), SandyMkt.history("SPY", 800), fh("calendar/earnings?symbol=" + t + "&from=" + iso(day(-760)) + "&to=" + iso(day(0)))]); }
+  catch (x) { box.innerHTML = '<div class="note">' + (x instanceof SandyMkt.NotSetUp ? "The price reaction needs daily price history (Tradier through Sandy's relay), which is not set up yet." : esc(String(x.message || x))) + "</div>"; return; }
+  const reps = ((cal && cal.earningsCalendar) || []).filter(r => r.epsActual != null && r.date).sort((a, b) => a.date < b.date ? 1 : -1);
+  const idx = d => px.findIndex(p => p.d >= d), sp = new Map(spy.map(p => [p.d, p.c]));
+  const rows = reps.map(r => {
+    const i = idx(r.date); if (i < 1) return null;
+    // After the close (amc): reaction is the next session; before the open (bmo) or unknown: the report day itself
+    const a = r.hour === "amc" ? i : i - 1, b = r.hour === "amc" ? i + 1 : i;
+    if (!px[a] || !px[b]) return null;
+    const ret = px[b].c / px[a].c - 1, m = sp.get(px[b].d) / sp.get(px[a].d) - 1;
+    const sur = r.epsEstimate ? (r.epsActual - r.epsEstimate) / Math.abs(r.epsEstimate) * 100 : null;
+    return { r, ret, ab: ok(m) ? ret - m : null, sur, from: px[a].d, to: px[b].d };
+  }).filter(Boolean);
+  if (!rows.length) { box.innerHTML = '<div class="note">No report dates in the last two years to measure.</div>'; return; }
+  const agree = rows.filter(x => ok(x.sur) && x.sur !== 0 && ok(x.ab) && Math.sign(x.sur) === Math.sign(x.ab)).length, n = rows.filter(x => ok(x.sur) && ok(x.ab)).length;
+  const avgAbs = rows.reduce((s, x) => s + Math.abs(x.ret), 0) / rows.length, mx = Math.max(...rows.map(x => Math.abs(x.ab || x.ret)), 0.01);
+  box.innerHTML = '<div class="grp">PRICE REACTION TO EACH REPORT</div><div class="tiles"><div class="tile"><i>AVERAGE MOVE (ABS.)</i><b>' + pct(avgAbs * 100, 1) + "</b></div>" +
+    '<div class="tile"><i>REACTION FOLLOWED SURPRISE</i><b>' + agree + " of " + n + "</b></div></div>" +
+    '<table><tr><th class="l">REPORTED</th><th class="l">WHEN</th><th>EPS SURPRISE</th><th class="l">WINDOW</th><th>STOCK</th><th>VS SPY</th><th class="l">EXCESS MOVE</th></tr>' + rows.map(x => {
+      const w = Math.abs(x.ab || 0) / mx * 50;
+      return '<tr><td class="l">' + esc(x.r.date) + '</td><td class="l dim">' + esc((x.r.hour || "—").toUpperCase()) + "</td><td>" + sgn(x.sur, v => pct(Math.abs(v), 1)) + '</td><td class="l dim">' + x.from.slice(5) + " → " + x.to.slice(5) +
+        "</td><td>" + sgn(x.ret * 100, v => pct(Math.abs(v), 1)) + "</td><td>" + sgn((x.ab || 0) * 100, v => pct(Math.abs(v), 1)) + '</td><td class="l"><div class="hb"><div class="z" style="left:50%"></div><div class="v" style="background:' +
+        ((x.ab || 0) >= 0 ? "var(--up)" : "var(--dn)") + ";left:" + ((x.ab || 0) >= 0 ? 50 : 50 - w) + "%;width:" + Math.max(w, .5) + '%"></div></div></td></tr>'; }).join("") + "</table>" +
+    '<div class="note">Window: close before the report → close after it (the next session for reports after the close, AMC). Excess move = stock return − SPY return over the same window (a simple market-adjusted abnormal return). Prices: ' +
+    '<a class="nw" href="' + SandyMkt.SOURCE.url + '" target="_blank" rel="noopener">' + SandyMkt.SOURCE.name + "</a> daily closes; report dates and hours: Finnhub calendar.</div>";
 }
 
 // ---------- INS: insider transactions (SEC Form 4) ----------
@@ -288,10 +320,49 @@ async function BETA(t) {
     r("52WeekPriceReturnDaily", "52 WEEKS") + r("yearToDatePriceReturnDaily", "YEAR TO DATE") + r("priceRelativeToS&P50052Week", "VS S&P 500 · 52W") +
     '<div class="tile"><i>VOLATILITY · 3M (ANN.)</i><b>' + pct(m["3MonthADReturnStd"]) + "</b></div>" +
     '<div class="tile"><i>52W HIGH · LOW</i><b>' + num(m["52WeekHigh"]) + " · " + num(m["52WeekLow"]) + "</b></div></div>" +
-    '<div class="note">Beta measures how much the stock has moved with the market: 1 moves with it, above 1 amplifies it. It feeds the cost of equity in <b>WACC</b> (CAPM). ' +
-    "The full regression against a chosen benchmark needs daily price history (build step 5).</div>");
+    '<div id="reg"><div class="note">Loading price history for the regression…</div></div>' +
+    '<div class="note">Beta measures how much the stock has moved with the market: 1 moves with it, above 1 amplifies it. It feeds the cost of equity in <b>WACC</b> (CAPM).</div>');
   source("stock/metric", "Finnhub's beta");
+  await betaRegression(t, b);
 }
+// Regression beta: OLS of the stock's returns on the benchmark's (Bloomberg's default: 2 years of weekly returns vs the index)
+const BETA_MODES = { "2Y W": [730, "weekly"], "1Y D": [365, "daily"], "5Y W": [1826, "weekly"] };
+async function betaRegression(t, finnhubBeta) {
+  const box = $("reg");
+  let mode = (() => { try { return JSON.parse(localStorage.getItem("mt-beta-mode")) || "2Y W"; } catch (e) { return "2Y W"; } })(), bench = "SPY";
+  let A_, B_;
+  try { [A_, B_] = await Promise.all([SandyMkt.history(t, 1830), SandyMkt.history(bench, 1830)]); }
+  catch (e) { box.innerHTML = '<div class="note">' + (e instanceof SandyMkt.NotSetUp ? "The regression needs daily price history (Tradier through Sandy's relay), which is not set up yet." : esc(String(e.message || e))) + "</div>"; return; }
+  function draw() {
+    const [days, freq] = BETA_MODES[mode], from = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+    let rows = SandyMkt.align(A_, B_).filter(r => r[0] >= from);
+    if (freq === "weekly") rows = SandyMkt.weekly(rows);
+    const x = [], y = [];
+    for (let i = 1; i < rows.length; i++) { x.push(rows[i][2] / rows[i - 1][2] - 1); y.push(rows[i][1] / rows[i - 1][1] - 1); }
+    if (x.length < 20) { box.innerHTML = '<div class="note">Not enough common history with ' + bench + ".</div>"; return; }
+    const R = SandyMkt.ols(x, y), adj = 0.67 * R.b + 0.33, per = freq === "weekly" ? 52 : 252;
+    const W = 280, Hh = 200, P = 26, mx = Math.max(...x.map(Math.abs)), my = Math.max(...y.map(Math.abs));
+    const sx = v => P + (v + mx) / (2 * mx) * (W - 2 * P), sy = v => Hh - P - (v + my) / (2 * my) * (Hh - 2 * P);
+    let svg = '<svg width="' + W + '" height="' + Hh + '"><line x1="' + P + '" x2="' + (W - P) + '" y1="' + sy(0) + '" y2="' + sy(0) + '" stroke="#333"/><line x1="' + sx(0) + '" x2="' + sx(0) + '" y1="' + P + '" y2="' + (Hh - P) + '" stroke="#333"/>';
+    x.forEach((v, i) => svg += '<circle cx="' + sx(v) + '" cy="' + sy(y[i]) + '" r="2" fill="#62c59c" fill-opacity=".55"/>');
+    svg += '<line x1="' + sx(-mx) + '" y1="' + sy(R.a - R.b * mx) + '" x2="' + sx(mx) + '" y2="' + sy(R.a + R.b * mx) + '" stroke="var(--amber)" stroke-width="1.5"/>' +
+      '<text x="' + (W - P) + '" y="' + (Hh - 8) + '" text-anchor="end">' + bench + " " + freq.toUpperCase() + ' RETURN</text><text x="' + P + '" y="' + (P - 8) + '">' + esc(LB) + "</text></svg>";
+    const tile = (l, v, hero, tipT) => '<div class="tile' + (hero ? " hero" : "") + '"' + (tipT ? ' data-tip="' + esc(tipT) + '"' : "") + "><i>" + l + "</i><b>" + v + "</b></div>";
+    box.innerHTML = '<div class="grp">REGRESSION BETA VS ' + bench + " (S&amp;P 500 ETF) · " + Object.keys(BETA_MODES).map(k => '<span class="go" data-mode="' + k + '" style="' + (k === mode ? "color:#fff" : "") + '">' + k + "</span>").join(" · ") + "</div>" +
+      '<div style="display:flex;flex-wrap:wrap"><div style="flex:0 0 auto">' + svg + '</div><div class="tiles" style="flex:1;min-width:220px">' +
+      tile("RAW BETA", num(R.b, 3), true, "OLS slope of the stock's " + freq + " returns on " + bench + "'s") + tile("ADJUSTED BETA", num(adj, 3), false, "Blume adjustment: 0.67 × raw + 0.33 × 1 (what Bloomberg shows as ADJ BETA)") +
+      tile("FINNHUB BETA", num(finnhubBeta), false, "Finnhub's own figure, for comparison") + tile("R²", num(R.r2, 3), false, "Share of the stock's variance explained by the market (systematic risk)") +
+      tile("STD. ERROR", num(R.seB, 3)) + tile("t-STAT", num(R.t, 1)) + tile("CORRELATION", num(R.corr, 3)) +
+      tile("ALPHA (ANN.)", pct(R.a * per * 100, 1), false, "Intercept × " + per + ": return not explained by the market over the window") +
+      tile("OBSERVATIONS", R.n + " " + freq) + tile("WINDOW", esc(rows[0][0]) + " → " + esc(rows[rows.length - 1][0])) + "</div></div>" +
+      '<div class="note">β = Cov(R<sub>i</sub>, R<sub>m</sub>) ÷ Var(R<sub>m</sub>) (' + A_lnk("https://res.cloudinary.com/dun3slcfg/image/upload/v1697129772/cloud-files/ICFLCFABooklet.pdf", "Centre for Financial Learning. 2023") +
+      " #31, #18), simple returns, no risk-free adjustment. Prices: " + A_lnk(SandyMkt.SOURCE.url, SandyMkt.SOURCE.name) + " daily closes. Theory: Portfolio Management, CAPM and the security market line (" +
+      A_lnk("https://www.cfainstitute.org/programs/cfa-program/curriculum", "CFA Institute. 2025") + ").</div>";
+    box.querySelectorAll("[data-mode]").forEach(el => el.onclick = e => { e.stopPropagation(); mode = el.dataset.mode; try { localStorage.setItem("mt-beta-mode", JSON.stringify(mode)); } catch (x) {} draw(); });
+  }
+  draw();
+}
+const A_lnk = (href, t) => '<a class="nw" href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
 async function EV(t) {
   const [m, p] = await Promise.all([metric(t), profile(t)]);
   const sh = p.shareOutstanding, cap = m.marketCapitalization;

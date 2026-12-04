@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="../assets/theme.css">
 <script src="../assets/symsearch.js"></script>
 <script src="../assets/sandydata.js"></script>
+<script src="../assets/sandymkt.js"></script>
 <style>
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
@@ -403,7 +404,7 @@ const spark = vals => {
   const pts = vals.map((x, i) => ok(x) ? (i / (vals.length - 1) * 66 + 2).toFixed(1) + "," + (14 - (x - a) / r * 12).toFixed(1) : null).filter(Boolean).join(" ");
   return '<svg class="spark" viewBox="0 0 70 16"><polyline points="' + pts + '" fill="none" stroke="var(--s1)" stroke-width="1.5"/></svg>';
 };
-const tiles = list => '<div class="tiles">' + list.map(([l, v, hero, t]) => '<div class="tile' + (hero ? " hero" : "") + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + "><i>" + l + "</i><b>" + v + "</b></div>").join("") + "</div>";
+const tiles = list => '<div class="tiles">' + list.filter(Boolean).map(([l, v, hero, t]) => '<div class="tile' + (hero ? " hero" : "") + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + "><i>" + l + "</i><b>" + v + "</b></div>").join("") + "</div>";
 const src = h => $("src").innerHTML = h;
 const out = h => $("out").innerHTML = h;
 const frame = (inputs, full) => { $("view").innerHTML = '<div class="calc' + (full ? " full" : "") + '"><div class="in" id="in">' + inputs + '</div><div class="out" id="out"></div></div>'; };
@@ -605,10 +606,24 @@ async function DDM(t) {
 // =====================================================================================================
 // OVME: option valuation, Black-Scholes-Merton with continuous dividend yield, and Greeks
 // =====================================================================================================
+// Implied volatility from the listed chain (SandyMkt: Tradier, delayed): nearest listed expiry and strike to the ones asked,
+// the contract's own mid IV (solved with BSM when the feed gives none). → { v, exp, k, cp, sym } or null
+const EXPS = {};
+async function chainIV(t, cp, K, exp, S_, q) {
+  try {
+    const exps = EXPS[t] || (EXPS[t] = await SandyMkt.expirations(t));
+    if (!exps.length) return null;
+    const want = +new Date(iso(exp)), e = exps.slice().sort((a, b) => Math.abs(new Date(a) - want) - Math.abs(new Date(b) - want))[0];
+    const rows = await SandyMkt.chain(t, e), T = SandyMkt.yearFrac(e), c = curveAt(Math.max(T, 1 / 12)), r = c ? toCont(c.v) : .04;
+    const side = rows.filter(o => o.cp === cp).sort((a, b) => Math.abs(a.k - K) - Math.abs(b.k - K));
+    for (const o of side.slice(0, 3)) { const v = SandyMkt.ivOf(o, S_, T, r, q || 0); if (v) return { v, exp: e, k: o.k, cp, sym: o.sym }; }
+    return null;
+  } catch (x) { return null; }
+}
 async function OVME(t) {
   frame(grp("UNDERLYING") + fld("S", "Spot price", "$") + fld("q", "Dividend yield (q)", "%", "Continuous dividend yield") +
     grp("OPTION") + fld("K", "Strike", "$") + dateFld("exp", "Expiry", "Days to expiry use actual/365") +
-    fld("vol", "Volatility (σ)", "%", "Annualised; prefilled with 3-month realised volatility, not implied") +
+    fld("vol", "Volatility (σ)", "%", "Annualised; prefilled with the implied vol of the nearest listed option (delayed chain), else 3-month realised volatility") +
     fld("r", "Risk-free rate (r)", "%", "Treasury yield at the option's maturity, converted to continuous compounding") +
     grp("MARKET PRICES (OPTIONAL)") + fld("mC", "Call price", "$", "Enter a quoted price to solve its implied volatility") + fld("mP", "Put price", "$") +
     grp("CHART", seg("cp", [["C", "CALL"], ["P", "PUT"]], "C")) + '<div class="line">' + seg("gk", ["VALUE", "DELTA", "GAMMA", "VEGA", "THETA"], "VALUE") + "</div>" +
@@ -683,8 +698,22 @@ async function OVME(t) {
   if (qq && qq.c > 0) setv("S", qq.c, "FINNHUB QUOTE", 2);
   if (m && ok(m["3MonthADReturnStd"])) setv("vol", m["3MonthADReturnStd"], "3M REALISED (FINNHUB)", 2);
   if (m && ok(m.currentDividendYieldTTM)) setv("q", m.currentDividendYieldTTM, "FINNHUB DIV YIELD", 2);
-  src(theory() + ". Spot, realised volatility and dividend yield: " + FH + " (quote, stock/metric). No option chain on the free plan: enter quoted prices to get implied volatility.");
+  src(theory() + ". Spot and dividend yield: " + FH + " (quote, stock/metric); volatility: implied from the listed option nearest your strike and expiry (" +
+    A(SandyMkt.SOURCE.url, SandyMkt.SOURCE.name) + ", delayed), else 3-month realised (Finnhub).");
   recalc();
+  // Real implied vol from the chain, refreshed when the strike, expiry or call/put changes (unless σ was typed)
+  let seq = 0;
+  const refreshIV = async () => {
+    const { S_, K, exp, q } = inputs(), my = ++seq;
+    if (ED.has("vol") || !(S_ > 0) || !(K > 0) || !exp) return;
+    const iv = await chainIV(t, SEG.cp || "C", K, exp, S_, q);
+    if (my !== seq || !iv || ED.has("vol")) return;
+    setv("vol", iv.v * 100, "IV " + iv.exp.slice(5) + " " + iv.cp + num(iv.k, iv.k % 1 ? 1 : 0), 2); recalc();
+  };
+  let tmr; const later = () => { clearTimeout(tmr); tmr = setTimeout(refreshIV, 400); };
+  ["K", "exp", "S"].forEach(id => $(id) && $(id).addEventListener(id === "exp" ? "change" : "input", later));
+  segHooks.cp = later;
+  refreshIV();
 }
 
 // =====================================================================================================
@@ -773,6 +802,11 @@ async function OSA() {
     if (qq && qq.c > 0) p.spot = +qq.c.toFixed(2);
     if (m && ok(m["3MonthADReturnStd"]) && p.volAuto !== false) p.vol = +m["3MonthADReturnStd"].toFixed(2);
     if (m && ok(m.currentDividendYieldTTM)) p.q = +m.currentDividendYieldTTM.toFixed(2);
+    // Option lines: implied vol of the nearest listed contract (delayed chain), when σ was not typed by hand
+    if (p.cp !== "S" && p.volAuto !== false && p.spot > 0 && p.k > 0 && p.exp) {
+      const iv = await chainIV(t, p.cp, +p.k, parseDate(p.exp) || new Date(p.exp), p.spot, (+p.q || 0) / 100);
+      if (iv) { p.vol = +(iv.v * 100).toFixed(2); p.volSrc = "IV " + iv.sym; }
+    }
   }
   SymSearch.attach($("addq"), { minWidth: 380, onPick: async it => {
     const lb = (it.tk || "").replace(/_/g, " ") + (/^(NASDAQ|NYSE|AMEX|CBOE)$/.test(it.ex) ? " US" : "");
@@ -784,7 +818,7 @@ async function OSA() {
   } });
   $("refresh").onclick = async () => { setStatus("REFRESHING"); await Promise.all(st.pos.map(prefill)); save(); table(); recalc(); setStatus(""); };
   src("Model: Black-Scholes " + BS73 + " with a continuous dividend yield " + M73 + "; scenario revaluation in full, no Greek approximation. " + curveSrc() +
-    ". Spots, 3-month realised volatility and dividend yields: " + FH + " (US listings). Positions are kept in this browser.");
+    ". Spots and dividend yields: " + FH + "; volatility: implied from the nearest listed contract (" + A(SandyMkt.SOURCE.url, SandyMkt.SOURCE.name) + ", delayed), else 3-month realised (US listings). REFRESH SPOTS updates both. Positions are kept in this browser.");
   table(); recalc();
 }
 
@@ -982,6 +1016,32 @@ async function TVM() {
 // =====================================================================================================
 // PORT: portfolio expected return, risk (single-index model) and risk-adjusted performance
 // =====================================================================================================
+// Full covariance from one year of daily closes (SandyMkt: Tradier through the relay). HIST caches each ticker's
+// closes; covModel(holdings) returns null until every US holding (and SPY) is loaded, and starts the loading.
+const HIST = {}, HIST_ERR = {};
+let histLoading = false, histNotSetUp = false;
+function covModel(hs, onReady) {
+  const ts = hs.map(x => usTicker(x.s)), need = [...new Set(ts.filter(Boolean).concat("SPY"))];
+  if (ts.some(t => !t)) return { skip: "non-US holdings" };
+  if (histNotSetUp) return { skip: "price history is not set up yet (Tradier through Sandy's relay)" };
+  const missing = need.filter(t => !HIST[t] && !HIST_ERR[t]);
+  if (missing.length) {
+    if (!histLoading) { histLoading = true;
+      Promise.all(missing.map(t => SandyMkt.history(t, 380).then(d => HIST[t] = d, e => { if (e instanceof SandyMkt.NotSetUp) histNotSetUp = true; HIST_ERR[t] = String(e.message || e); })))
+        .then(() => { histLoading = false; onReady(); }); }
+    return { loading: true };
+  }
+  const bad = need.filter(t => HIST_ERR[t]); if (bad.length) return { skip: "no price history for " + bad.join(", ") };
+  // Common dates across all series → daily log returns (#44)
+  let dates = HIST.SPY.map(x => x.d); need.forEach(t => { const set = new Set(HIST[t].map(x => x.d)); dates = dates.filter(d => set.has(d)); });
+  dates = dates.slice(-253);
+  if (dates.length < 60) return { skip: "less than 60 common trading days" };
+  const R = {}; need.forEach(t => { const m = new Map(HIST[t].map(x => [x.d, x.c])); R[t] = SandyMkt.logRet(dates.map(d => m.get(d))); });
+  const n = ts.length, cov = [...Array(n)].map((_, i) => [...Array(n)].map((_, j) => SandyMkt.cov(R[ts[i]], R[ts[j]]) * 252));   // annualised (#31)
+  const sd = cov.map((r, i) => Math.sqrt(r[i])), corr = cov.map((r, i) => r.map((v, j) => v / (sd[i] * sd[j])));                // #32
+  const vm = SandyMkt.cov(R.SPY, R.SPY) * 252, beta = ts.map(t => SandyMkt.cov(R[t], R.SPY) * 252 / vm);
+  return { ts, cov, sd, corr, beta, sm: Math.sqrt(vm), from: dates[0], to: dates[dates.length - 1], days: dates.length - 1 };
+}
 const PORT_KEY = "mt-port-calc-v1";
 async function PORT() {
   let st = ls.get(PORT_KEY, { h: [] });
@@ -1038,11 +1098,17 @@ async function PORT() {
     let bp = 0, er = 0, idio = 0;
     st.h.forEach(x => { const w = (+x.w || 0) / sw, b = +x.b || 0, s = (+x.sd || 0) / 100, e = ok(x.er) ? x.er / 100 : capm(x);
       bp += w * b; er += w * e; idio += w * w * Math.max(s * s - b * b * sm * sm, 0); });
-    const sys = bp * bp * sm * sm, sp = Math.sqrt(sys + idio);
+    const sys = bp * bp * sm * sm, spIndex = Math.sqrt(sys + idio);
+    // Full covariance model when a year of daily prices is available for every holding: σp² = wᵀΣw (#35, #36 generalised)
+    const CM = covModel(st.h, () => recalc());
+    const W_ = st.h.map(x => (+x.w || 0) / sw);
+    const full = CM && CM.cov ? Math.sqrt(W_.reduce((a, wi, i) => a + W_.reduce((b, wj, j) => b + wi * wj * CM.cov[i][j], 0), 0)) : null;
+    const sp = full || spIndex;
     const Rp = ok(val("rp")) ? pv_("rp") : er, Rm = ok(val("rm")) ? pv_("rm") : rf + erp;
     const sharpe = (Rp - rf) / sp, treynor = (Rp - rf) / bp, alpha = Rp - (rf + bp * (Rm - rf)), m2 = (Rp - rf) * sm / sp - (Rm - rf);
     let h = tb + (Math.abs(sw - 100) > .01 ? '<div class="note">Weights add to ' + num(sw, 2) + "%: results use them scaled to 100% (SCALE TO 100% fixes the table).</div>" : "");
-    h += tiles([["EXPECTED RETURN", pc(er), true, "Weighted E(R) of the holdings"], ["PORTFOLIO BETA", num(bp, 3), true], ["VOLATILITY σp", pc(sp), true, "Single-index model: √(βp²σm² + Σ w²σe²)"],
+    h += tiles([["EXPECTED RETURN", pc(er), true, "Weighted E(R) of the holdings"], ["PORTFOLIO BETA", num(bp, 3), true], full ? ["VOLATILITY σp · FULL COV.", pc(full), true, "√(wᵀΣw) from " + CM.days + " daily returns, " + CM.from + " → " + CM.to] : ["VOLATILITY σp", pc(spIndex), true, "Single-index model: √(βp²σm² + Σ w²σe²)"],
+      full ? ["σp · SINGLE-INDEX", pc(spIndex), false, "Single-index model with the betas and volatilities in the table"] : null,
       ["SYSTEMATIC SHARE", pc(sys / (sys + idio), 1), false, "Share of variance explained by the market"],
       ["SHARPE (#23)", num(sharpe, 3), false, "(Rp − Rf) ÷ σp"], ["TREYNOR (#161)", pc(treynor), false, "(Rp − Rf) ÷ βp"],
       ["M² (#160)", sg(m2, x => pc(x)), false, "Excess return at the market's risk, over the market"], ["JENSEN'S α (#162)", sg(alpha, x => pc(x)), false, "Rp − [Rf + βp(Rm − Rf)]"]]);
@@ -1052,8 +1118,17 @@ async function PORT() {
       { xl: "BETA", xf: (x, l) => num(x, l ? 2 : 1), yf: (y, l) => num(y, l ? 2 : 0) + "%",
         dots: st.h.map(x => { const e = ok(x.er) ? x.er / 100 : capm(x); return { x: +x.b || 0, y: e * 100, c: "var(--dim)", r: 3, label: "<b>" + esc(x.lb) + "</b><br>β " + num(x.b, 2) + " · E(R) " + pc(e) + " · w " + num(x.w, 1) + "%" }; })
           .concat([{ x: bp, y: Rp * 100, c: "var(--s1)", r: 5, text: "PORTFOLIO", label: "<b>PORTFOLIO</b><br>β " + num(bp, 2) + " · R " + pc(Rp) }]) });
-    h += '<div class="note">Above the line: more return than CAPM asks for the beta (positive alpha). Correlations come from the single-index (market) model, since daily price history is premium on the free plan; '
-      + "realised returns are optional and turn the ratios into after-the-fact measures.</div>";
+    if (full) {
+      // Correlation matrix and each holding's share of portfolio variance: w_i (Σw)_i ÷ σp²
+      const Sw = CM.cov.map(r => r.reduce((a, v, j) => a + v * W_[j], 0)), shade = v => "background:rgba(" + (v >= 0 ? "255,159,28," + (v * .55) : "46,189,133," + (-v * .55)) + ")";
+      h += '<div class="grp">CORRELATION MATRIX · ' + CM.days + " DAILY RETURNS " + CM.from + " → " + CM.to + '</div><div class="wide"><table><tr><th class="l"></th>' + st.h.map(x => "<th>" + esc(x.lb.split(" ")[0]) + "</th>").join("") +
+        "<th>σ 1Y</th><th>β 1Y</th><th>RISK SHARE</th></tr>" + st.h.map((x, i) => '<tr><td class="l am">' + esc(x.lb) + "</td>" + CM.corr[i].map((v, j) => '<td style="' + (i === j ? "" : shade(v)) + '">' + num(v, 2) + "</td>").join("") +
+        "<td>" + pc(CM.sd[i], 1) + "</td><td>" + num(CM.beta[i], 2) + "</td><td>" + pc(W_[i] * Sw[i] / (full * full), 1) + "</td></tr>").join("") + "</table></div>" +
+        '<div class="line"><button id="useHist" data-tip="Put the 1-year regression betas and volatilities into the holdings table">USE 1Y BETAS AND σ</button></div>';
+    }
+    h += '<div class="note">Above the line: more return than CAPM asks for the beta (positive alpha). ' + (full ? "Volatility uses the full covariance matrix of one year of daily log returns (" + BOOK("#31, #32, #35–36") + "); the single-index figure is shown for comparison. "
+      : "Correlations come from the single-index (market) model" + (CM && CM.skip ? " (full covariance: " + esc(CM.skip) + ")" : CM && CM.loading ? " while daily prices load" : "") + ". ")
+      + "Realised returns are optional and turn the ratios into after-the-fact measures.</div>";
     out(h);
   };
   $("view").addEventListener("change", e => {
@@ -1064,8 +1139,11 @@ async function PORT() {
     setTimeout(() => { const a = document.activeElement, at = a && a.dataset && a.dataset.k ? [a.dataset.i, a.dataset.k] : null; recalc();
       if (at) { const n = document.querySelector('#out input[data-i="' + at[0] + '"][data-k="' + at[1] + '"]'); if (n) n.focus(); } }, 0);
   });
-  $("view").addEventListener("click", e => { const d = e.target.closest("[data-del]"); if (d) { st.h.splice(+d.dataset.del, 1); save(); recalc(); } });
-  src("Theory: " + CFA("Portfolio Management, portfolio risk and return parts I and II") + ", " + BOOK("#23, #159–162") + ". " + curveSrc() + ". Betas and 3-month realised volatility: " + FH + " (US listings). Holdings are kept in this browser.");
+  $("view").addEventListener("click", e => {
+    const d = e.target.closest("[data-del]"); if (d) { st.h.splice(+d.dataset.del, 1); save(); recalc(); }
+    if (e.target.id === "useHist") { const CM = covModel(st.h, () => recalc()); if (CM && CM.cov) { st.h.forEach((x, i) => { x.b = +CM.beta[i].toFixed(3); x.sd = +(CM.sd[i] * 100).toFixed(2); }); save(); setStatus("1Y BETAS AND σ IN THE TABLE"); recalc(); } }
+  });
+  src("Theory: " + CFA("Portfolio Management, portfolio risk and return parts I and II") + ", " + BOOK("#23, #159–162") + ". " + curveSrc() + ". Betas and 3-month realised volatility: " + FH + " (US listings); full covariance from one year of daily closes (" + A(SandyMkt.SOURCE.url, SandyMkt.SOURCE.name) + "). Holdings are kept in this browser.");
   recalc();
   const spy = await settle(metric("SPY"));
   if (spy && ok(spy["3MonthADReturnStd"])) { setv("sm", spy["3MonthADReturnStd"], "SPY 3M REALISED", 2); recalc(); }
