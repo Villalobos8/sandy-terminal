@@ -215,7 +215,7 @@ def macro():
 # ------------------------------------------------------------------------------------------- SEC
 # SEC asks automated tools to declare themselves as "Company or name  contact@email". If one wording is refused (403),
 # the next is tried and the one that works is kept for the run (reported in feeds-status.json, address masked).
-SEC_UAS = [SEC_UA, "SandyTerminal %s" % SEC_CONTACT, "Sandy Terminal %s" % SEC_CONTACT]
+SEC_UAS = ["SandyTerminal %s" % SEC_CONTACT, SEC_UA, "Sandy Terminal %s" % SEC_CONTACT]   # the first is the one SEC accepted on 4 Dec 2026
 SEC_UA_OK = None
 
 
@@ -270,7 +270,7 @@ def figi_map(ids):
 def members():
     if not SEC_CONTACT: return
     old = load("members.json") or {}
-    if age_h(old) < 24: return
+    if age_h(old) < 24 and all(c in (old.get("indices") or {}) for c in INDICES): return   # retry any missing index each round
     out = {"fetched_at": STAMP, "source": "SEC EDGAR form N-PORT holdings of an ETF tracking each index; tickers from OpenFIGI",
            "indices": dict(old.get("indices") or {})}
     for code, ix in INDICES.items():
