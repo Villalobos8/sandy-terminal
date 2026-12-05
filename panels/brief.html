@@ -96,6 +96,7 @@ document.addEventListener("mousemove", e => {
 });
 document.addEventListener("click", e => { const r = e.target.closest("[data-run]"); if (r) runInTerminal(r.dataset.run); });
 const tk = (t, fn) => '<span class="tk" data-run="' + esc(t) + " US EQUITY" + (fn ? " " + fn : "") + '">' + esc(t) + "</span>";
+const zc = z => !ok(z) ? "—" : '<span class="' + (Math.abs(z) >= 2 ? "amb" : "dim") + '">' + (z < 0 ? "−" : "+") + num(Math.abs(z), 1) + "</span>";
 const grp = (title, as) => '<div class="grp"><span>' + title + '</span><span class="as">' + (as || "") + "</span></div>";
 
 // US session from New York time (exchange holidays are not known here: a weekday without a bar is reported as such)
@@ -206,10 +207,10 @@ async function build() {
   const zTip = m => ok(m.z) ? "Move = " + num(m.z, 1) + " standard deviations of the last 60 daily returns (annualised vol " + num(m.vol, 0) + "%)" : "";
   let mkH = grp("MARKET · " + (partial ? "TODAY SO FAR" : "LAST SESSION " + (lastDay ? fmtD(lastDay).toUpperCase() : "")), "Alpaca SIP consolidated bars" + (through ? " to " + hm(through) : "")) +
     '<div class="two"><div><table><tr><th class="l">ASSET</th><th>LAST</th><th>1D</th><th>5D</th><th data-tip="Day move in standard deviations of its own last 60 days">σ</th></tr>' +
-    mk.map(x => x.m ? '<tr><td class="l">' + tk(x.t) + ' <span class="dim">' + esc(x.n) + "</span></td><td>" + num(x.m.c) + "</td><td>" + sg(x.m.d1, 2, "%") + "</td><td>" + sg(x.m.d5, 1, "%") + '</td><td data-tip="' + esc(zTip(x.m)) + '">' + (ok(x.m.z) ? (Math.abs(x.m.z) >= 2 ? '<span class="amb">' + num(x.m.z, 1) + "</span>" : num(x.m.z, 1)) : "—") + "</td></tr>"
+    mk.map(x => x.m ? '<tr><td class="l">' + tk(x.t) + ' <span class="dim">' + esc(x.n) + "</span></td><td>" + num(x.m.c) + "</td><td>" + sg(x.m.d1, 2, "%") + "</td><td>" + sg(x.m.d5, 1, "%") + '</td><td data-tip="' + esc(zTip(x.m)) + '">' + zc(x.m.z) + "</td></tr>"
       : '<tr><td class="l">' + esc(x.t) + '</td><td colspan="4" class="dim">' + esc(x.err) + "</td></tr>").join("") + "</table></div>" +
     '<div><table><tr><th class="l">SECTOR (SPDR)</th><th>1D</th><th>5D</th><th>σ</th></tr>' +
-    sc.map(x => '<tr><td class="l">' + tk(x.t) + ' <span class="dim">' + esc(x.n) + "</span></td><td>" + sg(x.m.d1, 2, "%") + "</td><td>" + sg(x.m.d5, 1, "%") + '</td><td data-tip="' + esc(zTip(x.m)) + '">' + (ok(x.m.z) ? (Math.abs(x.m.z) >= 2 ? '<span class="amb">' + num(x.m.z, 1) + "</span>" : num(x.m.z, 1)) : "—") + "</td></tr>").join("") + "</table></div></div>";
+    sc.map(x => '<tr><td class="l">' + tk(x.t) + ' <span class="dim">' + esc(x.n) + "</span></td><td>" + sg(x.m.d1, 2, "%") + "</td><td>" + sg(x.m.d5, 1, "%") + '</td><td data-tip="' + esc(zTip(x.m)) + '">' + zc(x.m.z) + "</td></tr>").join("") + "</table></div></div>";
   if (sc.length >= 2) {
     const spyM = mk[0].m;
     mkH += '<div class="line">Leaders ' + sc.slice(0, 2).map(x => esc(x.n) + " " + sg(x.m.d1, 1, "%")).join(", ") + "; laggards " + sc.slice(-2).reverse().map(x => esc(x.n) + " " + sg(x.m.d1, 1, "%")).join(", ") +
@@ -245,9 +246,14 @@ async function build() {
       const m = n.m, mine = n.why.has("HELD") || n.why.has("JOURNAL") || n.why.has("OPTIONS");
       const pnl = n.hold && ok(n.cost) && m ? (m.c - n.cost) * n.hold : null;
       const ernTxt = n.ern ? fmtD(n.ern.date) + (n.ern.hour ? " " + n.ern.hour : "") + (n.im ? ' · <span data-tip="At-the-money straddle of the ' + esc(n.im.exp) + " expiry (strike " + num(n.im.k) + ") ÷ forward, indicative mid, 15-minute delayed; quotes " + num(n.im.spread, 0) + '% wide">implied ±' + num(n.im.pct, 1) + "%</span>" : "") : ernAll ? '<span class="dim">none</span>' : '<span class="dim">unavailable</span>';
-      const filTxt = n.fil && n.fil.length ? n.fil.slice(0, 3).map(r => (r.url ? A(r.url, esc(r.form)) : esc(r.form)) + (r.items.length ? " " + esc(r.items.filter(x => x !== "9.01").map(x => ITEMS[x] || x).join(", ")) : "")).map((x, i) => n.fil[i].mat ? '<span class="amb">' + x + "</span>" : x).join(" · ") + (n.fil.length > 3 ? ' <span class="dim">+' + (n.fil.length - 3) + "</span>" : "")
+      // 8-Ks one by one with their items (material ones amber); other forms counted by type, newest linked
+      const filTxt = n.fil && n.fil.length ? (() => {
+        const k8 = n.fil.filter(r => /^8-K/.test(r.form)).map(r => { const x = (r.url ? A(r.url, esc(r.form)) : esc(r.form)) + " " + esc(r.items.filter(y => y !== "9.01").map(y => ITEMS[y] || y).join(", ")); return r.mat ? '<span class="amb">' + x + "</span>" : x; });
+        const by = {}; n.fil.filter(r => !/^8-K/.test(r.form)).forEach(r => (by[r.form] = by[r.form] || []).push(r));
+        const other = Object.entries(by).map(([f, L]) => (L[0].url ? A(L[0].url, (/^[345]$/.test(f) ? "Form " : "") + esc(f)) : esc(f)) + (L.length > 1 ? " ×" + L.length : "") + (/^[345]$/.test(f) ? ' <span class="dim">insider</span>' : ""));
+        return k8.concat(other).join(" · "); })()
         : n.covered ? '<span class="dim">none</span>' : '<span class="dim">not covered</span>';
-      nmH += '<tr><td class="l">' + tk(n.t) + '</td><td class="l dim">' + [...n.why].join(" · ") + "</td>" + (m ? "<td>" + num(m.c) + "</td><td>" + sg(m.d1, 2, "%") + '</td><td data-tip="' + esc(zTip(m)) + '">' + (ok(m.z) ? (Math.abs(m.z) >= 2 ? '<span class="amb">' + num(m.z, 1) + "</span>" : num(m.z, 1)) : "—") + "</td><td>" + sg(m.d5, 1, "%") + "</td>"
+      nmH += '<tr><td class="l">' + tk(n.t) + '</td><td class="l dim">' + [...n.why].join(" · ") + "</td>" + (m ? "<td>" + num(m.c) + "</td><td>" + sg(m.d1, 2, "%") + '</td><td data-tip="' + esc(zTip(m)) + '">' + zc(m.z) + "</td><td>" + sg(m.d5, 1, "%") + "</td>"
         : '<td colspan="4" class="dim">' + esc(n.err || "no bars") + "</td>") + "<td>" + sg(pnl, 0) + '</td><td class="l">' + ernTxt + '</td><td class="l w">' + filTxt + "</td></tr>";
       // Action items for your names
       if (mine && m && ok(m.z) && Math.abs(m.z) >= 2) todo.push(["a", n.t, n.t + " moved " + (m.d1 > 0 ? "+" : "−") + num(Math.abs(m.d1), 2) + "% (" + num(Math.abs(m.z), 1) + "σ of its last 60 days). Find out why before the next session."]);
@@ -289,7 +295,7 @@ async function build() {
   if (!seen) maH += '<div class="line dim">First briefing in this browser: new economic prints are listed from the next one.</div>';
   else if (!newPrints.length) maH += '<div class="line dim">No new monthly, weekly or quarterly print since ' + fmtD(prev.day) + ".</div>";
   else maH += newPrints.map(([id, s]) => { const o = s.obs, L = o[o.length - 1], P = o[o.length - 2];
-    return '<div class="line"><b class="amb">' + esc(s.n) + "</b> " + num(L[1], Math.abs(L[1]) >= 1000 ? 0 : 2) + esc(unitOf(s)) + ' <span class="dim">(' + per(L[0], s.f) + (P ? "; prior " + num(P[1], Math.abs(P[1]) >= 1000 ? 0 : 2) + " for " + per(P[0], s.f) : "") + ', FRED ' + esc(id) + ")</span></div>"; }).join("");
+    return '<div class="line"><b class="amb">' + esc(s.n) + "</b> " + num(L[1], Math.abs(L[1]) >= 1000 ? 0 : 2) + esc(unitOf(s)) + ' <span class="dim">(' + per(L[0], s.f) + (P ? "; prior " + num(P[1], Math.abs(P[1]) >= 1000 ? 0 : 2) + esc(unitOf(s)) + " for " + per(P[0], s.f) : "") + ', FRED ' + esc(id) + ")</span></div>"; }).join("");
   const R = rates && rates.series || {}, y = id => R[id] && R[id][0], y1 = id => R[id] && R[id][1];
   if (y("DGS10")) {
     const bp = id => y(id) && y1(id) ? (y(id).v - y1(id).v) * 100 : null;

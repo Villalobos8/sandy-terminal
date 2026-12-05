@@ -141,11 +141,15 @@ async function nextEarnings(t) {
 async function market(trades) {
   const by = {};
   trades.forEach(tr => { by[tr.t] = by[tr.t] && by[tr.t] < tr.date ? by[tr.t] : tr.date; });
+  // Bars first (Alpaca, fast), then the Finnhub quote and earnings date (paced queue): the table redraws as each arrives
+  const redraw = () => { if (TAB === "OPEN" && !CLOSE) draw(); };
   await Promise.all(Object.entries(by).map(async ([t, from]) => {
     const m = MK[t] = MK[t] || {};
-    const [q, adj, raw, ern] = await Promise.all([quote(t), SandyMkt.sip(t, from, "split").catch(e => ({ err: e.message })),
-      SandyMkt.sip(t, from, "raw").catch(() => null), nextEarnings(t).catch(() => undefined)]);
-    Object.assign(m, { q, adj: adj && adj.bars, through: adj && adj.through, barErr: adj && adj.err, raw: raw && raw.bars, ern, at: Date.now() });
+    const [adj, raw] = await Promise.all([SandyMkt.sip(t, from, "split").catch(e => ({ err: e.message })), SandyMkt.sip(t, from, "raw").catch(() => null)]);
+    Object.assign(m, { adj: adj && adj.bars, through: adj && adj.through, barErr: adj && adj.err, raw: raw && raw.bars, at: Date.now() });
+    redraw();
+    m.q = await quote(t); redraw();
+    m.ern = await nextEarnings(t).catch(() => undefined); redraw();
   }));
   await Promise.all(trades.filter(tr => tr.inst === "O" && tr.opt.exp >= today()).map(async tr => {
     try { const rows = await SandyMkt.chain(tr.t, tr.opt.exp), o = rows.find(x => x.cp === tr.opt.cp && Math.abs(x.k - tr.opt.k) < 1e-6);
@@ -253,7 +257,7 @@ function closedView(closed) {
   const L = closed.slice().sort((a, b) => a.exit.date < b.exit.date ? 1 : -1);
   let h = '<table><tr><th class="l">TRADE</th><th class="l">SETUP</th><th>ENTRY</th><th>EXIT</th><th>P&amp;L $</th><th>R</th><th data-tip="Best excursion while the trade was open, in R, and the share of it you kept">MFE · KEPT</th><th>DAYS</th><th class="l">WHY</th><th class="l">PLAN</th><th class="l">MISTAKES</th><th></th></tr>';
   L.forEach(tr => {
-    const R = J.rOf(tr, tr.exit.px), m = tr.track || {}, kept = ok(R) && ok(m.mfeR) && m.mfeR > 0 ? R / m.mfeR : null;
+    const R = J.rOf(tr, tr.exit.px), m = tr.track || {}, kept = ok(R) && R > 0 && ok(m.mfeR) && m.mfeR > 0 ? R / m.mfeR : null;
     h += '<tr data-row="' + tr.id + '"><td class="l"><span class="tk" data-run="' + esc(tr.t) + '">' + esc(label(tr)) + '</span> <span class="tag">' + (tr.side === "S" ? "SHORT" : "LONG") + "</span></td><td class=\"l dim\">" + esc(tr.setup || "—") +
       "</td><td>" + num(tr.entry) + '<div class="tag">' + fmtD(tr.date) + "</div></td><td>" + num(tr.exit.px) + '<div class="tag">' + fmtD(tr.exit.date) + "</div></td><td>" + sg(J.pnl(tr, tr.exit.px), 0) + "</td><td>" + rr(R) +
       "</td><td>" + rr(m.mfeR, 1) + (ok(kept) ? ' <span class="tag">' + pc(kept) + "</span>" : "") + "</td><td>" + J.days(tr.date, tr.exit.date) + '</td><td class="l">' + esc(tr.exit.why || "—") +

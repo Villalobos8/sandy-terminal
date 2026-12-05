@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Ask Sandy</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #status { margin-left:auto; color:var(--dim); }
+  .bar { display:flex; gap:6px; padding:5px 8px; border-bottom:1px solid var(--line); }
+  #q { flex:1; background:#000; color:var(--txt); border:1px solid var(--line); font-family:var(--font); font-size:var(--fs-text); padding:4px 6px; }
+  #q:focus { outline:1px solid var(--amber); }
+  button { background:#000; color:var(--amber); border:1px solid var(--line); font-family:var(--font); font-size:var(--fs-ui); padding:2px 8px; letter-spacing:var(--ls); cursor:pointer; }
+  button:hover { background:var(--amber); color:#000; }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .read { padding:4px 8px; border-bottom:1px solid var(--rule); line-height:1.7; font-size:var(--fs-ui); }
+  .chip { display:inline-block; border:1px solid var(--amber); color:var(--amber); padding:0 5px; margin:0 3px 2px 0; letter-spacing:var(--ls); }
+  .chip.bad { border-color:var(--dn); color:var(--dn); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls); text-align:right; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 7px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .amb { color:var(--amber); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.6; }
+  .note b { color:var(--amber); font-weight:400; }
+  .ex { color:var(--amber); cursor:pointer; } .ex:hover { text-decoration:underline; }
+  .tk { color:var(--amber); cursor:pointer; } .tk:hover { text-decoration:underline; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; max-width:340px; white-space:normal; }
+  [data-tip] { cursor:help; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">ASK</span>
+  <span class="dim">ASK SANDY · QUESTIONS OVER SANDY'S DATA</span>
+  <span id="status"></span>
+</header>
+<div class="bar"><input id="q" placeholder="e.g. which tech names have IV rank above 80 before earnings?" autocomplete="off"><button id="go">ASK</button></div>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandydata.js"></script>
+<script src="../assets/sandyfund.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script src="../assets/sandyvol.js"></script>
+<script src="../assets/sandyjournal.js"></script>
+<script src="../assets/sandyask.js"></script>
+<script>
+// ASK: a question is parsed by assets/sandyask.js into a universe, conditions and a sort, shown back as "READ AS" chips, then
+// run cheapest first: membership (data job), earnings dates (one Finnhub call), prices (Alpaca SIP bars per name),
+// fundamentals (Finnhub per name, paced), IV rank (option history per name, slowest). Names whose data is missing are not
+// matched and are listed as such, never counted as passing. Nothing is estimated.
+const $ = id => document.getElementById(id);
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const sg = (n, d = 2) => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" : "") + '">' + (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) + "</span>" : '<span class="dim">n/a</span>';
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10); };
+const addDays = (d, n) => new Date(new Date(d + "T12:00:00Z").getTime() + n * 864e5).toISOString().slice(0, 10);
+const days = (a, b) => Math.round((new Date(b + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 864e5);
+const fmtD = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" });
+const ls = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+             set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+const F = SandyAsk.FIELDS;
+// How many names each slow stage may take without asking (Finnhub's free plan: ~45 calls a minute; IV rank: a year of option bars per name)
+const CAP = { px: 600, fund: 80, vol: 30 };
+const EXAMPLES = ["which tech names have IV rank above 80 before earnings?", "S&P 500 stocks up more than 5% this week sorted by 1M", "energy with P/E below 12 and dividend yield above 3%",
+  "my holdings reporting this week", "nasdaq 100 near 52-week highs with revenue growth over 20%", "financials down more than 3% today", "NVDA AMD AVGO MU iv rank", "utilities cheapest top 10"];
+
+const US = /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/;
+const tkOf = s => { s = String(s || "").trim(); if (!s) return null; const i = s.indexOf(":"); if (i < 0) return s.toUpperCase().replace(/_/g, "."); return US.test(s.slice(0, i).toUpperCase()) ? s.slice(i + 1).toUpperCase().replace(/_/g, ".") : null; };
+const unent = s => String(s || "").replace(/&amp;/g, "&").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"');
+const clean = t => String(t || "").toUpperCase().replace(/[\/ ]/g, ".");
+async function universe(u) {
+  const names = {}, put = (t, n) => { t = clean(t); if (/^[A-Z][A-Z0-9.\-]{0,9}$/.test(t)) names[t] = names[t] || unent(n); };
+  let as = "";
+  if (u.k === "SECTOR") {
+    const d = await SandyData.json("sectors.json", 60), x = d && d.sectors && d.sectors[u.v]; if (!x) throw new Error("sector holdings unavailable (sectors.json)");
+    x.m.forEach(r => put(r[0], r[1])); as = u.v + " holdings as of " + x.asof + " (N-PORT filed " + x.filed + ")";
+    if (u.ndx) { const m = await SandyData.json("members.json", 60), n = new Set(m.indices.NDX.m.map(r => clean(r[0]))); Object.keys(names).forEach(t => { if (!n.has(t)) delete names[t]; }); }
+  } else if (u.k === "INDEX") {
+    const d = await SandyData.json("members.json", 60), x = d && d.indices && d.indices[u.v]; if (!x) throw new Error("index members unavailable (members.json)");
+    x.m.forEach(r => put(r[0], r[2])); as = x.n + " from " + x.etf + " holdings as of " + x.asof;
+  } else if (u.k === "TICKERS") { u.v.forEach(t => put(t)); as = "the tickers you named"; }
+  else {
+    const W = ls.get("mt-watch-v1", {}), O = ls.get("mt-osa-v1", {});
+    if (u.k === "MINE") { (W.port || []).forEach(h => put(tkOf(h.s))); (O.pos || []).forEach(p => put(tkOf(p.s))); SandyJournal.load().trades.filter(t => !t.exit).forEach(t => put(t.t)); as = "WATCH holdings, OSA lines and JRNL open trades in this browser"; }
+    if (u.k === "WATCH") { (W.watch || []).forEach(s => put(tkOf(typeof s === "string" ? s : s && s.s))); as = "your WATCH list in this browser"; }
+    if (u.k === "JOURNAL") { SandyJournal.load().trades.filter(t => !t.exit).forEach(t => put(t.t)); as = "JRNL open trades in this browser"; }
+  }
+  return { names, as };
+}
+// Price fields from consolidated daily bars (split-adjusted): returns over 1, 5, 21, 63 sessions, YTD, distance from 52-week closes
+function pxFields(b) {
+  const n = b.length; if (n < 2) return {};
+  const c = b[n - 1].c, back = k => n > k ? (c / b[n - 1 - k].c - 1) * 100 : null;
+  const y0 = b.filter(x => x.d < b[n - 1].d.slice(0, 4) + "-01-01").pop(), yr = b.slice(-252).map(x => x.c);
+  return { last: c, d: b[n - 1].d, r1d: back(1), r5d: back(5), r1m: back(21), r3m: back(63), rytd: y0 ? (c / y0.c - 1) * 100 : null,
+    hi52: yr.length >= 240 ? (c / Math.max(...yr) - 1) * 100 : null, lo52: yr.length >= 240 ? (c / Math.min(...yr) - 1) * 100 : null };
+}
+async function pool(list, n, fn, prog) { let i = 0, done = 0; const run = async () => { while (i < list.length) { const x = list[i++]; await fn(x); done++; prog && prog(done, list.length); } };
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, run)); }
+
+let RUN = 0, FORCE = false;
+async function ask(q) {
+  const my = ++RUN, P = SandyAsk.parse(q);
+  // "This week": Monday to Friday of the current week, or of the coming week on a weekend; "next week": the one after
+  const d0w = today(), dow = new Date(d0w + "T12:00:00Z").getUTCDay(), toFri = dow === 6 ? 6 : dow === 0 ? 5 : 5 - dow, monOff = dow === 6 ? 2 : dow === 0 ? 1 : 0;
+  P.filters.filter(f => f.op === "week").forEach(f => { f.wkLo = f.v === 0 ? monOff : toFri + 3; f.wkHi = f.v === 0 ? toFri : toFri + 7; f.lab += " (" + fmtD(addDays(d0w, f.wkLo)) + " – " + fmtD(addDays(d0w, f.wkHi)) + ")"; });
+  P.read = P.read.map(r => (P.filters.find(f => f.op === "week" && r.startsWith(f.lab.split(" (")[0])) || {}).lab || r);
+  const hist = ls.get("mt-ask-hist", []).filter(x => x !== q); hist.unshift(q); ls.set("mt-ask-hist", hist.slice(0, 12));
+  const need = new Set(P.filters.map(f => F[f.f].stage).concat(P.show.map(f => F[f].stage)).concat(P.sort ? [F[P.sort.f].stage] : []));
+  let readH = '<div class="read"><span class="dim">READ AS </span>' + P.read.map(r => '<span class="chip">' + esc(r) + "</span>").join("") +
+    (P.unknown.length ? '<br><span class="dim">NOT UNDERSTOOD, IGNORED </span>' + P.unknown.map(w => '<span class="chip bad">' + esc(w) + "</span>").join("") + ' <span class="dim">· rephrase if these words matter (see HELP below)</span>' : "") + "</div>";
+  const show = (html, st) => { if (my !== RUN) return; $("view").innerHTML = readH + html; if (st != null) $("status").textContent = st; };
+  if (!P.filters.length && !P.sort && !P.show.length && P.uni.dflt) { show('<div class="note">No condition understood, so there is nothing to screen. Rephrase with the vocabulary below.</div>', "NOT UNDERSTOOD"); $("view").insertAdjacentHTML("beforeend", helpHtml()); return; }
+  show('<div class="note">Working…</div>', "WORKING…");
+  let U; try { U = await universe(P.uni); } catch (e) { show('<div class="note dn">' + esc(e.message) + "</div>", "ERROR"); return; }
+  let rows = Object.entries(U.names).map(([t, n]) => ({ t, n, v: {} })), dropped = {};
+  if (!rows.length) { show('<div class="note">The universe is empty: ' + esc(U.as) + ".</div>", "NO NAMES"); return; }
+  const drop = (stage, keep) => { const out = rows.filter(r => !keep(r)); out.forEach(r => (dropped[stage] = dropped[stage] || []).push(r.t)); rows = rows.filter(keep); };
+  const missing = {};
+  const apply = stage => P.filters.filter(f => F[f.f].stage === stage).forEach(f => {
+    const miss = rows.filter(r => f.f !== "ern" && r.v[f.f] == null).map(r => r.t); if (miss.length) missing[f.lab] = miss;
+    drop(f.lab, r => SandyAsk.pass(f, r.v[f.f])); });
+  const srcs = [U.as];
+  // 1. Earnings dates (Finnhub calendar for the whole market)
+  if (need.has("ern")) {
+    // The calendar is read in 7-day slices: one long range risks a truncated answer, which would silently drop reporters
+    const d0 = today(), horizon = Math.min(90, Math.max(8, ...P.filters.filter(f => f.f === "ern").map(f => (f.op === "week" ? f.wkHi : f.op === "none" ? f.v : f.v) + 1), P.show.includes("ern") || (P.sort && P.sort.f === "ern") ? 30 : 0));
+    try {
+      const by = {};
+      for (let a = 0; a < horizon; a += 7) {
+        const d = await SandyFund.raw("calendar/earnings?from=" + addDays(d0, a) + "&to=" + addDays(d0, Math.min(a + 6, horizon)), 3);
+        if (!d || !Array.isArray(d.earningsCalendar)) throw new Error("unexpected answer");
+        d.earningsCalendar.forEach(r => { if (r.date >= d0 && (!by[r.symbol] || r.date < by[r.symbol].date)) by[r.symbol] = r; });
+        show('<div class="note">Earnings calendar ' + Math.min(a + 7, horizon) + " / " + horizon + " days…</div>", "EARNINGS");
+      }
+      rows.forEach(r => { const e = by[r.t] || by[r.t.replace(/\./g, "")]; r.v.ern = e ? days(d0, e.date) : null; r.ernD = e ? e.date + (e.hour ? " " + e.hour.toUpperCase() : "") : null; });
+      srcs.push("earnings: Finnhub calendar to " + addDays(d0, horizon));
+    } catch (e) { show('<div class="note dn">Earnings calendar unavailable: ' + esc(e.message) + ". Nothing is shown rather than a list that ignores the earnings condition.</div>", "ERROR"); return; }
+    apply("ern");
+  }
+  // 2. Prices (always for the table when few enough names; required when a price condition is asked)
+  if (need.has("px") || rows.length <= 150) {
+    if (rows.length > CAP.px && !FORCE) { show(capNote(rows.length, "price history", Math.ceil(rows.length / 150)), "NARROW THE QUESTION"); return; }
+    const from = addDays(today(), -380); let through = null;
+    await pool(rows, 6, async r => { try { const x = await SandyMkt.sip(r.t, from, "split"); through = x.through; Object.assign(r.v, pxFields(x.bars)); } catch (e) { r.pxErr = e.message; } },
+      (i, n) => show('<div class="note">Prices ' + i + " / " + n + "…</div>", "PRICES " + i + "/" + n));
+    if (through) srcs.push("prices: Alpaca SIP daily closes to " + new Date(through).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }));
+    apply("px");
+  }
+  // 3. Fundamentals (Finnhub, paced, cached 12 h)
+  if (need.has("fund")) {
+    if (rows.length > CAP.fund && !FORCE) { show(capNote(rows.length, "Finnhub fundamentals", Math.ceil(rows.length / 45)), "NARROW THE QUESTION"); return; }
+    await pool(rows, 3, async r => { try { const m = await SandyFund.metrics(r.t); ["pe", "fpe", "ps", "pb", "dy", "beta", "rg", "gm", "om", "roe"].forEach(k => r.v[k] = m[k]); r.v.cap = ok(m.cap) ? m.cap / 1000 : null; } catch (e) { r.fundErr = e.message; } },
+      (i, n) => show('<div class="note">Fundamentals ' + i + " / " + n + " (Finnhub allows about 45 a minute)…</div>", "FUNDAMENTALS " + i + "/" + n));
+    srcs.push("fundamentals: Finnhub metrics (cached up to 12 h)");
+    apply("fund");
+  }
+  // 4. IV rank (slowest: a year of option history per name, cached 12 h)
+  if (need.has("vol")) {
+    if (rows.length > CAP.vol && !FORCE) { show(capNote(rows.length, "IV rank (a year of option history each)", Math.ceil(rows.length / 6)), "NARROW THE QUESTION"); return; }
+    await pool(rows, 2, async r => { try { const v = await SandyVol.rank(r.t); r.v.ivr = ok(v.rank) ? v.rank : null; r.v.iv = ok(v.iv) ? v.iv * 100 : null; } catch (e) { r.volErr = e.message; } },
+      (i, n) => show('<div class="note">IV rank ' + i + " / " + n + "…</div>", "IV RANK " + i + "/" + n));
+    srcs.push("IV rank: Sandy IVR from Alpaca option history");
+    apply("vol");
+  }
+  FORCE = false;
+  // Sort and table
+  const sf = P.sort ? P.sort.f : P.filters.length ? P.filters[0].f : "r1d";
+  const key = r => { const v = r.v[sf]; return v == null ? null : P.sort && P.sort.abs ? Math.abs(v) : v; };
+  const f0 = P.filters.find(f => f.f === sf), dir = P.sort ? P.sort.dir : sf === "ern" || (f0 && f0.op === "<=") ? 1 : -1;
+  rows.sort((a, b) => key(a) == null ? 1 : key(b) == null ? -1 : (key(a) - key(b)) * dir);
+  const shown = rows.slice(0, P.limit || 50);
+  const cols = [...new Set(P.filters.map(f => f.f).concat(P.show).concat(P.sort ? [P.sort.f] : []))].filter(c => !["r1d"].includes(c));
+  const cell = (c, r) => c === "ern" ? (r.ernD ? fmtD(r.ernD.slice(0, 10)) + " " + esc(r.ernD.slice(11)) + ' <span class="dim">' + r.v.ern + "d</span>" : '<span class="dim">none</span>')
+    : /^r|hi52|lo52/.test(c) ? sg(r.v[c], 1) : c === "cap" ? num(r.v[c], 1) : c === "ivr" ? (ok(r.v[c]) ? num(r.v[c], 0) : '<span class="dim">n/a</span>') : ok(r.v[c]) ? num(r.v[c], c === "beta" ? 2 : 1) : '<span class="dim">n/a</span>';
+  let h = '<table><tr><th class="l">#</th><th class="l">NAME</th><th data-tip="Alpaca SIP last close (split-adjusted)">LAST</th><th>1D %</th>' + cols.map(c => '<th data-tip="' + esc(F[c].src) + '">' + esc(F[c].lab) + "</th>").join("") + "</tr>";
+  shown.forEach((r, i) => h += '<tr><td class="l dim">' + (i + 1) + '</td><td class="l"><span class="tk" data-t="' + esc(r.t) + '">' + esc(r.t) + '</span> <span class="dim">' + esc(r.n).slice(0, 28) + "</span></td><td>" + num(r.v.last) + "</td><td>" + sg(r.v.r1d) + "</td>" + cols.map(c => "<td>" + cell(c, r) + "</td>").join("") + "</tr>");
+  h += "</table>";
+  const total = Object.keys(U.names).length;
+  let foot = '<div class="note"><b>' + rows.length + "</b> of " + total + " names match" + (rows.length > shown.length ? ", top " + shown.length + " shown" : "") + ". ";
+  const ms = Object.entries(missing).filter(([, l]) => l.length);
+  if (!rows.some(r => ok(r.v.last)) && rows.length) foot += "Prices are loaded for 150 names or fewer: narrow the question to see them. ";
+  if (ms.length) foot += "Not matched for missing data (not counted as passing): " + ms.map(([lab, l]) => esc(lab) + ": " + l.length + ' <span data-tip="' + esc(l.slice(0, 60).join(", ")) + '">(which?)</span>').join("; ") + ". ";
+  foot += "Sources: " + esc(srcs.join(" · ")) + ".</div>";
+  show((rows.length ? h : '<div class="note">No name passes every condition.</div>') + foot, rows.length + " MATCH" + (rows.length === 1 ? "" : "ES"));
+}
+function capNote(n, what, mins) {
+  return '<div class="note"><span class="amb">' + n + " names left before the " + esc(what) + " step</span>, about " + mins + " minute" + (mins > 1 ? "s" : "") + " of calls. Narrow the question (a sector, your holdings, an earnings window, a price move) or " +
+    '<b class="ex" id="force">RUN ANYWAY</b>.</div>';
+}
+function help() { $("view").innerHTML = helpHtml(); }
+function helpHtml() {
+  const hist = ls.get("mt-ask-hist", []);
+  return '<div class="note"><b>Try</b><br>' + EXAMPLES.map(x => '<span class="ex" data-q="' + esc(x) + '">' + esc(x) + "</span>").join("<br>") + "</div>" +
+    (hist.length ? '<div class="note"><b>Recent</b><br>' + hist.map(x => '<span class="ex" data-q="' + esc(x) + '">' + esc(x) + "</span>").join("<br>") + "</div>" : "") +
+    '<div class="note"><b>Vocabulary</b><br>' +
+    "Universe: a sector (tech, energy, financials, health care, industrials, materials, utilities, real estate, staples, discretionary, communication), S&amp;P 500, Nasdaq 100, my holdings, watchlist, journal, or tickers in capitals (NVDA AMD).<br>" +
+    "Conditions: IV rank / IV above, below or between N · high IV (rank ≥ 70), low IV (≤ 30) · before earnings (30 days), reporting this week / next week / within N days, no earnings · up or down N% today, this week, this month, 3 months, YTD · near 52-week highs or lows · P/E, forward P/E, P/S, P/B, dividend yield, beta, revenue growth, gross or operating margin, ROE above / below N · market cap above N B or T, large caps, small caps, dividend payers, profitable.<br>" +
+    "Order: sorted by X, highest / lowest X, cheapest, biggest movers, gainers, losers, top N.<br>" +
+    "Everything Sandy understood appears as amber chips, anything it did not as red chips: the answer never rests on a guess.</div>";
+}
+document.addEventListener("click", e => {
+  const x = e.target.closest("[data-q]"); if (x) { $("q").value = x.dataset.q; ask(x.dataset.q); return; }
+  if (e.target.id === "force") { FORCE = true; ask($("q").value); return; }
+  const t = e.target.closest("[data-t]"); if (t) runInTerminal(t.dataset.t + " US EQUITY");
+});
+$("go").onclick = () => { const q = $("q").value.trim(); if (q) ask(q); else help(); };
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") $("go").click(); });
+$("src").innerHTML = "Membership: SEC N-PORT holdings (data job). Earnings and fundamentals: " + A(SandyFund.SOURCE.url, "Finnhub") + ". Prices and options: " + A(SandyMkt.SOURCE.url, "Alpaca") + " (SIP daily bars; IV from the indicative feed). No language model: answers come only from these sources.";
+const H0 = new URLSearchParams(location.hash.slice(1));
+if (H0.get("q")) { $("q").value = H0.get("q"); ask(H0.get("q")); } else help();
+</script>
+</body>
+</html>

@@ -22,6 +22,7 @@ Sandy is the name of the wider platform; this repository is its terminal. Other 
 | **Calculators** | `WACC`, `DDM`, `OVME` (Black-Scholes-Merton and Greeks), `OSA` (option book scenarios), `YAS` (bond yield, duration, spread to Treasuries), `TVM`, `PORT`, `DUPONT`, `RATIO`. Prefilled from Finnhub, SEC 10-K figures and the FRED Treasury curve; every input stays editable and says where its number came from. |
 | **Watchlist & portfolio** | Search-driven; starts empty. Optional free Finnhub key gives live P&L. |
 | **Earnings** | Free embed (no key) or a detailed table with a Finnhub key. |
+| **Workflow** (`DESK` screen) | `BRIEF` morning briefing (action list, regime changes, market, your names, earnings with implied moves, SEC filings, new macro prints), `JRNL` trade journal (plan, auto-tracked stop / target and excursions on consolidated bars, hit rate and expectancy review by setup, regime and mistake), `ASK` plain-English screens over Sandy's data that show how each question was read. Every figure carries its source and time. |
 | **News** | RSS wire from 21 outlets in 5 regions, plus a scrolling headline crawl with BREAKING tags. |
 | **Polymarket** | 500 most active open markets, filter by topic or words. |
 | **TV wall** | YouTube live news channels, including Bloomberg TV. |
@@ -59,6 +60,9 @@ panels/              Sandy's own panels (built here, use the shared theme)
   des.html             DES company description (quote, profile, fundamentals, Finnhub key figures)
   tv-wall.html         YouTube live news grid (incl. Bloomberg TV)
   help.html            HELP / FL function directory
+  brief.html           BRIEF daily briefing
+  jrnl.html            JRNL trade journal
+  ask.html             ASK questions over Sandy's data
 widgets/             TradingView widgets
   w.html               Generic builder: any TradingView widget from settings in the address
   *.html               Fixed widgets used by the MAIN screen (chart, heatmap, minis, …)

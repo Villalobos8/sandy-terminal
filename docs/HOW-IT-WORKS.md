@@ -74,9 +74,13 @@ Each panel is a standalone page you can also open on its own. They share `assets
 | `calc.html` | Step-4 calculators from `#f=CODE[&s=SYMBOL&lb=LABEL]`, pure math in the browser. Prefills: Finnhub `quote`, `stock/metric`, `stock/profile2` and `stock/financials-reported` (10-K figures as filed) through the relay, same cache as `company.html`; Treasury curve from `data/rates.json`. Each input shows its source tag (FINNHUB …, 10-K …, FRED DGSxx, ASSUMPTION, INPUT). `CHANGE SECURITY ›` re-points the panel | on open |
 | `sec.html` | Step-5 SEC functions from `#f=FA|GF|EV|DVD&s=SYMBOL&lb=LABEL`: `data/edgar/<TICKER>.json` through `assets/sandydata.js`; price from Finnhub `quote` (relay). Not covered: FA shows TradingView's financials widget, EV opens the Finnhub breakdown in `company.html` | on open (files cached 1 h) |
 | `opt.html` | Step-5 options functions from `#f=OMON|OMST|HVG&s=SYMBOL&lb=LABEL`: `assets/sandymkt.js` (Alpaca through the relay's `/alpaca/` routes: history cached 6 h, chains 5 min, per tab); rates from `data/rates.json`, dividend yield from Finnhub | on open |
+| `regime.html` | `REGIME`; signals, rules and FOMC / ECB dates live in `assets/sandyregime.js`, shared with BRIEF and JRNL so all three give the same verdict | 15 min |
 | `macro.html` | `#f=CRP` (`data/crp.json` + IMF figures from `data/macro.json`), `#f=MEMB` (`data/members.json`), `#f=ECST` (`data/macro.json`) | on open |
 | `des.html` | TradingView symbol-info, symbol-profile and financials widgets (via `widgets/w.html`); Finnhub `stock/profile2` + `stock/metric` for US listings, cached 30 min per tab | on open |
 | `help.html` | `assets/functions.js` (function catalogue, market codes, aliases); clicks run commands in the terminal | n/a |
+| `jrnl.html` | `JRNL` trade journal. Storage and arithmetic in `assets/sandyjournal.js` (R multiples, MFE / MAE, first stop or target touch, Wilson interval for hit rate, t interval for expectancy). Quote: Finnhub; path since entry: Alpaca **SIP** daily bars (consolidated, split-adjusted and raw to detect splits) via `SandyMkt.sip`; earnings: Finnhub calendar; context at entry: `SandyRegime.read()`, `SandyVol.rank()`. Arms ALRT price alerts at the stop and target | 60 s |
+| `brief.html` | `BRIEF` daily briefing: action list, REGIME verdict and signal changes since the last briefing, market and sector ETFs (SIP bars, move in σ of the last 60 days), your names (WATCH, OSA, JRNL) with earnings, implied move (ATM straddle, two-sided quotes only) and 3-day SEC filings, journal checks, new FRED prints, Treasury yields, next FOMC / ECB | 15 min |
+| `ask.html` | `ASK` questions over Sandy's data. `assets/sandyask.js` parses a fixed vocabulary (no language model) and shows what it understood and what it ignored; the page runs the screen cheapest step first: membership (`sectors.json`, `members.json`), Finnhub earnings calendar in 7-day slices, SIP bars, Finnhub metrics, IV rank. Names with missing data are listed, never counted as matches | on ask |
 
 **Addresses are worked out from the page's own location**, never hard-coded: `BASE` is the site root and the data address is built from the host and first path segment. Renaming the repository or forking it therefore breaks nothing.
 
@@ -146,6 +150,10 @@ Everything personal stays in the browser (per site address, per browser; Notion 
 | `mt-sec-kind`, `mt-fa-tab`, `mt-gf-line` | FA / GF: annual or quarterly, statement tab, charted line |
 | `mt-crp-sort`, `mt-crp-reg`, `mt-memb-ix`, `mt-memb-sort`, `mt-ecst-tab`, `mt-ecst-ind`, `mt-ecst-sort` | CRP, MEMB and ECST choices |
 | `tv-bbg-video` | Current Bloomberg TV video ID |
+| `mt-journal-v1` | JRNL trades `{ v, acct, trades: [...], exportedAt }` (shape in `assets/sandyjournal.js`). Browser only: JRNL › EXPORT writes a JSON (and a CSV of closed trades) to keep |
+| `mt-jrnl-tab` | JRNL's last tab |
+| `mt-brief-v1` | BRIEF snapshots per day (regime read and signal scores, last FRED observation dates), last ten days: the base for "since the last briefing" |
+| `mt-ask-hist` | ASK's last twelve questions |
 
 Bump `KEY` in `terminal.html` (e.g. `mt-layout-v5`) whenever default layouts change, so old saved layouts don't hide new panels.
 
