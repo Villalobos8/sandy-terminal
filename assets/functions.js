@@ -88,6 +88,11 @@
     { c: "IVR",    n: "IV rank and IV percentile: 30-day implied volatility against its last year, vs realised", g: "TRADE · RISK", st: "live", sec: true },
     { c: "BOOK",   n: "Portfolio net Greeks: holdings and option lines priced live, beta-weighted delta, IV rank", g: "TRADE · RISK", st: "live" },
     { c: "ALRT",   n: "Alerts: price, day move, IV rank, IV, earnings date (runs while Sandy is open)", g: "TRADE · RISK", st: "live" },
+    // Alternative data (data job: .github/scripts/altdata.py, panels/alt.html)
+    { c: "ALT",    n: "Alternative data on a stock: abnormal Wikipedia attention and what past spikes did next, Congress trades", g: "ALT DATA", st: "live", sec: true },
+    { c: "ATTN",   n: "Abnormal attention scanner: every covered stock ranked by its Wikipedia page-view spike, bot-checked", g: "ALT DATA", st: "live" },
+    { c: "CONG",   n: "Congress trades: House and Senate STOCK Act filings, clusters of members trading the same stock", g: "ALT DATA", st: "live" },
+    { c: "TSA",    n: "Air-travel demand: daily TSA checkpoint numbers against last year (airlines, travel)", g: "ALT DATA", st: "live" },
     // Needs paid data
     { c: "PEBD",   n: "P/E bands",                           g: "PAID DATA", st: "paid" },
     { c: "EEG",    n: "Estimate revisions over time",        g: "PAID DATA", st: "paid" },
