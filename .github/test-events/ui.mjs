@@ -16,7 +16,7 @@ await pg.route("**/*", r => {
   return r.continue();
 });
 async function show(hash, page = "panels/evt.html", wait = 90000) {
-  await pg.goto(SITE + page + "#" + hash);
+  await pg.goto("about:blank"); await pg.goto(SITE + page + "#" + hash);
   try { await pg.waitForFunction(() => /UPDATED/.test((document.getElementById("status") || {}).textContent || ""), null, { timeout: wait }); } catch (e) { console.log("(timeout)"); }
   await pg.waitForTimeout(1500);
   console.log("\n==================== " + page + "#" + hash + "\n" + (await pg.innerText("body")).slice(0, 9000));
