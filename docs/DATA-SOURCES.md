@@ -33,7 +33,7 @@ The key is pasted into the terminal (WATCHLIST › EDIT), stays in the user's br
 | Source | Use | Notes |
 |---|---|---|
 | **Finnhub** | Quotes, metrics, peers, recommendations, surprises, IPO/earnings calendars | ✅ via **Sandy's relay** (below), or a personal key pasted in WATCHLIST › EDIT; free tier 60 calls/min |
-| **Alpaca** (paper-only account, Basic data) | Daily price history and quotes (IEX feed), option expirations, open interest and chains (indicative feed, 15-minute delayed): `OMON`, `OMST`, `HVG`, `BETA` regression, `SURP` reaction, `PORT` covariance, `OVME`/`OSA` implied vol | Free, open worldwide with an email; keys kept in Sandy's relay (routes `/alpaca/data/…`, `/alpaca/paper/…`), never published. IEX volume is one exchange's share, not the consolidated tape; indicative option quotes are modified, so Sandy treats them as indicative |
+| **Alpaca** (paper-only account, Basic data) | Daily price history and quotes (IEX feed), option expirations, open interest and chains (indicative feed, 15-minute delayed): `OMON`, `OMST`, `HVG`, `BETA` regression, `SURP` reaction, `PORT` covariance, `OVME`/`OSA` implied vol, `ERN` and `IVR` (historical option bars), `BOOK`, `ALRT` | Free, open worldwide with an email; keys kept in Sandy's relay (routes `/alpaca/data/…`, `/alpaca/paper/…`), never published. IEX volume is one exchange's share, not the consolidated tape; indicative option quotes are modified, so Sandy treats them as indicative |
 | **Nasdaq Data Link** | Selected datasets (e.g. retail activity) | Free and premium datasets; terms per dataset |
 | **Trading Economics** API | Global macro calendar and indicators | Paid API; the free guest access is very limited |
 
