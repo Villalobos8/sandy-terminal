@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Daily briefing</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:5px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  button { background:#000; color:var(--amber); border:1px solid var(--line); font-family:var(--font); font-size:var(--fs-ui); padding:1px 6px; letter-spacing:var(--ls); cursor:pointer; }
+  button:hover { background:var(--amber); color:#000; }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:3px 8px; border-top:1px solid var(--line); border-bottom:1px solid var(--rule); display:flex; gap:8px; }
+  .grp .as { margin-left:auto; color:var(--dim); letter-spacing:0; }
+  .badge { font-weight:700; padding:1px 8px; letter-spacing:2px; color:#000; }
+  .badge.on { background:var(--up); } .badge.off { background:var(--dn); } .badge.mid { background:var(--amber); }
+  table { border-collapse:collapse; width:100%; }
+  th { background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls); text-align:right; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 7px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  td.w { white-space:normal; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .amb { color:var(--amber); }
+  .line { padding:3px 8px; line-height:1.55; border-bottom:1px solid var(--rule); }
+  .todo { padding:3px 8px 3px 8px; line-height:1.55; border-bottom:1px solid var(--rule); display:flex; gap:8px; }
+  .todo .k { flex:0 0 auto; font-size:var(--fs-ui); letter-spacing:var(--ls); padding:0 4px; border:1px solid var(--line); height:fit-content; margin-top:2px; }
+  .todo .k.r { color:var(--dn); border-color:var(--dn); } .todo .k.a { color:var(--amber); border-color:var(--amber); } .todo .k.g { color:var(--up); border-color:var(--up); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .tk { color:var(--amber); cursor:pointer; } .tk:hover { text-decoration:underline; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a, .grp a { color:var(--dim); } .src a:hover, .grp a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; max-width:360px; white-space:normal; }
+  #tip b { color:var(--amber); font-weight:400; }
+  [data-tip] { cursor:help; }
+  .two { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); }
+  .two > div { border-right:1px solid var(--rule); min-width:0; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">BRIEF</span>
+  <span id="name">DAILY BRIEFING</span>
+  <span id="status">LOADING…</span>
+  <button id="copy" data-tip="Copy the briefing as plain text (for notes or a message)">COPY TEXT</button>
+  <button id="re">REFRESH</button>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandydata.js"></script>
+<script src="../assets/sandyfund.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script src="../assets/sandyregime.js"></script>
+<script src="../assets/sandyjournal.js"></script>
+<script>
+// BRIEF: the morning page. Built only from data Sandy already verifies, each block with its source and as-of time; no
+// figure is estimated or filled in, and a block whose data is missing says so instead of showing a blank as zero.
+//   1. ACTION LIST: what needs a decision today, drawn from the blocks below (journal stops and targets, earnings on names
+//      you hold before your review date, unusual moves on your names, material 8-Ks, triggered alerts).
+//   2. REGIME: the REGIME panel's verdict (assets/sandyregime.js) and which signals changed since the last briefing.
+//   3. MARKET: last session of index, bond, credit, commodity and sector ETFs from consolidated (SIP) daily bars.
+//   4. YOUR NAMES: holdings (WATCH, OSA), journal trades and watchlist: day move, its size against the name's own 60-day
+//      volatility, earnings ahead with the options' implied move, SEC filings of the last three days.
+//   5. MACRO: FRED prints that are new since the last briefing; Treasury yields; next FOMC and ECB decisions.
+// "Since the last briefing" compares with the snapshot of the most recent earlier day this page was opened (kept in this
+// browser, "mt-brief-v1", ten days).
+const $ = id => document.getElementById(id);
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const sg = (n, d = 2, u = "") => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" : "") + '">' + (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) + u + "</span>" : '<span class="dim">—</span>';
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10); };
+const addDays = (d, n) => new Date(new Date(d + "T12:00:00Z").getTime() + n * 864e5).toISOString().slice(0, 10);
+const days = (a, b) => Math.round((new Date(b + "T12:00:00Z") - new Date(a + "T12:00:00Z")) / 864e5);
+const fmtD = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short" }) : "—";
+const hm = t => new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+const ls = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+             set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+document.addEventListener("click", e => { const r = e.target.closest("[data-run]"); if (r) runInTerminal(r.dataset.run); });
+const tk = (t, fn) => '<span class="tk" data-run="' + esc(t) + " US EQUITY" + (fn ? " " + fn : "") + '">' + esc(t) + "</span>";
+const grp = (title, as) => '<div class="grp"><span>' + title + '</span><span class="as">' + (as || "") + "</span></div>";
+
+// US session from New York time (exchange holidays are not known here: a weekday without a bar is reported as such)
+function usClock() {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false, year: "numeric", month: "2-digit", day: "2-digit" })
+    .formatToParts(new Date()).map(x => [x.type, x.value]));
+  const m = (+p.hour % 24) * 60 + +p.minute, wk = !/Sat|Sun/.test(p.weekday), date = p.year + "-" + p.month + "-" + p.day;
+  return { date, wk, open: wk && m >= 570 && m < 960, pre: wk && m >= 240 && m < 570, post: wk && m >= 960 && m < 1200 };
+}
+
+// ---------- Inputs kept in this browser ----------
+const US = /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/;
+const tkOf = s => { s = String(s || "").trim(); if (!s) return null; const i = s.indexOf(":"); if (i < 0) return s.toUpperCase().replace(/_/g, "."); return US.test(s.slice(0, i).toUpperCase()) ? s.slice(i + 1).toUpperCase().replace(/_/g, ".") : null; };
+function myNames() {
+  const W = ls.get("mt-watch-v1", {}), O = ls.get("mt-osa-v1", {}), Jn = SandyJournal.load(), out = {};
+  const add = (t, why, x) => { if (!t || !/^[A-Z][A-Z0-9.\-]{0,9}$/.test(t)) return; const o = out[t] = out[t] || { t, why: new Set(), hold: 0, cost: null, trades: [] }; o.why.add(why); if (x) x(o); };
+  (W.port || []).forEach(h => add(tkOf(h.s), "HELD", o => { o.hold += +h.q || 0; o.cost = +h.c || o.cost; }));
+  (O.pos || []).forEach(p => add(tkOf(p.s), p.cp === "S" ? "HELD" : "OPTIONS"));
+  Jn.trades.filter(t => !t.exit).forEach(tr => add(tr.t, "JOURNAL", o => o.trades.push(tr)));
+  (W.watch || []).forEach(s => add(tkOf(typeof s === "string" ? s : s && s.s), "WATCH"));
+  return Object.values(out);
+}
+
+// ---------- Data ----------
+const MKT = [["SPY", "S&P 500"], ["QQQ", "Nasdaq 100"], ["IWM", "Russell 2000"], ["DIA", "Dow"], ["TLT", "20Y+ Treasuries"], ["HYG", "High yield"], ["GLD", "Gold"], ["USO", "Oil (WTI fund)"], ["UUP", "US dollar"]];
+const SECT = [["XLK", "Technology"], ["XLC", "Communication"], ["XLY", "Cons. discretionary"], ["XLP", "Cons. staples"], ["XLE", "Energy"], ["XLF", "Financials"], ["XLV", "Health care"],
+  ["XLI", "Industrials"], ["XLB", "Materials"], ["XLRE", "Real estate"], ["XLU", "Utilities"]];
+// Last bar vs the one before, 5-day change, and the last move against the previous 60 daily log returns (z-score)
+function moves(bars) {
+  if (!bars || bars.length < 2) return null;
+  const n = bars.length, L = bars[n - 1], P = bars[n - 2], P5 = bars[n - 6];
+  const r = bars.slice(Math.max(1, n - 61), n - 1).map((b, i, a) => Math.log(b.c / bars[bars.indexOf(b) - 1].c));
+  const m = r.reduce((a, b) => a + b, 0) / r.length, sd = r.length > 20 ? Math.sqrt(r.reduce((a, x) => a + (x - m) ** 2, 0) / (r.length - 1)) : null;
+  const lr = Math.log(L.c / P.c);
+  return { d: L.d, c: L.c, pc: P.c, d1: (L.c / P.c - 1) * 100, d5: P5 ? (L.c / P5.c - 1) * 100 : null, z: ok(sd) && sd > 0 ? lr / sd : null, vol: ok(sd) ? sd * Math.sqrt(252) * 100 : null };
+}
+async function bars(t, from) { const x = await SandyMkt.sip(t, from, "split"); return x; }
+// Implied move into earnings: at-the-money straddle of the first expiry after the report, over the parity forward
+async function impliedMove(t, ern) {
+  const after = ern.hour === "BMO" ? ern.date : addDays(ern.date, 1);
+  const exps = await SandyMkt.expirations(t), exp = exps.find(e => e >= after); if (!exp) return null;
+  const q = await SandyMkt.quote(t); if (!q || !q.px) return null;
+  const rows = await SandyMkt.chain(t, exp), T = SandyMkt.yearFrac(exp), F = SandyMkt.forward(rows, q.px, T, 0.04, 0);
+  const ks = [...new Set(rows.map(o => o.k))].sort((a, b) => Math.abs(a - F) - Math.abs(b - F)), k = ks[0]; if (!ok(k)) return null;
+  const c = rows.find(o => o.k === k && o.cp === "C"), p = rows.find(o => o.k === k && o.cp === "P");
+  const two = o => o && o.bid > 0 && o.ask >= o.bid;   // two-sided quotes only: a last trade can be hours old
+  if (!two(c) || !two(p)) return null;
+  const st = (c.bid + c.ask) / 2 + (p.bid + p.ask) / 2;
+  return { exp, k, pct: st / F * 100, usd: st, spread: ((c.ask - c.bid) + (p.ask - p.bid)) / st * 100 };
+}
+
+const ITEMS = { "1.01": "material agreement", "1.02": "agreement terminated", "1.03": "bankruptcy", "1.05": "cybersecurity incident", "2.01": "acquisition or disposal completed",
+  "2.02": "earnings release", "2.03": "new debt", "2.04": "debt acceleration", "2.05": "restructuring costs", "2.06": "impairment", "3.01": "delisting notice", "3.02": "unregistered share sale",
+  "4.01": "auditor changed", "4.02": "past financials not reliable", "5.01": "change in control", "5.02": "director or officer change", "5.03": "charter or bylaws amended", "5.07": "shareholder vote",
+  "7.01": "Reg FD disclosure", "8.01": "other events" };
+const MATERIAL = new Set(["1.03", "1.05", "2.01", "2.04", "2.05", "2.06", "3.01", "4.01", "4.02", "5.01", "5.02"]);
+
+// ---------- Snapshots for "since the last briefing" ----------
+function snapshots() { const s = ls.get("mt-brief-v1", {}); return s && typeof s === "object" ? s : {}; }
+function lastBefore(S, d) { const k = Object.keys(S).filter(x => x < d).sort().pop(); return k ? Object.assign({ day: k }, S[k]) : null; }
+function keep(S, d, snap) { S[d] = snap; Object.keys(S).sort().slice(0, -10).forEach(k => delete S[k]); ls.set("mt-brief-v1", S); }
+
+// ---------- Build ----------
+let BUSY = false;
+async function build() {
+  if (BUSY) return; BUSY = true;
+  $("status").textContent = "BUILDING…";
+  const d0 = today(), clk = usClock(), from = addDays(d0, -130), names = myNames(), todo = [], S = snapshots(), prev = lastBefore(S, d0);
+  const T = names.map(n => n.t);
+  const [reg, rates, macro, filings, earn, members, ...barsAll] = await Promise.all([
+    SandyRegime.read().catch(e => ({ err: e.message })),
+    SandyData.json("rates.json", 15).catch(() => null), SandyData.json("macro.json", 15).catch(() => null),
+    SandyData.json("filings.json", 5).catch(() => null),
+    SandyFund.raw("calendar/earnings?from=" + d0 + "&to=" + addDays(d0, 7), 3).catch(e => ({ err: e.message })),
+    SandyData.json("members.json", 60).catch(() => null),
+    ...MKT.concat(SECT).map(([t]) => bars(t, from).catch(e => ({ err: e.message }))),
+    ...T.map(t => bars(t, from).catch(e => ({ err: e.message })))]);
+  const BM = {}; MKT.concat(SECT).map(x => x[0]).concat(T).forEach((t, i) => BM[t] = barsAll[i]);
+  const spy = BM.SPY && BM.SPY.bars ? BM.SPY.bars : [];
+  const lastDay = spy.length ? spy[spy.length - 1].d : null, through = BM.SPY && BM.SPY.through;
+  const partial = clk.open && lastDay === clk.date;
+  let h = "";
+
+  // Session line
+  const sess = clk.open ? (lastDay === clk.date ? "US SESSION OPEN · bars run to " + hm(through) : "US SESSION HOURS BUT NO BAR TODAY (EXCHANGE HOLIDAY?)")
+    : clk.pre ? "US PRE-MARKET" : clk.post ? "US AFTER-HOURS" : "US MARKET CLOSED";
+  h += '<div class="line"><b class="amb">' + fmtD(d0).toUpperCase() + "</b> · " + sess + (lastDay ? " · last session in data: <b>" + fmtD(lastDay) + "</b>" + (partial ? " (in progress)" : "") : "") + "</div>";
+
+  // REGIME
+  let regH = "";
+  if (reg && !reg.err) {
+    const cls = reg.read === "RISK-ON" ? "on" : reg.read === "RISK-OFF" ? "off" : "mid";
+    const flips = prev && prev.sig ? reg.sig.filter(s => s.s != null && prev.sig[s.id] != null && prev.sig[s.id] !== s.s) : [];
+    regH += grp("REGIME", "FRED fetched " + (reg.fredAt ? hm(reg.fredAt) : "—") + " · SPY, HYG/IEF from Alpaca");
+    regH += '<div class="line"><span class="badge ' + cls + '">' + reg.read + '</span> <span class="amb">SCORE ' + (reg.score > 0 ? "+" : "") + reg.score + " / " + reg.n + "</span>" +
+      (prev && prev.reg ? ' <span class="dim">· ' + fmtD(prev.day) + ": " + esc(prev.reg) + " " + (prev.score > 0 ? "+" : "") + prev.score + "</span>" : ' <span class="dim">· first briefing in this browser: changes show from tomorrow</span>') + "</div>";
+    if (flips.length) regH += flips.map(s => '<div class="line">' + esc(s.n) + ": " + (prev.sig[s.id] > 0 ? "+1" : prev.sig[s.id] < 0 ? "−1" : "0") + " → <b>" + (s.s > 0 ? '<span class="up">+1</span>' : s.s < 0 ? '<span class="dn">−1</span>' : "0") + "</b> <span class=\"dim\">(" + esc(s.why) + ")</span></div>").join("");
+    else if (prev && prev.sig) regH += '<div class="line dim">No signal changed since ' + fmtD(prev.day) + ".</div>";
+    const nd = reg.sig.filter(s => s.s == null).map(s => s.n);
+    if (nd.length) regH += '<div class="line dim">Not scored (no data): ' + esc(nd.join(", ")) + "</div>";
+    if (prev && prev.reg && prev.reg !== reg.read) todo.push(["a", "REGIME", "Regime moved from " + prev.reg + " to " + reg.read + ": check that open trades still fit (JRNL shows the regime each was entered in)."]);
+  } else regH += grp("REGIME") + '<div class="line dn">Regime unavailable: ' + esc(reg && reg.err) + "</div>";
+
+  // MARKET
+  const mrow = ([t, n]) => { const b = BM[t], m = b && b.bars ? moves(b.bars) : null;
+    return m ? { t, n, m } : { t, n, err: b && b.err ? b.err : "no data" }; };
+  const mk = MKT.map(mrow), sc = SECT.map(mrow).filter(x => x.m).sort((a, b) => b.m.d1 - a.m.d1);
+  const zTip = m => ok(m.z) ? "Move = " + num(m.z, 1) + " standard deviations of the last 60 daily returns (annualised vol " + num(m.vol, 0) + "%)" : "";
+  let mkH = grp("MARKET · " + (partial ? "TODAY SO FAR" : "LAST SESSION " + (lastDay ? fmtD(lastDay).toUpperCase() : "")), "Alpaca SIP consolidated bars" + (through ? " to " + hm(through) : "")) +
+    '<div class="two"><div><table><tr><th class="l">ASSET</th><th>LAST</th><th>1D</th><th>5D</th><th data-tip="Day move in standard deviations of its own last 60 days">σ</th></tr>' +
+    mk.map(x => x.m ? '<tr><td class="l">' + tk(x.t) + ' <span class="dim">' + esc(x.n) + "</span></td><td>" + num(x.m.c) + "</td><td>" + sg(x.m.d1, 2, "%") + "</td><td>" + sg(x.m.d5, 1, "%") + '</td><td data-tip="' + esc(zTip(x.m)) + '">' + (ok(x.m.z) ? (Math.abs(x.m.z) >= 2 ? '<span class="amb">' + num(x.m.z, 1) + "</span>" : num(x.m.z, 1)) : "—") + "</td></tr>"
+      : '<tr><td class="l">' + esc(x.t) + '</td><td colspan="4" class="dim">' + esc(x.err) + "</td></tr>").join("") + "</table></div>" +
+    '<div><table><tr><th class="l">SECTOR (SPDR)</th><th>1D</th><th>5D</th><th>σ</th></tr>' +
+    sc.map(x => '<tr><td class="l">' + tk(x.t) + ' <span class="dim">' + esc(x.n) + "</span></td><td>" + sg(x.m.d1, 2, "%") + "</td><td>" + sg(x.m.d5, 1, "%") + '</td><td data-tip="' + esc(zTip(x.m)) + '">' + (ok(x.m.z) ? (Math.abs(x.m.z) >= 2 ? '<span class="amb">' + num(x.m.z, 1) + "</span>" : num(x.m.z, 1)) : "—") + "</td></tr>").join("") + "</table></div></div>";
+  if (sc.length >= 2) {
+    const spyM = mk[0].m;
+    mkH += '<div class="line">Leaders ' + sc.slice(0, 2).map(x => esc(x.n) + " " + sg(x.m.d1, 1, "%")).join(", ") + "; laggards " + sc.slice(-2).reverse().map(x => esc(x.n) + " " + sg(x.m.d1, 1, "%")).join(", ") +
+      (spyM ? ". S&amp;P 500 " + sg(spyM.d1, 2, "%") + (ok(spyM.z) && Math.abs(spyM.z) >= 2 ? ', <span class="amb">a ' + num(Math.abs(spyM.z), 1) + "σ day</span>" : "") : "") + ".</div>";
+  }
+
+  // YOUR NAMES
+  const ernAll = earn && Array.isArray(earn.earningsCalendar) ? earn.earningsCalendar : null;
+  const ernBy = {}; (ernAll || []).forEach(r => { if (!ernBy[r.symbol] || r.date < ernBy[r.symbol].date) ernBy[r.symbol] = { date: r.date, hour: (r.hour || "").toUpperCase(), eps: r.epsEstimate, rev: r.revenueEstimate }; });
+  let nmH = "";
+  const nm = names.map(n => { const b = BM[n.t]; return Object.assign(n, { m: b && b.bars ? moves(b.bars) : null, bars: b && b.bars, err: b && b.err, ern: ernBy[n.t] || null }); });
+  const fresh = ((filings && filings.f) || []).filter(r => r[5] === "I");
+  if (!nm.length) nmH += grp("YOUR NAMES") + '<div class="note">Nothing to follow yet. BRIEF reads holdings from WATCH › EDIT and OSA, open trades from JRNL and names on your WATCH list.</div>';
+  else {
+    // Filings: the company's own history (data job, daily) plus the latest-filings stream (every ~10 minutes), last 3 days
+    const since = addDays(d0, -3);
+    const fil = await Promise.all(nm.map(n => SandyData.edgar(n.t).catch(() => null)));
+    nm.forEach((n, i) => {
+      const rows = new Map(); ((fil[i] && fil[i].fl) || []).forEach(([acc, form, at, items]) => rows.set(acc, { acc, form, at, items: items ? items.split(",") : [] }));
+      fresh.filter(r => r[1] === n.t).forEach(([acc, , form, at, items]) => { if (!rows.has(acc)) rows.set(acc, { acc, form, at, items: items ? items.split(",") : [] }); });
+      const cik = fil[i] && fil[i].cik;
+      n.fil = [...rows.values()].filter(r => r.at.slice(0, 10) >= since).sort((a, b) => a.at < b.at ? 1 : -1).map(r => Object.assign(r, {
+        url: cik ? "https://www.sec.gov/Archives/edgar/data/" + Number(cik) + "/" + r.acc.replace(/-/g, "") + "/" + r.acc + "-index.htm" : null,
+        mat: r.items.some(x => MATERIAL.has(x)) }));
+      n.covered = !!fil[i];
+    });
+    // Implied move for names reporting within 7 days (indicative chain, two-sided quotes only)
+    await Promise.all(nm.filter(n => n.ern).map(async n => { try { n.im = await impliedMove(n.t, n.ern); } catch (e) { n.im = null; } }));
+    nmH += grp("YOUR NAMES", "moves: SIP bars · earnings: Finnhub · filings: SEC EDGAR");
+    nmH += '<table><tr><th class="l">NAME</th><th class="l">WHY</th><th>LAST</th><th>1D</th><th>σ</th><th>5D</th><th data-tip="Holdings with an average cost in WATCH">P&amp;L $</th><th class="l">EARNINGS (7D)</th><th class="l">FILINGS (3D)</th></tr>';
+    nm.sort((a, b) => (b.why.has("HELD") || b.why.has("JOURNAL")) - (a.why.has("HELD") || a.why.has("JOURNAL")) || Math.abs((b.m || {}).z || 0) - Math.abs((a.m || {}).z || 0));
+    nm.forEach(n => {
+      const m = n.m, mine = n.why.has("HELD") || n.why.has("JOURNAL") || n.why.has("OPTIONS");
+      const pnl = n.hold && ok(n.cost) && m ? (m.c - n.cost) * n.hold : null;
+      const ernTxt = n.ern ? fmtD(n.ern.date) + (n.ern.hour ? " " + n.ern.hour : "") + (n.im ? ' · <span data-tip="At-the-money straddle of the ' + esc(n.im.exp) + " expiry (strike " + num(n.im.k) + ") ÷ forward, indicative mid, 15-minute delayed; quotes " + num(n.im.spread, 0) + '% wide">implied ±' + num(n.im.pct, 1) + "%</span>" : "") : ernAll ? '<span class="dim">none</span>' : '<span class="dim">unavailable</span>';
+      const filTxt = n.fil && n.fil.length ? n.fil.slice(0, 3).map(r => (r.url ? A(r.url, esc(r.form)) : esc(r.form)) + (r.items.length ? " " + esc(r.items.filter(x => x !== "9.01").map(x => ITEMS[x] || x).join(", ")) : "")).map((x, i) => n.fil[i].mat ? '<span class="amb">' + x + "</span>" : x).join(" · ") + (n.fil.length > 3 ? ' <span class="dim">+' + (n.fil.length - 3) + "</span>" : "")
+        : n.covered ? '<span class="dim">none</span>' : '<span class="dim">not covered</span>';
+      nmH += '<tr><td class="l">' + tk(n.t) + '</td><td class="l dim">' + [...n.why].join(" · ") + "</td>" + (m ? "<td>" + num(m.c) + "</td><td>" + sg(m.d1, 2, "%") + '</td><td data-tip="' + esc(zTip(m)) + '">' + (ok(m.z) ? (Math.abs(m.z) >= 2 ? '<span class="amb">' + num(m.z, 1) + "</span>" : num(m.z, 1)) : "—") + "</td><td>" + sg(m.d5, 1, "%") + "</td>"
+        : '<td colspan="4" class="dim">' + esc(n.err || "no bars") + "</td>") + "<td>" + sg(pnl, 0) + '</td><td class="l">' + ernTxt + '</td><td class="l w">' + filTxt + "</td></tr>";
+      // Action items for your names
+      if (mine && m && ok(m.z) && Math.abs(m.z) >= 2) todo.push(["a", n.t, n.t + " moved " + (m.d1 > 0 ? "+" : "−") + num(Math.abs(m.d1), 2) + "% (" + num(Math.abs(m.z), 1) + "σ of its last 60 days). Find out why before the next session."]);
+      if (mine && n.ern) { const dd = days(d0, n.ern.date);
+        todo.push([dd <= 2 ? "r" : "a", n.t, n.t + " reports " + fmtD(n.ern.date) + (n.ern.hour ? " " + n.ern.hour : "") + (dd === 0 ? " (today)" : " (in " + dd + " day" + (dd > 1 ? "s" : "") + ")") + (n.im ? ", options imply ±" + num(n.im.pct, 1) + "%" : "") + ". Hold through, cut size or hedge: decide now."]); }
+      (n.fil || []).filter(r => r.mat).forEach(r => todo.push(["r", n.t, n.t + " filed an 8-K (" + r.at.replace("T", " ") + " ET): " + r.items.filter(x => MATERIAL.has(x)).map(x => ITEMS[x]).join(", ") + ". Read it."]));
+    });
+    nmH += "</table>";
+  }
+
+  // JOURNAL: stop / target reached, past review, earnings before review (same rules as JRNL)
+  const Jn = SandyJournal.load(), open = Jn.trades.filter(t => !t.exit);
+  let jH = "";
+  if (open.length) {
+    jH += grp("JOURNAL · OPEN TRADES", "levels checked on SIP daily bars after entry");
+    for (const tr of open) {
+      const b = BM[tr.t] && BM[tr.t].bars;
+      let k = null; try { const [adj, raw] = await Promise.all([SandyMkt.sip(tr.t, tr.date, "split"), SandyMkt.sip(tr.t, tr.date, "raw")]); k = SandyJournal.track(tr, adj.bars, raw.bars); } catch (e) {}
+      const last = b && b.length ? b[b.length - 1].c : null, f = k ? k.f : 1, R = tr.inst === "S" && ok(last) ? SandyJournal.rOf(tr, last / f) : null;
+      const bits = [];
+      if (k && k.touch) { bits.push(k.touch.what === "STOP" ? '<span class="dn">stop reached ' + fmtD(k.touch.d) + "</span>" : k.touch.what === "TARGET" ? '<span class="up">target reached ' + fmtD(k.touch.d) + "</span>" : '<span class="amb">stop and target both reached ' + fmtD(k.touch.d) + "</span>");
+        todo.push([k.touch.what === "TARGET" ? "g" : "r", tr.t, "Journal: " + tr.t + " " + (k.touch.what === "BOTH" ? "reached both stop and target" : k.touch.what === "STOP" ? "reached its stop" : "reached its target") + " on " + fmtD(k.touch.d) + ". Close it in JRNL or write down why it stays open."]); }
+      if (tr.review && tr.review < d0) { bits.push('<span class="amb">past review ' + fmtD(tr.review) + "</span>"); todo.push(["a", tr.t, "Journal: " + tr.t + " passed its review date (" + fmtD(tr.review) + "). Is the thesis still alive?"]); }
+      const e = ernBy[tr.t]; if (e && (!tr.review || e.date <= tr.review)) bits.push('<span class="amb">earnings ' + fmtD(e.date) + " before review</span>");
+      jH += '<div class="line">' + tk(tr.t) + " " + (tr.side === "S" ? "short" : "long") + " from " + num(tr.entry) + " (" + fmtD(tr.date) + ")" + (ok(R) ? " · " + sg(R, 2, "R") : "") + (bits.length ? " · " + bits.join(" · ") : ' <span class="dim">· on plan</span>') + "</div>";
+    }
+  }
+
+  // ALERTS triggered in the last 24 hours (ALRT's log)
+  const al = ls.get("mt-alerts-v1", { list: [], log: [] }), recent = (al.log || []).filter(l => Date.now() - l.at < 864e5);
+  recent.forEach(l => todo.push(["a", "ALRT", "Alert " + hm(l.at) + ": " + l.msg]));
+
+  // MACRO: prints new since the last briefing, Treasury yields, next central-bank decisions
+  const fred = (macro && macro.fred && macro.fred.series) || {}, seen = prev && prev.seen;
+  let maH = grp("MACRO", "FRED via data job" + (macro && macro.fred ? ", fetched " + hm(macro.fred.fetched_at) : ""));
+  const newPrints = seen ? Object.entries(fred).filter(([id, s]) => s.f !== "D" && s.obs && s.obs.length && seen[id] && s.obs[s.obs.length - 1][0] > seen[id]) : [];
+  const per = (d, f) => f === "Q" ? d.slice(0, 4) + " Q" + (Math.floor((+d.slice(5, 7) - 1) / 3) + 1) : f === "W" ? "week of " + fmtD(d) : new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric" });
+  const unitOf = s => s.u ? " " + s.u : /rate|growth|yield|spread/i.test(s.n) ? "%" : "";
+  if (!seen) maH += '<div class="line dim">First briefing in this browser: new economic prints are listed from the next one.</div>';
+  else if (!newPrints.length) maH += '<div class="line dim">No new monthly, weekly or quarterly print since ' + fmtD(prev.day) + ".</div>";
+  else maH += newPrints.map(([id, s]) => { const o = s.obs, L = o[o.length - 1], P = o[o.length - 2];
+    return '<div class="line"><b class="amb">' + esc(s.n) + "</b> " + num(L[1], Math.abs(L[1]) >= 1000 ? 0 : 2) + esc(unitOf(s)) + ' <span class="dim">(' + per(L[0], s.f) + (P ? "; prior " + num(P[1], Math.abs(P[1]) >= 1000 ? 0 : 2) + " for " + per(P[0], s.f) : "") + ', FRED ' + esc(id) + ")</span></div>"; }).join("");
+  const R = rates && rates.series || {}, y = id => R[id] && R[id][0], y1 = id => R[id] && R[id][1];
+  if (y("DGS10")) {
+    const bp = id => y(id) && y1(id) ? (y(id).v - y1(id).v) * 100 : null;
+    maH += '<div class="line">Treasuries ' + fmtD(y("DGS10").d) + ": 2Y " + num(y("DGS2") && y("DGS2").v) + "% (" + sg(bp("DGS2"), 0, "bp") + "), 10Y " + num(y("DGS10").v) + "% (" + sg(bp("DGS10"), 0, "bp") + "), 2s10s " +
+      sg(y("DGS2") ? (y("DGS10").v - y("DGS2").v) * 100 : null, 0, "bp") + (y("DFF") ? ", fed funds " + num(y("DFF").v) + "%" : "") + ' <span class="dim">(FRED H.15, changes vs the previous day)</span></div>';
+  }
+  const nx = L => L.find(d => d >= d0), fo = nx(SandyRegime.FOMC), ec = nx(SandyRegime.ECB);
+  maH += '<div class="line">Next decisions: FOMC ' + (fo ? fmtD(fo) + " (" + (days(d0, fo) === 0 ? "today" : "in " + days(d0, fo) + "d") + ")" : "—") + " · ECB " + (ec ? fmtD(ec) + " (" + (days(d0, ec) === 0 ? "today" : "in " + days(d0, ec) + "d") + ")" : "—") + "</div>";
+  if (fo && days(d0, fo) <= 2) todo.push(["a", "FOMC", "FOMC decision " + (days(d0, fo) === 0 ? "today" : fmtD(fo)) + ": expect rate-sensitive moves."]);
+  if (ec && days(d0, ec) <= 2) todo.push(["a", "ECB", "ECB decision " + (days(d0, ec) === 0 ? "today" : fmtD(ec)) + "."]);
+  // Big index names reporting this week (S&P 500 weight from the index ETF's N-PORT holdings)
+  const spx = members && members.indices && members.indices.SPX;
+  if (spx && ernAll) {
+    const w = Object.fromEntries(spx.m.map(r => [r[0], r[3]]));
+    const big = Object.values(ernBy).length ? Object.entries(ernBy).filter(([t]) => w[t] >= 0.3).sort((a, b) => w[b[0]] - w[a[0]]).slice(0, 8) : [];
+    if (big.length) maH += '<div class="line">Large S&amp;P 500 names reporting within 7 days: ' + big.map(([t, e]) => tk(t, "ERN") + " " + fmtD(e.date) + (e.hour ? " " + e.hour : "") + ' <span class="dim">(' + num(w[t], 1) + "%)</span>").join(", ") +
+      ' <span class="dim">· weights from ' + esc(spx.etf) + " holdings as of " + esc(spx.asof) + "</span></div>";
+  }
+
+  // Action list first
+  const order = { r: 0, a: 1, g: 2 };
+  todo.sort((a, b) => order[a[0]] - order[b[0]]);
+  let tdH = grp("ACTION LIST · " + todo.length, "drawn from the blocks below");
+  tdH += todo.length ? todo.map(x => '<div class="todo"><span class="k ' + x[0] + '">' + esc(x[1]) + "</span><span>" + esc(x[2]) + "</span></div>").join("")
+    : '<div class="line dim">Nothing needs a decision: no stops or targets reached, no earnings on your names within 7 days, no unusual moves, no material 8-Ks, no alerts.</div>';
+  $("view").innerHTML = h + tdH + regH + mkH + nmH + jH + maH;
+  // Snapshot for tomorrow's "since the last briefing"
+  const snap = { at: new Date().toISOString(), seen: Object.fromEntries(Object.entries(fred).filter(([, s]) => s.obs && s.obs.length).map(([id, s]) => [id, s.obs[s.obs.length - 1][0]])) };
+  if (reg && !reg.err) Object.assign(snap, { reg: reg.read, score: reg.score, sig: Object.fromEntries(reg.sig.filter(s => s.s != null).map(s => [s.id, s.s])) });
+  keep(S, d0, snap);
+  $("status").textContent = "BUILT " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + (earn && earn.err ? " · EARNINGS: " + earn.err : "");
+  $("src").innerHTML = "Prices: " + A(SandyMkt.SOURCE.url, "Alpaca") + " SIP daily bars (all US exchanges; up to 15 minutes ago) and indicative option chains (15-minute delayed). Earnings dates: " + A(SandyFund.SOURCE.url, "Finnhub") +
+    ". Filings: " + A("https://www.sec.gov/edgar/search/", "SEC EDGAR") + ". Macro: " + A("https://fred.stlouisfed.org/", "FRED") + ". Regime: Sandy's REGIME rules. Your positions, journal and alerts: this browser.";
+  BUSY = false;
+}
+$("re").onclick = () => build().catch(fail);
+$("copy").onclick = async () => { try { await navigator.clipboard.writeText("SANDY BRIEF\n" + $("view").innerText); $("status").textContent = "COPIED"; } catch (e) { $("status").textContent = "COPY BLOCKED BY THE BROWSER"; } };
+const fail = e => { BUSY = false; $("status").textContent = e instanceof SandyMkt.NotSetUp ? "RELAY NOT SET UP" : "ERROR: " + e.message; };
+build().catch(fail);
+setInterval(() => { if (!document.hidden) build().catch(fail); }, 15 * 60e3);
+</script>
+</body>
+</html>

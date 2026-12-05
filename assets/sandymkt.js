@@ -57,6 +57,16 @@
     return bars.map(x => ({ d: String(x.t).slice(0, 10), o: +x.o, h: +x.h, l: +x.l, c: +x.c, v: +x.v }))
       .filter(x => x.c > 0).sort((a, b) => a.d < b.d ? -1 : 1);
   }
+  // Consolidated daily bars (SIP: every US exchange, official open/high/low/close and full volume) from a start date. Alpaca's free
+  // plan serves SIP only up to 15 minutes ago, so the window ends 16 minutes back (rounded to 5 minutes, which also keys the cache):
+  // during the session today's bar is partial up to that time. adj: "split" (default: prices on today's share basis, dividends not
+  // taken out, so they compare with fills) or "raw" (as traded). → { bars: [{ d, o, h, l, c, v }…] oldest first, through: ISO time }
+  async function sip(t, start, adj = "split") {
+    const end = new Date(Math.floor((Date.now() - 16 * 60e3) / 300e3) * 300e3).toISOString();
+    const bars = await pages("data/v2/stocks/" + sym(t) + "/bars?timeframe=1Day&adjustment=" + adj + "&feed=sip&limit=10000&start=" + start + "&end=" + end, "bars", 5 * 60e3);
+    return { through: end, bars: bars.map(x => ({ d: String(x.t).slice(0, 10), o: +x.o, h: +x.h, l: +x.l, c: +x.c, v: +x.v }))
+      .filter(x => x.c > 0).sort((a, b) => a.d < b.d ? -1 : 1) };
+  }
   // Listed contracts (expiry, strike, open interest), next two years
   function contracts(t, exp) {
     const lte = exp || iso(new Date(Date.now() + 730 * 864e5)), gte = exp || iso(new Date());
@@ -171,6 +181,6 @@
   const yearFrac = (exp, now = Date.now()) => { const d = new Date(exp + "T21:00:00Z"); if (nyDST(d)) d.setUTCHours(20);
     return Math.max(1, (d - now) / 864e5) / 365; };
 
-  root.SandyMkt = { SOURCE, NotSetUp, occ, history, expirations, chain, quote, pastContracts, contractsRange, optionBars, logRet, mean, sd, cov, align, weekly, ols, bsPrice, iv, ivOf, mid, atmIV, forward, yearFrac };
+  root.SandyMkt = { SOURCE, NotSetUp, occ, history, sip, expirations, chain, quote, pastContracts, contractsRange, optionBars, logRet, mean, sd, cov, align, weekly, ols, bsPrice, iv, ivOf, mid, atmIV, forward, yearFrac };
   if (typeof module !== "undefined") module.exports = root.SandyMkt;
 })(typeof window !== "undefined" ? window : globalThis);

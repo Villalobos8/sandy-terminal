@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Trade journal</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:4px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  input, select, button, textarea { background:#000; color:var(--txt); border:1px solid var(--line); font-family:var(--font); font-size:var(--fs-ui); padding:2px 5px; letter-spacing:var(--ls); }
+  input:focus, select:focus, textarea:focus { outline:1px solid var(--amber); }
+  button { cursor:pointer; color:var(--amber); } button:hover, button.on { background:var(--amber); color:#000; }
+  button:disabled { color:var(--dim); cursor:default; background:#000; }
+  textarea { width:100%; resize:vertical; min-height:34px; letter-spacing:0; font-size:var(--fs-text); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile.hero b { color:var(--amber); font-weight:700; } .tile small { color:var(--dim); font-size:var(--fs-ui); }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); border-top:1px solid var(--line); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 6px; border-bottom:1px solid var(--rule); white-space:nowrap; vertical-align:top; }
+  td.w { white-space:normal; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .amb { color:var(--amber); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; max-width:360px; white-space:normal; }
+  #tip b { color:var(--amber); font-weight:400; }
+  [data-tip] { cursor:help; }
+  .flag { display:inline-block; font-size:var(--fs-ui); letter-spacing:var(--ls); padding:0 4px; margin:0 2px 1px 0; border:1px solid var(--line); }
+  .flag.r { color:var(--dn); border-color:var(--dn); } .flag.g { color:var(--up); border-color:var(--up); } .flag.a { color:var(--amber); border-color:var(--amber); }
+  .tk { color:var(--amber); cursor:pointer; } .tk:hover { text-decoration:underline; }
+  tr.det td { background:#080808; color:var(--txt); }
+  .det-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:4px 14px; padding:4px 2px; white-space:normal; text-align:left; line-height:1.45; }
+  .det-grid i { color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); display:block; }
+  form, .form { padding:5px 8px; display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); gap:5px 8px; align-items:end; border-bottom:1px solid var(--line); }
+  label { display:flex; flex-direction:column; gap:2px; color:var(--dim); font-size:var(--fs-ui); letter-spacing:var(--ls); min-width:0; }
+  label input, label select { width:100%; }
+  label.wide { grid-column:1 / -1; }
+  label small { color:var(--dim); letter-spacing:0; }
+  .chips { display:flex; flex-wrap:wrap; gap:3px; }
+  .chips button { padding:0 5px; }
+  .preview { grid-column:1 / -1; color:var(--txt); font-size:var(--fs-ui); line-height:1.6; }
+  .problems { grid-column:1 / -1; color:var(--dn); font-size:var(--fs-ui); line-height:1.5; }
+  .warns { grid-column:1 / -1; color:var(--amber); font-size:var(--fs-ui); line-height:1.5; }
+  .actions { grid-column:1 / -1; display:flex; gap:6px; align-items:center; }
+  svg text { font-family:var(--font); }
+  .ins { padding:4px 8px 4px 20px; margin:0; line-height:1.6; }
+  .tag { color:var(--dim); font-size:var(--fs-ui); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">JRNL</span>
+  <button data-tab="OPEN">OPEN</button><button data-tab="CLOSED">CLOSED</button><button data-tab="REVIEW">REVIEW</button><button data-tab="NEW">+ NEW TRADE</button>
+  <span id="status"></span>
+  <button id="exp" data-tip="Download every trade as a JSON file (keep it: the journal lives only in this browser). CSV of closed trades too.">EXPORT</button>
+  <button id="imp" data-tip="Load trades from a JSON export. Trades already here (same id) are kept; new ones are added.">IMPORT</button>
+  <input type="file" id="impf" accept=".json,application/json" hidden>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/symsearch.js"></script>
+<script src="../assets/sandydata.js"></script>
+<script src="../assets/sandyfund.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script src="../assets/sandyvol.js"></script>
+<script src="../assets/sandyregime.js"></script>
+<script src="../assets/sandyjournal.js"></script>
+<script>
+// JRNL: a trade journal that keeps you honest. Each trade is logged with its plan (thesis, invalidation, stop, target,
+// review date, setup, conviction); Sandy stamps the context at entry (REGIME read, IV rank, quote) and then tracks the trade on
+// consolidated daily bars: P&L and R now, best and worst excursion (MFE / MAE), the first day the stop or the target was
+// reached, earnings before the review date. Closing asks for the reason, whether the plan was followed and which mistakes
+// were made; REVIEW turns the closed trades into hit rate (with its 95% interval), expectancy in R, profit factor and the
+// same by setup, regime, conviction and mistake. Storage and arithmetic: assets/sandyjournal.js. Kept in this browser only.
+const $ = id => document.getElementById(id);
+const J = SandyJournal, ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const sg = (n, d = 2, u = "") => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" : "") + '">' + (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) + u + "</span>" : '<span class="dim">—</span>';
+const rr = (n, d = 2) => ok(n) ? sg(n, d, "R") : '<span class="dim">—</span>';
+const pc = n => ok(n) ? (n * 100).toFixed(0) + "%" : "—";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 10); };
+const addDays = (d, n) => new Date(new Date(d + "T12:00:00Z").getTime() + n * 864e5).toISOString().slice(0, 10);
+const fmtD = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit" }) : "—";
+const hm = t => new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+
+const SETUPS = ["BREAKOUT", "PULLBACK", "MEAN REVERSION", "EARNINGS", "EVENT", "MACRO", "TREND", "VOL SELL", "VOL BUY", "PAIRS"];
+const WHY = ["TARGET", "STOP", "TIME (REVIEW DATE)", "THESIS BROKEN", "THESIS PLAYED OUT", "REGIME / RISK", "DISCRETIONARY"];
+const MISTAKES = ["CHASED ENTRY", "NO STOP", "MOVED STOP", "EARLY EXIT", "LATE EXIT", "OVERSIZED", "IGNORED REGIME", "HELD THROUGH EARNINGS", "FOMO", "REVENGE TRADE", "BROKE A RULE"];
+let TAB = (() => { try { return localStorage.getItem("mt-jrnl-tab") || "OPEN"; } catch (e) { return "OPEN"; } })();
+let EDIT = null, CLOSE = null, OPENROW = null;
+const st = () => J.load();
+const put = s => { if (!J.save(s)) { $("status").textContent = "NOT SAVED: BROWSER STORAGE IS OFF"; return false; } return true; };
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const label = tr => tr.inst === "O" ? tr.t + " " + num(tr.opt.k, tr.opt.k % 1 ? 2 : 0) + (tr.opt.cp === "C" ? "C " : "P ") + tr.opt.exp.slice(2) : tr.t;
+const occ = tr => tr.t.replace(/\./g, "") + tr.opt.exp.slice(2).replace(/-/g, "") + tr.opt.cp + String(Math.round(tr.opt.k * 1000)).padStart(8, "0");
+
+// ---------- Market data for open trades ----------
+// Quote: Finnhub (consolidated last trade, with its time). Bars: Alpaca SIP (consolidated, official OHLC), split-adjusted and raw.
+// Earnings: Finnhub calendar. Option premium: Alpaca indicative chain mid (15-minute delayed). All through Sandy's relay.
+const MK = {};
+async function quote(t) {
+  try {
+    const q = await SandyFund.raw("quote?symbol=" + encodeURIComponent(t), 1 / 60);
+    if (q && q.c > 0 && q.t) return { px: q.c, pc: q.pc, at: q.t * 1000, src: "FINNHUB" };
+  } catch (e) {}
+  try { const q = await SandyMkt.quote(t); if (q && q.px) return { px: q.px, pc: q.px - (q.chg || 0), at: null, src: "IEX" }; } catch (e) {}
+  return null;
+}
+async function nextEarnings(t) {
+  const d0 = today(), d = await SandyFund.raw("calendar/earnings?symbol=" + encodeURIComponent(t) + "&from=" + d0 + "&to=" + addDays(d0, 120), 6);
+  const n = ((d && d.earningsCalendar) || []).filter(r => r.date >= d0).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+  return n ? { date: n.date, hour: (n.hour || "").toUpperCase() } : null;
+}
+async function market(trades) {
+  const by = {};
+  trades.forEach(tr => { by[tr.t] = by[tr.t] && by[tr.t] < tr.date ? by[tr.t] : tr.date; });
+  await Promise.all(Object.entries(by).map(async ([t, from]) => {
+    const m = MK[t] = MK[t] || {};
+    const [q, adj, raw, ern] = await Promise.all([quote(t), SandyMkt.sip(t, from, "split").catch(e => ({ err: e.message })),
+      SandyMkt.sip(t, from, "raw").catch(() => null), nextEarnings(t).catch(() => undefined)]);
+    Object.assign(m, { q, adj: adj && adj.bars, through: adj && adj.through, barErr: adj && adj.err, raw: raw && raw.bars, ern, at: Date.now() });
+  }));
+  await Promise.all(trades.filter(tr => tr.inst === "O" && tr.opt.exp >= today()).map(async tr => {
+    try { const rows = await SandyMkt.chain(tr.t, tr.opt.exp), o = rows.find(x => x.cp === tr.opt.cp && Math.abs(x.k - tr.opt.k) < 1e-6);
+      MK["o:" + tr.id] = o ? { mid: SandyMkt.mid(o), bid: o.bid, ask: o.ask, qt: o.qt } : null; } catch (e) { MK["o:" + tr.id] = null; }
+  }));
+}
+
+// Everything worth knowing about one open trade right now
+function live(tr) {
+  const m = MK[tr.t] || {}, q = m.q, k = J.track(tr, m.adj, m.raw), f = k.f, d = tr.side === "S" ? -1 : 1;
+  const und = q ? q.px : k.last ? k.last.c : null;
+  const prem = tr.inst === "O" ? (MK["o:" + tr.id] || {}).mid : null;
+  const px = tr.inst === "O" ? prem : und;
+  const stop = ok(tr.stop) ? tr.stop * f : null, tgt = ok(tr.target) ? tr.target * f : null;
+  const flags = [];
+  if (k.touch) flags.push(k.touch.what === "BOTH" ? ["r", "STOP AND TARGET BOTH REACHED " + fmtD(k.touch.d), "One daily bar reached both levels: the order within the day is unknown."]
+    : k.touch.what === "STOP" ? ["r", "STOP REACHED " + fmtD(k.touch.d) + (k.touch.gap ? " (GAP)" : ""), (k.touch.gap ? "Opened through the stop at " + num(k.touch.open) + ": a stop order would have filled near the open, not at the stop. " : "") + "First day the consolidated low (high for a short) reached the stop."]
+    : ["g", "TARGET REACHED " + fmtD(k.touch.d) + (k.touch.gap ? " (GAP)" : ""), "First day the consolidated high (low for a short) reached the target."]);
+  if (!ok(tr.stop) && tr.inst === "S") flags.push(["r", "NO STOP", "Without a stop the trade has no R unit: risk is undefined."]);
+  if (tr.review && tr.review < today()) flags.push(["a", "PAST REVIEW " + fmtD(tr.review), "The thesis was meant to play out by this date. Close it or write down why it still holds."]);
+  else if (tr.review && tr.review <= addDays(today(), 3)) flags.push(["a", "REVIEW " + fmtD(tr.review), "Review date within 3 days."]);
+  if (m.ern && m.ern.date && (!tr.review || m.ern.date <= tr.review)) {
+    const n = J.days(today(), m.ern.date);
+    flags.push([n <= 7 ? "r" : "a", "EARNINGS " + fmtD(m.ern.date) + (m.ern.hour ? " " + m.ern.hour : "") + " · " + n + "D", "Reports before your review date: a gap can jump the stop. Decide now: hold through, cut size or close. (Finnhub calendar)"]);
+  }
+  if (tr.catDate && tr.catDate >= today() && tr.catDate <= addDays(today(), 7)) flags.push(["a", "CATALYST " + fmtD(tr.catDate), esc(tr.catalyst || "")]);
+  if (tr.inst === "O" && tr.opt.exp < addDays(today(), 8)) flags.push(["r", tr.opt.exp < today() ? "OPTION EXPIRED" : "EXPIRES " + fmtD(tr.opt.exp), "Gamma and theta grow fast in the last week."]);
+  if (f !== 1) flags.push(["a", "SPLIT-ADJUSTED ×" + num(f, 4), "A split since entry: your levels are shown on today's share basis (typed level × " + num(f, 4) + "). Entry and P&L stay as traded."]);
+  if (q && q.at && Date.now() - q.at > 4 * 864e5) flags.push(["a", "QUOTE FROM " + fmtD(new Date(q.at).toISOString().slice(0, 10)), "The latest quote is more than 4 days old."]);
+  // P&L uses the as-traded entry; a split since entry changes the price basis, so the as-traded equivalent is price ÷ factor
+  const pxT = tr.inst === "O" ? px : ok(px) ? px / f : null;
+  return { m, q, k, und, px, pxT, prem, stop, tgt, flags, R: J.rOf(tr, pxT), P: J.pnl(tr, pxT), toStop: ok(stop) && ok(und) ? (stop / und - 1) * 100 : null, toTgt: ok(tgt) && ok(und) ? (tgt / und - 1) * 100 : null,
+    uR: J.uR(tr, und, f), held: J.days(tr.date, today()) };
+}
+
+// ---------- Views ----------
+function draw() {
+  try { localStorage.setItem("mt-jrnl-tab", TAB); } catch (e) {}
+  document.querySelectorAll("header button[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === TAB));
+  const s = st(), open = s.trades.filter(t => !t.exit), closed = s.trades.filter(t => t.exit);
+  document.querySelector('[data-tab="OPEN"]').textContent = "OPEN " + open.length;
+  document.querySelector('[data-tab="CLOSED"]').textContent = "CLOSED " + closed.length;
+  if (TAB === "NEW") return formView(EDIT ? s.trades.find(t => t.id === EDIT) : null);
+  if (CLOSE) { const tr = s.trades.find(t => t.id === CLOSE); if (tr) return closeView(tr); CLOSE = null; }
+  if (TAB === "OPEN") openView(open, s);
+  else if (TAB === "CLOSED") closedView(closed);
+  else reviewView(s);
+  src();
+}
+const flagHtml = f => '<span class="flag ' + f[0] + '"' + (f[2] ? ' data-tip="' + esc(f[2]) + '"' : "") + ">" + esc(f[1]) + "</span>";
+function exportNag(s) {
+  if (!s.trades.length) return "";
+  const n = s.exportedAt ? J.days(s.exportedAt.slice(0, 10), today()) : null;
+  return n == null || n > 7 ? '<div class="note"><span class="amb">' + (n == null ? "NEVER EXPORTED." : "LAST EXPORT " + n + " DAYS AGO.") + "</span> The journal lives only in this browser: clearing site data loses it. Press <b>EXPORT</b> and keep the file.</div>" : "";
+}
+
+function openView(open, s) {
+  if (!open.length) {
+    $("view").innerHTML = '<div class="note">No open trades. Press <b>+ NEW TRADE</b> to log one with its plan: thesis, what would prove it wrong, stop, target and a review date. ' +
+      "Sandy stamps the regime and IV rank at entry, then tracks the trade every minute: P&amp;L in R, best and worst excursion, the day the stop or target was reached, earnings before your review date.</div>" + exportNag(s);
+    return;
+  }
+  const L = open.map(tr => ({ tr, x: MK[tr.t] ? live(tr) : null }));
+  const totP = L.reduce((a, o) => a + (o.x && ok(o.x.P) ? o.x.P : 0), 0), totRisk = L.reduce((a, o) => a + (ok(J.risk(o.tr)) ? J.risk(o.tr) : 0), 0);
+  const nFlag = L.filter(o => o.x && o.x.flags.some(f => f[0] === "r")).length;
+  let h = '<div class="tiles"><div class="tile hero"><i>OPEN TRADES</i><b>' + open.length + "</b></div>" +
+    '<div class="tile"><i>OPEN P&amp;L $</i><b>' + sg(totP, 0) + "</b></div>" +
+    '<div class="tile" data-tip="Sum of each trade\'s planned loss if its stop is hit (stock: qty × distance to stop; option: max loss typed or premium paid)"><i>RISK AT STOPS $</i><b>' + num(totRisk, 0) + (ok(s.acct) && s.acct > 0 ? " <small>" + num(totRisk / s.acct * 100, 1) + "% OF ACCOUNT</small>" : "") + "</b></div>" +
+    '<div class="tile"><i>NEED ACTION</i><b class="' + (nFlag ? "dn" : "") + '">' + nFlag + "</b></div></div>";
+  h += '<table><tr><th class="l">TRADE</th><th class="l">SETUP</th><th>ENTRY</th><th data-tip="Stocks: last consolidated trade (Finnhub). Options: indicative mid (Alpaca, 15-minute delayed)">NOW</th><th>P&amp;L $</th><th data-tip="P&amp;L ÷ planned risk">R</th>' +
+    '<th data-tip="Distance from the underlying price to the stop">TO STOP</th><th>TO TGT</th><th data-tip="Best and worst excursion since the day after entry, in R of the underlying (consolidated daily highs and lows)">MFE / MAE</th><th>DAYS</th><th class="l">FLAGS</th><th></th></tr>';
+  L.forEach(({ tr, x }) => {
+    const nowTip = x && x.q ? (x.q.src === "FINNHUB" ? "Finnhub last trade " + (x.q.at ? hm(x.q.at) : "") : "IEX last trade (Finnhub unavailable)") : "";
+    h += '<tr data-row="' + tr.id + '"><td class="l"><span class="tk" data-run="' + esc(tr.t) + '">' + esc(label(tr)) + '</span> <span class="tag">' + (tr.side === "S" ? "SHORT" : "LONG") + " " + num(tr.qty, tr.qty % 1 ? 2 : 0) + "</span></td>" +
+      '<td class="l dim">' + esc(tr.setup || "—") + (tr.conv ? " · C" + tr.conv : "") + "</td><td>" + num(tr.entry) + '<div class="tag">' + fmtD(tr.date) + "</div></td>" +
+      "<td" + (nowTip ? ' data-tip="' + esc(nowTip) + '"' : "") + ">" + (x ? num(x.px) : "…") + (tr.inst === "O" && x ? '<div class="tag">UND ' + num(x.und) + "</div>" : "") + "</td>" +
+      "<td>" + (x ? sg(x.P, 0) : "") + "</td><td>" + (x ? rr(x.R) : "") + "</td>" +
+      "<td>" + (x && ok(x.toStop) ? sg(x.toStop, 1, "%") : '<span class="dim">—</span>') + '<div class="tag">' + (x && ok(x.stop) ? num(x.stop) : "") + "</div></td>" +
+      "<td>" + (x && ok(x.toTgt) ? sg(x.toTgt, 1, "%") : '<span class="dim">—</span>') + '<div class="tag">' + (x && ok(x.tgt) ? num(x.tgt) : "") + "</div></td>" +
+      "<td>" + (x ? rr(x.k.mfeR, 1) + " / " + rr(x.k.maeR, 1) : "") + "</td><td>" + (x ? x.held : "") + '</td><td class="l w">' + (x ? x.flags.map(flagHtml).join("") : '<span class="dim">LOADING…</span>') +
+      '</td><td><button data-close="' + tr.id + '">CLOSE</button> <button data-edit="' + tr.id + '">EDIT</button> <button data-alrt="' + tr.id + '" data-tip="Arm ALRT price alerts at the stop and the target">ALRT</button></td></tr>';
+    if (OPENROW === tr.id) h += detail(tr, x);
+  });
+  h += "</table>" + exportNag(s);
+  h += '<div class="note">Click a row for the thesis and the context at entry. MFE / MAE and the stop and target days come from consolidated daily bars after the entry day; during the US session today\'s bar runs to 15 minutes ago. A daily bar cannot show intraday order: when one bar reaches both levels Sandy says so instead of guessing.</div>';
+  $("view").innerHTML = h;
+}
+function detail(tr, x) {
+  const c = tr.ctx || {}, now = REG;
+  const regLine = c.regime ? esc(c.regime) + " (" + (c.score > 0 ? "+" : "") + c.score + ")" + (now ? " → now " + esc(now.read) + " (" + (now.score > 0 ? "+" : "") + now.score + ")" + (now.read !== c.regime ? ' <span class="amb">CHANGED</span>' : "") : "") : '<span class="dim">' + (c.backdated ? "not captured (entry logged after the day)" : "not captured") + "</span>";
+  return '<tr class="det"><td colspan="12"><div class="det-grid">' +
+    "<div><i>THESIS</i>" + esc(tr.thesis || "—") + "</div><div><i>WRONG IF (INVALIDATION)</i>" + esc(tr.inval || "—") + "</div>" +
+    "<div><i>CATALYST</i>" + esc(tr.catalyst || "—") + (tr.catDate ? " · " + fmtD(tr.catDate) : "") + "</div>" +
+    "<div><i>PLAN</i>Stop " + num(tr.stop) + " · target " + num(tr.target) + " · review " + fmtD(tr.review) + " · risk $" + num(J.risk(tr), 0) +
+      (ok(tr.stop) && ok(tr.target) ? " · reward:risk " + num(Math.abs(tr.target - (tr.inst === "O" ? tr.undEntry : tr.entry)) / Math.abs((tr.inst === "O" ? tr.undEntry : tr.entry) - tr.stop), 1) : "") + "</div>" +
+    "<div><i>REGIME AT ENTRY</i>" + regLine + "</div>" +
+    "<div><i>VOL AT ENTRY</i>" + (ok(c.ivr) ? "IV rank " + num(c.ivr, 0) + (ok(c.iv) ? " · 30D IV " + num(c.iv * 100, 1) + "%" : "") : '<span class="dim">' + (c.ivrErr ? esc(c.ivrErr) : "not captured") + "</span>") + "</div>" +
+    "<div><i>QUOTE AT ENTRY</i>" + (ok(c.px) ? num(c.px) + " (" + esc(c.pxSrc) + ", " + hm(c.at) + ")" : '<span class="dim">—</span>') + "</div>" +
+    "<div><i>DATA</i>" + (x && x.m.adj ? x.k.days + " daily bars after entry, through " + hm(x.m.through) : x && x.m.barErr ? esc(x.m.barErr) : "…") + "</div>" +
+    "</div></td></tr>";
+}
+
+function closedView(closed) {
+  if (!closed.length) { $("view").innerHTML = '<div class="note">No closed trades yet. CLOSE an open trade to record its exit, the reason, whether you followed the plan and what you would do differently.</div>'; return; }
+  const L = closed.slice().sort((a, b) => a.exit.date < b.exit.date ? 1 : -1);
+  let h = '<table><tr><th class="l">TRADE</th><th class="l">SETUP</th><th>ENTRY</th><th>EXIT</th><th>P&amp;L $</th><th>R</th><th data-tip="Best excursion while the trade was open, in R, and the share of it you kept">MFE · KEPT</th><th>DAYS</th><th class="l">WHY</th><th class="l">PLAN</th><th class="l">MISTAKES</th><th></th></tr>';
+  L.forEach(tr => {
+    const R = J.rOf(tr, tr.exit.px), m = tr.track || {}, kept = ok(R) && ok(m.mfeR) && m.mfeR > 0 ? R / m.mfeR : null;
+    h += '<tr data-row="' + tr.id + '"><td class="l"><span class="tk" data-run="' + esc(tr.t) + '">' + esc(label(tr)) + '</span> <span class="tag">' + (tr.side === "S" ? "SHORT" : "LONG") + "</span></td><td class=\"l dim\">" + esc(tr.setup || "—") +
+      "</td><td>" + num(tr.entry) + '<div class="tag">' + fmtD(tr.date) + "</div></td><td>" + num(tr.exit.px) + '<div class="tag">' + fmtD(tr.exit.date) + "</div></td><td>" + sg(J.pnl(tr, tr.exit.px), 0) + "</td><td>" + rr(R) +
+      "</td><td>" + rr(m.mfeR, 1) + (ok(kept) ? ' <span class="tag">' + pc(kept) + "</span>" : "") + "</td><td>" + J.days(tr.date, tr.exit.date) + '</td><td class="l">' + esc(tr.exit.why || "—") +
+      '</td><td class="l">' + (tr.exit.plan === true ? '<span class="up">YES</span>' : tr.exit.plan === false ? '<span class="dn">NO</span>' : "—") + '</td><td class="l w">' + (tr.exit.mistakes || []).map(x => '<span class="flag r">' + esc(x) + "</span>").join("") +
+      '</td><td><button data-close="' + tr.id + '">EDIT EXIT</button> <button data-reopen="' + tr.id + '">REOPEN</button> <button data-del="' + tr.id + '" data-tip="Delete this trade (press twice)">×</button></td></tr>';
+    if (OPENROW === tr.id) h += detail(tr, null).replace("</div></td></tr>", "<div><i>LESSON</i>" + esc(tr.exit.lesson || "—") + "</div></div></td></tr>");
+  });
+  $("view").innerHTML = h + "</table>";
+}
+
+// ---------- Review ----------
+function table(title, rows, tipTxt) {
+  if (!rows.length) return "";
+  return '<div class="grp"' + (tipTxt ? ' data-tip="' + esc(tipTxt) + '"' : "") + ">" + title + '</div><table><tr><th class="l"></th><th>TRADES</th><th>HIT RATE</th><th>AVG WIN</th><th>AVG LOSS</th><th data-tip="Average R per trade">EXPECTANCY</th><th>TOTAL R</th><th>P&amp;L $</th></tr>' +
+    rows.map(r => '<tr><td class="l">' + esc(r.k) + (r.n < 5 ? ' <span class="tag">SMALL SAMPLE</span>' : "") + "</td><td>" + r.n + (r.nAll > r.n ? '<span class="tag"> +' + (r.nAll - r.n) + " no R</span>" : "") + "</td><td>" + pc(r.hit) +
+      "</td><td>" + rr(r.avgW) + "</td><td>" + rr(r.avgL) + "</td><td>" + rr(r.exp) + "</td><td>" + rr(r.sumR, 1) + "</td><td>" + sg(r.pnl, 0) + "</td></tr>").join("") + "</table>";
+}
+function curveSvg(curve) {
+  if (curve.length < 2) return "";
+  const W = 600, H = 110, P = 26, v = [0].concat(curve.map(c => c[1])), lo = Math.min(0, ...v), hi = Math.max(0, ...v), r = hi - lo || 1;
+  const X = i => P + i / (v.length - 1) * (W - P - 6), Y = y => 6 + (hi - y) / r * (H - 20);
+  return '<div class="grp">CUMULATIVE R BY EXIT DATE</div><svg viewBox="0 0 ' + W + " " + H + '" width="100%" style="max-height:150px;display:block">' +
+    '<line x1="' + P + '" x2="' + W + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="#444" stroke-dasharray="2 2"/><text x="' + (P - 3) + '" y="' + (Y(0) + 3) + '" fill="#8a8a8a" font-size="9" text-anchor="end">0R</text>' +
+    '<text x="' + (P - 3) + '" y="' + (Y(hi) + 8) + '" fill="#8a8a8a" font-size="9" text-anchor="end">' + num(hi, 1) + "</text>" +
+    '<polyline fill="none" stroke="#ff9f1c" stroke-width="1.5" points="' + v.map((y, i) => X(i).toFixed(1) + "," + Y(y).toFixed(1)).join(" ") + '"/>' +
+    curve.map((c, i) => '<circle cx="' + X(i + 1) + '" cy="' + Y(c[1]) + '" r="2.5" fill="' + (c[1] >= v[i] ? "#2ebd85" : "#f23645") + '" data-tip="<b>' + esc(c[2]) + "</b> " + fmtD(c[0]) + "<br>cumulative " + num(c[1], 2) + 'R"/>').join("") + "</svg>";
+}
+// Plain statements drawn only from the numbers above, and only where the sample allows one
+function insights(S) {
+  const out = [], a = S.all, MIN = 5;
+  if (a.n < 20) out.push("Only " + a.n + " closed trade" + (a.n === 1 ? "" : "s") + " with a defined risk: every figure here is still mostly noise. Twenty is a first look, fifty a fair one.");
+  if (ok(a.expCI[0]) && a.n >= 10) out.push(a.expCI[0] > 0 ? "Expectancy is positive with 95% confidence (" + num(a.expCI[0], 2) + "R to " + num(a.expCI[1], 2) + "R a trade)."
+    : a.expCI[1] < 0 ? "Expectancy is negative with 95% confidence (" + num(a.expCI[0], 2) + "R to " + num(a.expCI[1], 2) + "R a trade): the process as logged loses money."
+    : "The 95% interval of expectancy (" + num(a.expCI[0], 2) + "R to " + num(a.expCI[1], 2) + "R) still includes zero: no proven edge yet.");
+  const rank = S.bySetup.filter(r => r.n >= MIN && ok(r.exp)).sort((x, y) => y.exp - x.exp);
+  if (rank.length >= 2) out.push("Best setup: " + rank[0].k + " (" + num(rank[0].exp, 2) + "R a trade over " + rank[0].n + "). Weakest: " + rank[rank.length - 1].k + " (" + num(rank[rank.length - 1].exp, 2) + "R over " + rank[rank.length - 1].n + ").");
+  const pf = S.byPlan.find(r => r.k === "FOLLOWED PLAN"), pb = S.byPlan.find(r => r.k === "BROKE PLAN");
+  if (pf && pb && pf.n >= MIN && pb.n >= MIN) out.push("Trades where you followed the plan: " + num(pf.exp, 2) + "R a trade (" + pf.n + "); where you broke it: " + num(pb.exp, 2) + "R (" + pb.n + ").");
+  const mk = S.byMistake.filter(r => r.k !== "NO MISTAKE TAGGED" && ok(r.sumR) && r.sumR < 0).sort((x, y) => x.sumR - y.sumR)[0];
+  if (mk) out.push("Costliest mistake: " + mk.k + ", " + num(mk.sumR, 1) + "R across " + mk.n + " trade" + (mk.n > 1 ? "s" : "") + ".");
+  const rg = S.byRegime.filter(r => r.k !== "NOT CAPTURED" && r.n >= MIN && ok(r.exp));
+  if (rg.length >= 2) { rg.sort((x, y) => y.exp - x.exp); out.push("By regime at entry: best in " + rg[0].k + " (" + num(rg[0].exp, 2) + "R, " + rg[0].n + "), worst in " + rg[rg.length - 1].k + " (" + num(rg[rg.length - 1].exp, 2) + "R, " + rg[rg.length - 1].n + ")."); }
+  if (ok(S.holdW) && ok(S.holdL) && a.n >= 10 && S.holdL > S.holdW * 1.5) out.push("Losers are held " + num(S.holdL, 1) + " days on average against " + num(S.holdW, 1) + " for winners: losses are being given time that winners are not.");
+  if (S.blown.length) out.push(S.blown.length + " loss" + (S.blown.length > 1 ? "es" : "") + " went beyond 1.2R (" + S.blown.map(t => t.t + " " + num(J.rOf(t, t.exit.px), 1) + "R").join(", ") + "): stops not respected, gaps, or size too big.");
+  if (S.noRisk) out.push(S.noRisk + " closed trade" + (S.noRisk > 1 ? "s have" : " has") + " no stop or risk figure, so " + (S.noRisk > 1 ? "they are" : "it is") + " left out of R statistics.");
+  return out;
+}
+function reviewView(s) {
+  const S = J.stats(s.trades), a = S.all;
+  let h = '<div class="form" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr))"><label>ACCOUNT SIZE $ <small>for risk as % of account</small><input id="acct" inputmode="decimal" value="' + (ok(s.acct) ? s.acct : "") + '"></label></div>';
+  if (!S.closed.length) { $("view").innerHTML = h + '<div class="note">REVIEW needs closed trades. Close a trade to see hit rate, expectancy and what your mistakes cost.</div>'; bindAcct(); return; }
+  const ci = a.ci, eci = a.expCI;
+  h += '<div class="tiles">' +
+    '<div class="tile hero" data-tip="Average R per trade: what one more trade like these is worth"><i>EXPECTANCY</i><b>' + rr(a.exp) + "</b>" + (ok(eci[0]) ? "<small> 95%: " + num(eci[0], 2) + " to " + num(eci[1], 2) + "</small>" : "") + "</div>" +
+    '<div class="tile" data-tip="Share of trades with R above 0. Interval: Wilson score, 95%"><i>HIT RATE</i><b>' + pc(a.hit) + "</b> <small>" + a.wins + "/" + a.n + (ok(ci[0]) ? " · 95% " + pc(ci[0]) + "–" + pc(ci[1]) : "") + "</small></div>" +
+    '<div class="tile"><i>AVG WIN / AVG LOSS</i><b>' + rr(a.avgW) + " / " + rr(a.avgL) + "</b></div>" +
+    '<div class="tile" data-tip="Gross profit ÷ gross loss, in $"><i>PROFIT FACTOR</i><b>' + (a.pf === Infinity ? "∞" : num(a.pf, 2)) + "</b></div>" +
+    '<div class="tile"><i>TOTAL P&amp;L $</i><b>' + sg(a.pnl, 0) + "</b> <small>" + rr(a.sumR, 1) + "</small></div>" +
+    '<div class="tile" data-tip="Deepest fall of cumulative R from a previous high, in exit order"><i>MAX DRAWDOWN</i><b>' + rr(S.maxDD, 1) + "</b></div>" +
+    '<div class="tile"><i>AVG DAYS WIN / LOSS</i><b>' + num(S.holdW, 1) + " / " + num(S.holdL, 1) + "</b></div>" +
+    '<div class="tile" data-tip="Closed trades whose plan had a stop (or a max loss for options)"><i>TRADES WITH A STOP</i><b>' + pc(S.closed.length ? a.n / S.closed.length : null) + "</b></div></div>";
+  const ins = insights(S);
+  if (ins.length) h += '<div class="grp">WHAT THE NUMBERS SAY</div><ul class="ins">' + ins.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>";
+  h += curveSvg(S.curve);
+  h += table("BY SETUP", S.bySetup) + table("BY REGIME AT ENTRY", S.byRegime, "REGIME read stamped when the trade was logged on its entry day") + table("BY CONVICTION", S.byConv) +
+    table("PLAN DISCIPLINE", S.byPlan) + table("MISTAKES (A TRADE CAN COUNT UNDER SEVERAL)", S.byMistake) + table("BY EXIT REASON", S.byWhy) + table("BY SIDE AND INSTRUMENT", S.bySide);
+  $("view").innerHTML = h; bindAcct();
+}
+function bindAcct() { const i = $("acct"); if (i) i.onchange = () => { const s = st(), v = parseFloat(i.value.replace(/[$,\s]/g, "")); s.acct = ok(v) && v > 0 ? v : null; put(s); $("status").textContent = "ACCOUNT SAVED"; }; }
+
+// ---------- New / edit trade ----------
+function formView(tr) {
+  const t = tr || { side: "L", inst: "S", date: today(), conv: 3, mult: 100 };
+  const v = x => x == null ? "" : esc(x), s = st(), setups = [...new Set(SETUPS.concat(s.trades.map(x => (x.setup || "").toUpperCase()).filter(Boolean)))];
+  $("view").innerHTML = '<form id="f" autocomplete="off">' +
+    '<label>TICKER<input id="t" value="' + v(t.t) + '" placeholder="NVDA"></label>' +
+    '<label>SIDE<select id="side"><option value="L"' + (t.side === "L" ? " selected" : "") + '>LONG</option><option value="S"' + (t.side === "S" ? " selected" : "") + ">SHORT</option></select></label>" +
+    '<label>INSTRUMENT<select id="inst"><option value="S"' + (t.inst === "S" ? " selected" : "") + '>STOCK / ETF</option><option value="O"' + (t.inst === "O" ? " selected" : "") + ">OPTION</option></select></label>" +
+    '<label class="o">EXPIRY<input id="oexp" type="date" value="' + v(t.opt && t.opt.exp) + '"></label>' +
+    '<label class="o">STRIKE<input id="ok" inputmode="decimal" value="' + v(t.opt && t.opt.k) + '"></label>' +
+    '<label class="o">CALL / PUT<select id="ocp"><option value="C"' + (t.opt && t.opt.cp === "P" ? "" : " selected") + '>CALL</option><option value="P"' + (t.opt && t.opt.cp === "P" ? " selected" : "") + ">PUT</option></select></label>" +
+    '<label>ENTRY DATE<input id="date" type="date" value="' + v(t.date) + '"></label>' +
+    '<label><span id="entryLab">ENTRY PRICE</span><input id="entry" inputmode="decimal" value="' + v(t.entry) + '"></label>' +
+    '<label><span id="qtyLab">QUANTITY</span><input id="qty" inputmode="decimal" value="' + v(t.qty) + '"></label>' +
+    '<label class="o">UNDERLYING AT ENTRY<input id="und" inputmode="decimal" value="' + v(t.undEntry) + '"></label>' +
+    '<label><span id="stopLab">STOP</span><input id="stop" inputmode="decimal" value="' + v(t.stop) + '"></label>' +
+    '<label><span id="tgtLab">TARGET</span><input id="target" inputmode="decimal" value="' + v(t.target) + '"></label>' +
+    '<label class="o">MAX LOSS $ <small>R unit</small><input id="maxRisk" inputmode="decimal" value="' + v(t.maxRisk) + '" placeholder="premium paid"></label>' +
+    '<label>REVIEW BY<input id="review" type="date" value="' + v(t.review) + '"></label>' +
+    '<label>SETUP<input id="setup" list="setups" value="' + v(t.setup) + '" placeholder="BREAKOUT"><datalist id="setups">' + setups.map(x => '<option value="' + esc(x) + '">').join("") + "</datalist></label>" +
+    '<label>CONVICTION<select id="conv">' + [1, 2, 3, 4, 5].map(n => '<option value="' + n + '"' + (+t.conv === n ? " selected" : "") + ">" + n + (n === 1 ? " LOW" : n === 5 ? " HIGH" : "") + "</option>").join("") + "</select></label>" +
+    '<label class="wide">THESIS <small>why this trade, why now</small><textarea id="thesis">' + v(t.thesis) + "</textarea></label>" +
+    '<label class="wide">WRONG IF <small>what would prove the thesis wrong, apart from the stop</small><textarea id="inval">' + v(t.inval) + "</textarea></label>" +
+    '<label class="wide" style="grid-column:1 / span 2">CATALYST<input id="catalyst" value="' + v(t.catalyst) + '" placeholder="Q4 earnings, FDA date, CPI…"></label>' +
+    '<label>CATALYST DATE<input id="catDate" type="date" value="' + v(t.catDate) + '"></label>' +
+    '<div class="preview" id="pv"></div><div class="warns" id="warn"></div><div class="problems" id="prob"></div>' +
+    '<div class="actions"><button type="submit" id="save">' + (tr ? "SAVE CHANGES" : "LOG TRADE") + '</button><button type="button" id="cancel">CANCEL</button><span class="dim" id="pxsrc"></span></div></form>' +
+    '<div class="note">Levels: for a stock, stop and target are prices of the stock. For an option, entry is the premium per share and stop and target are levels of the <b>underlying</b>; R is P&amp;L over the max loss (premium paid for a long). ' +
+    "Logged on its entry day, a trade gets the REGIME read, IV rank and quote stamped with their time; logged later, nothing is back-filled.</div>";
+  const f = $("f");
+  const inst = () => $("inst").value;
+  const sync = () => { const o = inst() === "O"; f.querySelectorAll(".o").forEach(el => el.style.display = o ? "" : "none");
+    $("entryLab").textContent = o ? "PREMIUM PAID / RECEIVED" : "ENTRY PRICE"; $("qtyLab").textContent = o ? "CONTRACTS" : "QUANTITY";
+    $("stopLab").textContent = o ? "STOP (UNDERLYING)" : "STOP"; $("tgtLab").textContent = o ? "TARGET (UNDERLYING)" : "TARGET"; check(); };
+  $("inst").onchange = sync;
+  f.addEventListener("input", () => check());
+  $("cancel").onclick = () => { EDIT = null; TAB = "OPEN"; draw(); };
+  f.onsubmit = e => { e.preventDefault(); saveTrade(tr); };
+  SymSearch.attach($("t"), { minWidth: 320, filter: it => it.t === "EQ" || it.t === "ETF", onPick: it => { $("t").value = it.tk || it.s.split(":").pop(); prefill(); check(); } });
+  $("t").addEventListener("change", () => { prefill(); check(); });
+  $("date").addEventListener("change", () => check());
+  sync();
+}
+const pf = id => { const x = parseFloat(String($(id).value).replace(/[$,\s]/g, "")); return ok(x) ? x : null; };
+function readForm(base) {
+  const tr = Object.assign({}, base || {}, {
+    t: $("t").value.trim().toUpperCase().replace(/^.*:/, "").replace(/_/g, "."), side: $("side").value, inst: $("inst").value,
+    date: $("date").value, entry: pf("entry"), qty: pf("qty"), stop: pf("stop"), target: pf("target"), review: $("review").value || null,
+    setup: $("setup").value.trim().toUpperCase(), conv: +$("conv").value, thesis: $("thesis").value.trim(), inval: $("inval").value.trim(),
+    catalyst: $("catalyst").value.trim(), catDate: $("catDate").value || null });
+  if (tr.inst === "O") Object.assign(tr, { opt: { exp: $("oexp").value, k: pf("ok"), cp: $("ocp").value }, undEntry: pf("und"), maxRisk: pf("maxRisk"), mult: 100 });
+  else { delete tr.opt; delete tr.undEntry; delete tr.maxRisk; }
+  return tr;
+}
+// Live preview: risk, reward:risk, distance to levels, and checks against the consolidated bar of the entry day
+let CHK = 0;
+async function check() {
+  const tr = readForm(), probs = J.validate(tr), my = ++CHK, s = st();
+  const lvl = tr.inst === "O" ? tr.undEntry : tr.entry, r = J.risk(tr), bits = [];
+  if (ok(r)) bits.push("RISK $" + num(r, 0) + (ok(s.acct) && s.acct > 0 ? " = " + num(r / s.acct * 100, 2) + "% OF ACCOUNT" : ""));
+  if (ok(tr.stop) && ok(lvl)) bits.push("STOP " + sg((tr.stop / lvl - 1) * 100, 1, "%"));
+  if (ok(tr.target) && ok(lvl)) bits.push("TARGET " + sg((tr.target / lvl - 1) * 100, 1, "%"));
+  if (ok(tr.stop) && ok(tr.target) && ok(lvl) && lvl !== tr.stop) bits.push("REWARD:RISK " + num(Math.abs(tr.target - lvl) / Math.abs(lvl - tr.stop), 2));
+  if (tr.inst === "O" && ok(tr.entry) && ok(tr.qty)) bits.push("PREMIUM $" + num(tr.entry * 100 * tr.qty, 0));
+  $("pv").innerHTML = bits.join(" · ");
+  $("prob").innerHTML = probs.map(esc).join("<br>");
+  const warns = [];
+  if (ok(r) && ok(s.acct) && s.acct > 0 && r / s.acct > 0.02) warns.push("Risk is " + num(r / s.acct * 100, 1) + "% of the account: above the usual 1–2% per trade.");
+  if (!ok(tr.stop) && tr.inst === "S") warns.push("No stop: R statistics will leave this trade out.");
+  if (!tr.review) warns.push("No review date: give the thesis a deadline.");
+  $("warn").innerHTML = warns.map(esc).join("<br>");
+  // Entry inside the day's consolidated range (stocks, past days only: today's bar is incomplete)
+  if (tr.inst === "S" && /^[A-Z]/.test(tr.t) && /^\d{4}-\d{2}-\d{2}$/.test(tr.date || "") && tr.date < today() && ok(tr.entry)) {
+    try {
+      const b = (await SandyMkt.sip(tr.t, tr.date, "raw")).bars.find(x => x.d === tr.date);
+      if (my !== CHK) return;
+      if (!b) warns.push("No consolidated bar for " + tr.t + " on " + tr.date + ": not a trading day, or the ticker is wrong.");
+      else if (tr.entry < b.l * 0.999 || tr.entry > b.h * 1.001) warns.push("Entry " + num(tr.entry) + " is outside " + tr.t + "'s range that day (" + num(b.l) + " – " + num(b.h) + ", consolidated). Check the price or the date.");
+      $("warn").innerHTML = warns.map(esc).join("<br>");
+    } catch (e) {}
+  }
+}
+let PRE = null;
+async function prefill() {
+  const t = $("t").value.trim().toUpperCase().replace(/^.*:/, ""); if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(t)) return;
+  $("pxsrc").textContent = "FETCHING " + t + " QUOTE…";
+  const q = await quote(t); PRE = q ? Object.assign({ t, fetched: Date.now() }, q) : null;
+  if (!q) { $("pxsrc").textContent = "NO QUOTE FOR " + t; return; }
+  $("pxsrc").textContent = t + " LAST " + num(q.px) + " (" + q.src + (q.at ? ", " + hm(q.at) : "") + "). Type your actual fill.";
+  if ($("inst").value === "S" && !$("entry").value && $("date").value === today()) $("entry").value = q.px;
+  if ($("inst").value === "O" && !$("und").value && $("date").value === today()) $("und").value = q.px;
+  check();
+}
+async function saveTrade(base) {
+  const tr = readForm(base), probs = J.validate(tr);
+  if (probs.length) { $("prob").innerHTML = probs.map(esc).join("<br>"); return; }
+  const s = st(), now = new Date().toISOString();
+  if (!base) { tr.id = uid(); tr.created = now; tr.exit = null; tr.ctx = tr.date === today() ? { at: now } : { at: now, backdated: true }; s.trades.push(tr); }
+  else { tr.edited = now; const i = s.trades.findIndex(x => x.id === base.id); s.trades[i] = tr; }
+  if (!put(s)) return;
+  EDIT = null; TAB = "OPEN"; OPENROW = tr.id; draw(); refresh();
+  if (!base && !tr.ctx.backdated) stamp(tr.id);
+}
+// Context at entry, stamped once with its own time: REGIME read and score, quote, IV rank and 30-day IV
+async function stamp(id) {
+  const set = patch => { const s = st(), x = s.trades.find(y => y.id === id); if (!x) return; x.ctx = Object.assign(x.ctx || {}, patch); put(s); };
+  const tr = st().trades.find(y => y.id === id); if (!tr) return;
+  $("status").textContent = "STAMPING CONTEXT…";
+  try { const r = await SandyRegime.read(); set({ regime: r.read, score: r.score, sigN: r.n }); REG = r; } catch (e) { set({ regimeErr: e.message }); }
+  const q = PRE && PRE.t === tr.t && Date.now() - (PRE.fetched || Date.now()) < 6e5 ? PRE : await quote(tr.t);
+  if (q) set({ px: q.px, pxSrc: q.src + (q.at ? " " + new Date(q.at).toISOString() : "") });
+  try { const v = await SandyVol.rank(tr.t); set({ ivr: ok(v.rank) ? v.rank : null, iv: ok(v.iv) ? v.iv : null, ivrErr: ok(v.rank) ? null : "IV rank unavailable" }); } catch (e) { set({ ivrErr: e.message }); }
+  $("status").textContent = "CONTEXT STAMPED"; draw();
+}
+
+// ---------- Close ----------
+function closeView(tr) {
+  const x = tr.exit || {}, k = MK[tr.t] ? live(tr) : null, sug = x.px != null ? x.px : k && ok(k.pxT) ? +k.pxT.toFixed(2) : "";
+  $("view").innerHTML = '<form id="cf" autocomplete="off"><div class="preview" style="color:var(--amber)">' + (tr.exit ? "EDIT EXIT · " : "CLOSE · ") + esc(label(tr)) + " · " + (tr.side === "S" ? "SHORT" : "LONG") + " " + num(tr.qty, tr.qty % 1 ? 2 : 0) + " @ " + num(tr.entry) + " on " + fmtD(tr.date) + "</div>" +
+    '<label>EXIT DATE<input id="xd" type="date" value="' + esc(x.date || today()) + '"></label>' +
+    '<label>' + (tr.inst === "O" ? "EXIT PREMIUM" : "EXIT PRICE") + '<input id="xp" inputmode="decimal" value="' + esc(sug) + '"></label>' +
+    '<label>REASON<select id="xw">' + WHY.map(w => "<option" + (x.why === w ? " selected" : "") + ">" + w + "</option>").join("") + "</select></label>" +
+    '<label>FOLLOWED THE PLAN?<select id="xplan"><option value="">—</option><option value="1"' + (x.plan === true ? " selected" : "") + '>YES</option><option value="0"' + (x.plan === false ? " selected" : "") + ">NO</option></select></label>" +
+    '<label class="wide">MISTAKES <small>click all that apply</small><span class="chips" id="xm">' + MISTAKES.map(m => '<button type="button" class="' + ((x.mistakes || []).includes(m) ? "on" : "") + '" data-m="' + esc(m) + '">' + esc(m) + "</button>").join("") + "</span></label>" +
+    '<label class="wide">LESSON <small>what you would do differently</small><textarea id="xl">' + esc(x.lesson || "") + "</textarea></label>" +
+    '<div class="preview" id="xpv"></div><div class="warns" id="xwarn"></div><div class="problems" id="xprob"></div>' +
+    '<div class="actions"><button type="submit">' + (tr.exit ? "SAVE EXIT" : "CLOSE TRADE") + '</button><button type="button" id="xc">CANCEL</button></div></form>';
+  const cf = $("cf");
+  $("xm").onclick = e => { const b = e.target.closest("[data-m]"); if (b) b.classList.toggle("on"); };
+  $("xc").onclick = () => { CLOSE = null; draw(); };
+  const read = () => Object.assign({}, tr, { exit: { date: $("xd").value, px: pf("xp"), why: $("xw").value, plan: $("xplan").value === "" ? null : $("xplan").value === "1",
+    mistakes: [...document.querySelectorAll("#xm button.on")].map(b => b.dataset.m), lesson: $("xl").value.trim() } });
+  let my = 0;
+  const pv = async () => {
+    const t2 = read(), R = J.rOf(t2, t2.exit.px), P = J.pnl(t2, t2.exit.px), n = ++my, w = [];
+    $("xpv").innerHTML = "P&amp;L " + sg(P, 0) + " $ · " + rr(R) + (ok(R) ? "" : ' <span class="dim">(no stop or max loss: R undefined)</span>');
+    $("xprob").innerHTML = J.validate(t2).map(esc).join("<br>");
+    if (tr.inst === "S" && /^\d{4}-\d{2}-\d{2}$/.test(t2.exit.date) && t2.exit.date < today() && ok(t2.exit.px)) {
+      try { const b = (await SandyMkt.sip(tr.t, tr.date, "raw")).bars.find(y => y.d === t2.exit.date); if (n !== my) return;
+        if (!b) w.push("No consolidated bar for " + tr.t + " on " + t2.exit.date + ": not a trading day?");
+        else if (t2.exit.px < b.l * 0.999 || t2.exit.px > b.h * 1.001) w.push("Exit " + num(t2.exit.px) + " is outside that day's range (" + num(b.l) + " – " + num(b.h) + ", consolidated)."); } catch (e) {}
+    }
+    $("xwarn").innerHTML = w.map(esc).join("<br>");
+  };
+  cf.addEventListener("input", pv); cf.addEventListener("change", pv); pv();
+  cf.onsubmit = async e => {
+    e.preventDefault(); const t2 = read(), p = J.validate(t2); if (p.length) { $("xprob").innerHTML = p.map(esc).join("<br>"); return; }
+    // Keep the path while the trade was open (MFE / MAE for the review), from the same consolidated bars
+    try { const [adj, raw] = await Promise.all([SandyMkt.sip(tr.t, tr.date, "split"), SandyMkt.sip(tr.t, tr.date, "raw")]); const k2 = J.track(t2, adj.bars, raw.bars);
+      t2.track = { mfeR: k2.mfeR, maeR: k2.maeR, touch: k2.touch, days: k2.days, through: adj.through }; } catch (e) { t2.track = { err: e.message }; }
+    const s = st(), i = s.trades.findIndex(y => y.id === tr.id); s.trades[i] = t2; if (!put(s)) return;
+    CLOSE = null; TAB = "CLOSED"; OPENROW = null; $("status").textContent = "CLOSED " + label(tr) + " · " + (ok(J.rOf(t2, t2.exit.px)) ? num(J.rOf(t2, t2.exit.px), 2) + "R" : ""); draw();
+  };
+}
+
+// ---------- Actions ----------
+let DELARM = null;
+document.addEventListener("click", e => {
+  const b = e.target.closest("button[data-tab]"); if (b) { TAB = b.dataset.tab; EDIT = null; CLOSE = null; draw(); if (TAB === "OPEN") refresh(); return; }
+  const r = e.target.closest("[data-run]"); if (r) { runInTerminal(r.dataset.run + " US EQUITY"); return; }
+  const c = e.target.closest("[data-close]"); if (c) { CLOSE = c.dataset.close; draw(); return; }
+  const ed = e.target.closest("[data-edit]"); if (ed) { EDIT = ed.dataset.edit; TAB = "NEW"; draw(); return; }
+  const ro = e.target.closest("[data-reopen]"); if (ro) { const s = st(), x = s.trades.find(y => y.id === ro.dataset.reopen); if (x) { x.exit = null; delete x.track; put(s); TAB = "OPEN"; draw(); refresh(); } return; }
+  const d = e.target.closest("[data-del]"); if (d) { if (DELARM !== d.dataset.del) { DELARM = d.dataset.del; d.textContent = "DELETE?"; return; }
+    const s = st(); s.trades = s.trades.filter(y => y.id !== d.dataset.del); put(s); DELARM = null; draw(); return; }
+  const al = e.target.closest("[data-alrt]"); if (al) { arm(al.dataset.alrt); return; }
+  const row = e.target.closest("tr[data-row]"); if (row && !e.target.closest("button")) { OPENROW = OPENROW === row.dataset.row ? null : row.dataset.row; draw(); }
+});
+// ALRT price alerts on the stop and the target (on the underlying), in ALRT's own list
+function arm(id) {
+  const tr = st().trades.find(y => y.id === id); if (!tr) return;
+  const x = MK[tr.t] ? live(tr) : null, f = x ? x.k.f : 1, L = [];
+  const long = tr.side !== "S";
+  if (ok(tr.stop)) L.push({ k: long ? "PX<" : "PX>", v: +(tr.stop * f).toFixed(2) });
+  if (ok(tr.target)) L.push({ k: long ? "PX>" : "PX<", v: +(tr.target * f).toFixed(2) });
+  if (!L.length) { $("status").textContent = "NO STOP OR TARGET TO WATCH"; return; }
+  let s; try { s = JSON.parse(localStorage.getItem("mt-alerts-v1")); } catch (e) {} if (!s || !Array.isArray(s.list)) s = { list: [], log: [] };
+  let n = 0;
+  L.forEach(a => { if (s.list.some(y => y.t === tr.t && y.k === a.k && Math.abs(y.v - a.v) < 1e-6)) return;
+    s.list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t: tr.t, k: a.k, v: a.v, on: true, hit: null, now: null }); n++; });
+  try { localStorage.setItem("mt-alerts-v1", JSON.stringify(s)); localStorage.removeItem("mt-alerts-lead"); } catch (e) { $("status").textContent = "NOT SAVED"; return; }
+  $("status").textContent = n ? n + " ALERT" + (n > 1 ? "S" : "") + " ARMED IN ALRT (" + tr.t + ")" : "ALREADY IN ALRT";
+  if (n) runInTerminal("ALRT");
+}
+// Export: JSON (everything) and CSV (closed trades). Import merges by id.
+function download(name, text, type) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+$("exp").onclick = () => {
+  const s = st(); if (!s.trades.length) { $("status").textContent = "NOTHING TO EXPORT"; return; }
+  s.exportedAt = new Date().toISOString(); put(s);
+  download("sandy-journal-" + today() + ".json", JSON.stringify(s, null, 1), "application/json");
+  const cols = ["id", "ticker", "side", "instrument", "option", "qty", "entry_date", "entry", "stop", "target", "setup", "conviction", "regime_at_entry", "ivr_at_entry", "exit_date", "exit", "reason", "followed_plan", "mistakes", "pnl_usd", "r", "mfe_r", "mae_r", "thesis", "lesson"];
+  const q = v => v == null ? "" : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  const rows = s.trades.filter(t => t.exit).map(t => [t.id, t.t, t.side === "S" ? "SHORT" : "LONG", t.inst === "O" ? "OPTION" : "STOCK", t.opt ? t.opt.exp + " " + t.opt.k + t.opt.cp : "", t.qty, t.date, t.entry, t.stop, t.target, t.setup, t.conv,
+    t.ctx && t.ctx.regime, t.ctx && t.ctx.ivr != null ? t.ctx.ivr.toFixed(0) : "", t.exit.date, t.exit.px, t.exit.why, t.exit.plan == null ? "" : t.exit.plan ? "yes" : "no", (t.exit.mistakes || []).join("; "),
+    ok(J.pnl(t, t.exit.px)) ? J.pnl(t, t.exit.px).toFixed(2) : "", ok(J.rOf(t, t.exit.px)) ? J.rOf(t, t.exit.px).toFixed(3) : "", t.track && ok(t.track.mfeR) ? t.track.mfeR.toFixed(3) : "", t.track && ok(t.track.maeR) ? t.track.maeR.toFixed(3) : "", t.thesis, t.exit.lesson].map(q).join(","));
+  if (rows.length) setTimeout(() => download("sandy-journal-closed-" + today() + ".csv", cols.join(",") + "\n" + rows.join("\n"), "text/csv"), 400);
+  $("status").textContent = "EXPORTED " + s.trades.length + " TRADES"; draw();
+};
+$("imp").onclick = () => $("impf").click();
+$("impf").onchange = async () => {
+  const f = $("impf").files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text()); if (!d || !Array.isArray(d.trades)) throw new Error("not a Sandy journal export");
+    const s = st(), have = new Set(s.trades.map(t => t.id)); let n = 0, bad = 0;
+    d.trades.forEach(t => { if (!t || !t.id || have.has(t.id)) return; if (J.validate(t).length) { bad++; return; } s.trades.push(t); n++; });
+    if (s.acct == null && ok(d.acct)) s.acct = d.acct;
+    put(s); $("status").textContent = "IMPORTED " + n + " TRADES" + (bad ? ", SKIPPED " + bad + " WITH ERRORS" : ""); draw(); refresh();
+  } catch (e) { $("status").textContent = "IMPORT FAILED: " + e.message.toUpperCase(); }
+  $("impf").value = "";
+};
+
+function src() {
+  $("src").innerHTML = "Quotes and earnings dates: " + A(SandyFund.SOURCE.url, "Finnhub") + ". Daily bars: " + A(SandyMkt.SOURCE.url, "Alpaca") + " SIP (all US exchanges, consolidated; up to 15 minutes ago). Option premiums: Alpaca indicative feed (15-minute delayed). " +
+    "Regime: Sandy's REGIME rules. IV rank: IVR. Trades are kept in this browser only.";
+}
+let REG = null, BUSY = false;
+async function refresh() {
+  if (BUSY || document.hidden) return; BUSY = true;
+  const open = st().trades.filter(t => !t.exit);
+  try {
+    if (open.length) { $("status").textContent = "UPDATING…"; await market(open); }
+    if (!REG || Date.now() - new Date(REG.at) > 15 * 60e3) SandyRegime.read().then(r => { REG = r; if (TAB === "OPEN" && OPENROW) draw(); }).catch(() => {});
+    $("status").textContent = open.length ? "UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
+  } catch (e) { $("status").textContent = e instanceof SandyMkt.NotSetUp ? "RELAY NOT SET UP" : e.message; }
+  BUSY = false;
+  if ((TAB === "OPEN") && !CLOSE) draw();
+}
+addEventListener("storage", e => { if (e.key === J.KEY && TAB !== "NEW" && !CLOSE) draw(); });
+const H0 = new URLSearchParams(location.hash.slice(1));
+if (H0.get("tab")) TAB = H0.get("tab").toUpperCase();
+draw(); refresh();
+setInterval(refresh, 60e3);
+</script>
+</body>
+</html>

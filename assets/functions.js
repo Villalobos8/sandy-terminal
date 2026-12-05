@@ -88,6 +88,10 @@
     { c: "IVR",    n: "IV rank and IV percentile: 30-day implied volatility against its last year, vs realised", g: "TRADE · RISK", st: "live", sec: true },
     { c: "BOOK",   n: "Portfolio net Greeks: holdings and option lines priced live, beta-weighted delta, IV rank", g: "TRADE · RISK", st: "live" },
     { c: "ALRT",   n: "Alerts: price, day move, IV rank, IV, earnings date (runs while Sandy is open)", g: "TRADE · RISK", st: "live" },
+    // Workflow
+    { c: "BRIEF",  n: "Daily briefing: regime, market, your book and journal, earnings and filings ahead, every figure sourced", g: "WORKFLOW", st: "live" },
+    { c: "JRNL",   n: "Trade journal: plan, auto-tracked stop/target and excursions, hit rate and expectancy review", g: "WORKFLOW", st: "live" },
+    { c: "ASK",    n: "Ask Sandy: plain-English questions over Sandy's data (screens on sector, IV rank, earnings, moves, valuation)", g: "WORKFLOW", st: "live" },
     // Needs paid data
     { c: "PEBD",   n: "P/E bands",                           g: "PAID DATA", st: "paid" },
     { c: "EEG",    n: "Estimate revisions over time",        g: "PAID DATA", st: "paid" },

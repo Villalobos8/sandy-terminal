@@ -310,6 +310,15 @@ const PRESETS = {
       { id: "chart", title: "CHART <" + x.lb + ">", src: chart(x.s), d: [4, 58, 8, 14] }
     ]; } },
 
+  // DESK: the daily workflow. The morning briefing (BRIEF), the trade journal (JRNL), questions over Sandy's data (ASK), alerts.
+  DESK: { label: "DESK", lead: "AMEX:SPY", noTop: true, lv: 1, panels: () => [
+      Object.assign(fnPanel("fn|BRIEF"), { d: [0, 0, 6, 38] }),
+      Object.assign(fnPanel("fn|JRNL"),  { d: [6, 0, 6, 20] }),
+      Object.assign(fnPanel("fn|ASK"),   { d: [6, 20, 6, 18] }),
+      Object.assign(fnPanel("fn|ALRT"),  { d: [0, 38, 6, 14] }),
+      Object.assign(fnPanel("fn|BOOK"),  { d: [6, 38, 6, 14] })
+    ] },
+
   FX: { label: "FX", lead: "FX_IDC:EURUSD", tech: "FX:EURUSD", side: ["CAPITALCOM:DXY", "DXY"],
     groups: [
       { name: "MAJORS", syms: [["FX_IDC:EURUSD", "EUR/USD"], ["FX_IDC:GBPUSD", "GBP/USD"], ["FX_IDC:USDJPY", "USD/JPY"], ["FX_IDC:USDCHF", "USD/CHF"],
@@ -1023,6 +1032,9 @@ const FN_PANELS = {
   IVR:  x => ({ title: "IVR <" + x.lb + "> · IV RANK AND PERCENTILE", src: BASE + "panels/ivr.html#s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [6, 16] }),
   BOOK: () => ({ title: "BOOK · PORTFOLIO NET GREEKS", src: BASE + "panels/book.html", s: [8, 18] }),
   ALRT: () => ({ title: "ALRT · ALERTS", src: BASE + "panels/alerts.html", s: [5, 16] }),
+  BRIEF: () => ({ title: "BRIEF · DAILY BRIEFING", src: BASE + "panels/brief.html", s: [7, 26] }),
+  JRNL: () => ({ title: "JRNL · TRADE JOURNAL", src: BASE + "panels/jrnl.html", s: [9, 20] }),
+  ASK:  () => ({ title: "ASK · ASK SANDY", src: BASE + "panels/ask.html", s: [8, 20] }),
   MRR:  () => ({ title: "MRR · US MOVERS",                   src: W("hotlists", { exchange: "US", dateRange: "1D", showChart: true, showSymbolLogo: true, showFloatingTooltip: false, largeChartUrl: "" }), s: [4, 14] })
 };
 function fnPanel(id) {
