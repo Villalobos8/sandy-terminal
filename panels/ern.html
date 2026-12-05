@@ -103,7 +103,10 @@ async function load() {
   // Report dates: SEC 8-K Item 2.02 (data job) first, Finnhub's calendar adds the ones it has (and the next one)
   const calRows = ((cal && cal.earningsCalendar) || []).filter(r => r.date);
   const by = {};
-  ((fil && fil.er) || []).forEach(([d, h]) => by[d] = { date: d, hour: h, via: "SEC" });
+  // SEC dates: the data job's latest (edgar/<T>.json) and its 5-year history with acceptance times (erhist.json; heavy
+  // filers such as banks keep only about a year in the first), over the last ~3 years shown here
+  const eh = await SandyData.json("erhist.json", 60).catch(() => null), cut3 = iso(new Date(Date.now() - 1100 * 864e5));
+  SandyEvt.reports(fil, [], iso(new Date()), eh && eh.er && eh.er[T]).filter(r => !r.excluded && r.date >= cut3).forEach(r => by[r.date] = { date: r.date, hour: r.hour, via: "SEC" });
   calRows.filter(r => r.epsActual != null).forEach(r => { if (!Object.keys(by).some(d => Math.abs(new Date(d) - new Date(r.date)) < 4 * 864e5)) by[r.date] = { date: r.date, hour: r.hour, via: "Finnhub" }; });
   const today = iso(new Date());
   const next = calRows.filter(r => r.epsActual == null && r.date >= today).sort((a, b) => a.date < b.date ? -1 : 1)[0];
