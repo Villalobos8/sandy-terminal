@@ -17,6 +17,5 @@ jobs:
         run: |
           mkdir -p out
           python .github/scripts/altdata.py out
-          python .github/scripts/altdata.py out
           python .github/probe/alt_report.py out
           cd out/alt && git init -q && git checkout -q -b alt-data-sample && git add -A && git -c user.name=probe -c user.email=actions@users.noreply.github.com commit -qm sample && git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" alt-data-sample

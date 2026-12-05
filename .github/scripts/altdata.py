@@ -165,6 +165,9 @@ def attention():
     old = load("attention.json") or {}
     last_day = TODAY - dt.timedelta(days=1)   # Wikimedia publishes a UTC day a few hours after it ends
     if old.get("asof") == last_day.isoformat() or (age_h(old) < 3 and old.get("asof")): return
+    try:   # is yesterday (UTC) published yet? One cheap request before ~1,000
+        if not pv("Apple_Inc.", "all-access", last_day, last_day): return log("attention: Wikimedia has not published %s yet" % last_day)
+    except Exception as e: return warn("attention: Wikimedia unavailable (%s)" % e)
     idx = (raw("edgar/index.json") or {}).get("companies") or {}
     sym = listed()
     universe = {t: int(v["cik"]) for t, v in idx.items() if sym.get(t, (0, 0, "EQ"))[2] != "ETF"}
@@ -183,32 +186,39 @@ def attention():
         a, d = pv(w["title"], "all-access", start, last_day), pv(w["title"], "desktop", start, last_day)
         allv = [a.get(k) for k in days]; desk = [d.get(k) for k in days]
         return t, allv, desk
-    rows, fails, n_ok = [], [], 0
+    rows, fails, n_ok, got = [], [], 0, []
     with cf.ThreadPoolExecutor(3) as ex:
-        for fut in cf.as_completed([ex.submit(one, t) for t in wmap]):
-            try: t, allv, desk = fut.result()
-            except Exception as e: fails.append("%s: %s" % (type(e).__name__, str(e)[:60])); continue
-            if sum(1 for x in allv if x) < 200: continue          # too little history to judge anything
-            n_ok += 1
-            mob = [None if a is None else a - (d or 0) for a, d in zip(allv, desk)]
-            save("wiki/%s.json" % t, {"t": t, "title": wmap[t]["title"], "qid": wmap[t]["qid"], "how": wmap[t]["how"],
-                                      "d0": start.isoformat(), "all": allv, "desk": desk, "fetched_at": STAMP})
-            i = len(allv) - 1
-            z, base = robust_z(allv, i); zd, _ = robust_z(desk, i); zm, _ = robust_z(mob, i)
-            z3 = max([robust_z(allv, k)[0] or -9 for k in (i - 1, i - 2)] + [-9])
-            if z is None: continue
-            v7 = [x for x in allv[-7:] if x is not None]; v90 = [x for x in allv[-97:-7] if x is not None]
-            trend = (sum(v7) / len(v7)) / (sum(v90) / len(v90)) if v7 and v90 and sum(v90) else None
-            # A renamed article restarts its history under the new title: a jump in the long-run level is a break, not news
-            h1 = sorted(x for x in allv[:90] if x is not None); h2 = sorted(x for x in allv[-90:] if x is not None)
-            brk = bool(h1 and h2 and h2[len(h2) // 2] > 8 * max(1, h1[len(h1) // 2]))
-            flags = []
-            if base < 100: flags.append("low traffic")
-            if brk: flags.append("history break (renamed article?)")
-            if z >= 3 and not (zd is not None and zm is not None and zd >= 2.5 and zm >= 2.5): flags.append("one channel only (possible automated traffic)")
-            rows.append([t, wmap[t]["title"], allv[i], round(base), round(allv[i] / base, 2) if base else None, round(z, 2),
-                         None if zd is None else round(zd, 2), None if zm is None else round(zm, 2), round(z3, 2),
-                         None if trend is None else round(trend, 2), flags])
+        futs = {ex.submit(one, t): t for t in wmap}
+        retry = []
+        for fut in cf.as_completed(futs):
+            try: got.append(fut.result())
+            except Exception: retry.append(futs[fut])
+    for t in retry:                                  # rate-limited ones again, one at a time, after a pause
+        time.sleep(2)
+        try: got.append(one(t))
+        except Exception as e: fails.append("%s %s: %s" % (t, type(e).__name__, str(e)[:60]))
+    for t, allv, desk in got:
+        if sum(1 for x in allv if x) < 200: continue          # too little history to judge anything
+        n_ok += 1
+        mob = [None if a is None else a - (d or 0) for a, d in zip(allv, desk)]
+        save("wiki/%s.json" % t, {"t": t, "title": wmap[t]["title"], "qid": wmap[t]["qid"], "how": wmap[t]["how"],
+                                  "d0": start.isoformat(), "all": allv, "desk": desk, "fetched_at": STAMP})
+        i = len(allv) - 1
+        z, base = robust_z(allv, i); zd, _ = robust_z(desk, i); zm, _ = robust_z(mob, i)
+        z3 = max([robust_z(allv, k)[0] or -9 for k in (i - 1, i - 2)] + [-9])
+        if z is None: continue
+        v7 = [x for x in allv[-7:] if x is not None]; v90 = [x for x in allv[-97:-7] if x is not None]
+        trend = (sum(v7) / len(v7)) / (sum(v90) / len(v90)) if v7 and v90 and sum(v90) else None
+        # A renamed article restarts its history under the new title: a jump in the long-run level is a break, not news
+        h1 = sorted(x for x in allv[:90] if x is not None); h2 = sorted(x for x in allv[-90:] if x is not None)
+        brk = bool(h1 and h2 and h2[len(h2) // 2] > 8 * max(1, h1[len(h1) // 2]))
+        flags = []
+        if base < 100: flags.append("low traffic")
+        if brk: flags.append("history break (renamed article?)")
+        if z >= 3 and not (zd is not None and zm is not None and zd >= 2.5 and zm >= 2.5): flags.append("one channel only (possible automated traffic)")
+        rows.append([t, wmap[t]["title"], allv[i], round(base), round(allv[i] / base, 2) if base else None, round(z, 2),
+                     None if zd is None else round(zd, 2), None if zm is None else round(zm, 2), round(z3, 2),
+                     None if trend is None else round(trend, 2), flags])
     if n_ok < 0.5 * len(wmap): return warn("attention: only %d of %d articles fetched (%s), keeping the last file" % (n_ok, len(wmap), fails[:2]))
     rows.sort(key=lambda r: -r[5])
     save("attention.json", {"fetched_at": STAMP, "asof": last_day.isoformat(),
