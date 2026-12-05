@@ -1,0 +1,105 @@
+{
+  "fetched_at": "2026-12-05T18:56:11Z",
+  "markets": [
+    {
+      "title": "Will Dejan Šoškić be the next Serbian Minister of Finance?",
+      "slug": "next-serbian-minister-of-finance",
+      "market_slug": "will-dejan-soskic-be-the-next-serbian-minister-of-finance",
+      "start": 0.5,
+      "last": 0.23,
+      "move": 0.21999999999999997,
+      "vol": 1035.6272410000001,
+      "places": []
+    },
+    {
+      "title": "Marine Le Pen French presidential odds leader on December 31?",
+      "slug": "french-presidential-odds-leader-on-december-31",
+      "market_slug": "marine-le-pen-french-presidential-odds-leader-on-december-31",
+      "start": 0.958,
+      "last": 0.774,
+      "move": 0.19299999999999995,
+      "vol": 2645.548098,
+      "places": []
+    },
+    {
+      "title": "Netanyahu out by December 13, 2026?",
+      "slug": "netanyahu-out-before-2027",
+      "market_slug": "netanyahu-out-by-december-13-2026",
+      "start": 0.605,
+      "last": 0.81,
+      "move": 0.18000000000000005,
+      "vol": 13135.943141,
+      "places": []
+    },
+    {
+      "title": "Will the Bank of Brazil decrease the target for the Selic rate by 25 bps at the April meeting?",
+      "slug": "bank-of-brazil-decision-in-april-2027",
+      "market_slug": "will-the-bank-of-brazil-decrease-the-target-for-the-selic-rate-by-25-bps-at-the-april-2027-meeting",
+      "start": 0.495,
+      "last": 0.4,
+      "move": 0.175,
+      "vol": 1241.200962,
+      "places": []
+    },
+    {
+      "title": "Will Liu Guozhong be the next member of China’s Politburo Standing Committee?",
+      "slug": "next-member-of-chinas-politburo-standing-committee-pbsc",
+      "market_slug": "will-liu-guozhong-be-the-next-member-of-chinas-politburo-standing-committee",
+      "start": 0.06,
+      "last": 0.339,
+      "move": 0.17350000000000002,
+      "vol": 1347.239227,
+      "places": []
+    },
+    {
+      "title": "Will the US Section 232 tariff rate on Canadian primary aluminum be >40-50% on December 31, 2027?",
+      "slug": "section-232-rate-on-canadian-primary-aluminum",
+      "market_slug": "section-232-rate-on-canadian-aluminum-end-of-2027-above-40-to-50",
+      "start": 0.38,
+      "last": 0.52,
+      "move": 0.14500000000000002,
+      "vol": 6055.551975,
+      "places": []
+    },
+    {
+      "title": "Supreme Court justice confirmed by December 31, 2027?",
+      "slug": "supreme-court-justice-confirmed-byptptpt",
+      "market_slug": "supreme-court-justice-confirmed-by-december-31-2027-copy",
+      "start": 0.36,
+      "last": 0.24,
+      "move": 0.145,
+      "vol": 1136.496846,
+      "places": []
+    },
+    {
+      "title": "Will Aaron Gunn win the next Conservative Party of British Columbia leadership election?",
+      "slug": "bc-conservative-party-leadership-election-winner-next",
+      "market_slug": "will-aaron-gunn-win-the-next-conservative-party-of-british-columbia-leadership-election",
+      "start": 0.135,
+      "last": 0.01,
+      "move": 0.12000000000000001,
+      "vol": 2241.4363570000005,
+      "places": []
+    },
+    {
+      "title": "Russia military action against an EU country by December 31, 2027?",
+      "slug": "russia-military-action-against-eu-country-byptptpt",
+      "market_slug": "russia-military-action-against-an-eu-country-by-december-31-2027",
+      "start": 0.56,
+      "last": 0.64,
+      "move": 0.12,
+      "vol": 5899.367488,
+      "places": []
+    },
+    {
+      "title": "Will Adama Barrow win the 2026 Gambian presidential election?",
+      "slug": "gambia-presidential-election-winner",
+      "market_slug": "will-adama-barrow-win-the-2026-gambian-presidential-election",
+      "start": 0.925,
+      "last": 0.84,
+      "move": 0.1050000000000001,
+      "vol": 10525.418513,
+      "places": []
+    }
+  ]
+}
