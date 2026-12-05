@@ -189,7 +189,9 @@ function drawGEX() {
     if (ok(g.flip)) parts.push((weakFlip ? "The flip at $" + num(g.flip) + " is weak (flat profile), treat it as a zone. " : "") +
       (g.flip > Sx ? "Above $" + num(g.flip) + " (" + spc(dFlip) + ") the book turns long gamma." : "Below $" + num(g.flip) + " (" + spc(dFlip) + ") the book turns short gamma."));
     if (g.callWall && g.putWall) parts.push("Walls: $" + num(g.putWall.k, 0) + " put support, $" + num(g.callWall.k, 0) + " call resistance.");
-    if (g.nextExp && g.nextExp.share > .25) parts.push(pc(g.nextExp.share, 0) + " of gamma expires " + day(g.nextExp.exp) + ": these levels weaken after it.");
+    // the expiry within 45 days that holds the most gamma: levels weaken after it
+    const big1 = g.byExp.filter(x => x.dte <= 45).sort((a, b) => b.abs - a.abs)[0];
+    if (big1 && big1.abs / g.abs > .2) parts.push(pc(big1.abs / g.abs, 0) + " of gamma expires " + day(big1.exp) + ": these levels weaken after it.");
     h += '<div class="read">' + parts.join(" ") + "</div>";
   }
   h += '<div class="grp">NET GEX vs SPOT · ±15% (each contract keeps its IV)</div>' + profileSVG(g, signed);
@@ -495,6 +497,7 @@ function drawOWN() {
 }
 
 // =========================================================================================== start
+addEventListener("hashchange", () => location.reload());   // a new function or security in the address: start over
 const LOADERS = { GEX: [gexTools, loadGEX, drawGEX, 5], FLOW: [flowTools, loadFLOW, drawFLOW, 5], SI: [null, loadSI, drawSI, 60], HDS: [null, loadOWN, drawOWN, 360] };
 const Lx = LOADERS[F] || LOADERS.GEX;
 if (Lx[0]) Lx[0]();

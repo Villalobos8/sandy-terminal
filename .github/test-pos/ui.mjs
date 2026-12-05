@@ -14,6 +14,7 @@ await pg.route("**/*", r => {
   return r.continue();
 });
 async function show(hash, done, wait = 120000) {
+  await pg.goto("about:blank");
   await pg.goto(SITE + "panels/pos.html#" + hash);
   try { await pg.waitForFunction(re => new RegExp(re).test((document.getElementById("status") || {}).textContent || ""), done, { timeout: wait }); } catch (e) { console.log("(timeout)"); }
   await pg.waitForTimeout(2500);
