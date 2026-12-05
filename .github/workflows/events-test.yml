@@ -19,9 +19,10 @@ jobs:
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
           EVENTS_FORCE: "1"
           EVENTS_BUDGET: "60"
+          EVENTS_DEBUG: "1"
         run: |
           mkdir -p out
           python .github/scripts/events.py out
-          jq '{fetched_at, search_hits, n: (.lockups|length), seen: (.seen|to_entries|map(.value)|group_by(.)|map({(.[0]): length})|add), lockups: [.lockups[] | {ticker, name, priced, days, others, expiry, early: (.early != null), filed, url}]}' out/events.json
+          jq '{fetched_at, search_hits, n: (.lockups|length), seen: (.seen|to_entries|map(.value[0])|group_by(.)|map({(.[0]): length})|add), lockups: [.lockups[] | {ticker, name, priced, days, others, expiry, early: (.early != null), filed, url}]}' out/events.json
       - uses: actions/upload-artifact@v4
         with: { name: events, path: out/events.json }

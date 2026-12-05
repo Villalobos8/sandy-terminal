@@ -88,6 +88,14 @@ def parse_prospectus(t):
             "early": early, "sym": sym.group(1) if sym else None}, None
 
 
+def debug(acc, url, why, t):
+    """Test runs only: print the passages the parser looked at, to tune it on real prospectuses."""
+    F.log("---- %s %s: %s" % (acc, url, why))
+    pats = {"no prospectus date": r"prospectus (is )?dated|date of this prospectus", "no lock-up length found": r"lock-?up",
+            "not an IPO (no 'no public market' statement)": r"public market"}
+    for s in sentences(t, pats.get(why, r"lock-?up"), 300)[:4]: F.log("   | " + s)
+
+
 def efts(q, forms, start, end, frm=0):
     url = "https://efts.sec.gov/LATEST/search-index?" + urllib.parse.urlencode({"q": q, "forms": forms, "dateRange": "custom", "startdt": start, "enddt": end, "from": frm})
     return json.loads(F.sec_get(url))
@@ -128,7 +136,9 @@ def lockups():
             F.warn("424B4 %s unreadable: %s" % (acc, e)); continue
         r, why = parse_prospectus(text_of(raw))
         if not r:
-            seen[acc] = why; dropped[why] = dropped.get(why, 0) + 1; continue
+            seen[acc] = [why, url]; dropped[why] = dropped.get(why, 0) + 1
+            if os.environ.get("EVENTS_DEBUG"): debug(acc, url, why, text_of(raw))
+            continue
         name = (src.get("display_names") or [""])[0]
         tick = re.search(r"\(([A-Z.\-]{1,6}(?:, [A-Z.\-]{1,6})*)\)\s+\(CIK", name)
         r.update({"acc": acc, "cik": cik, "filed": src.get("file_date"), "url": url,
@@ -136,7 +146,7 @@ def lockups():
                   "ticker": (tick.group(1).split(",")[0] if tick else None) or r.pop("sym", None),
                   "expiry": (dt.date.fromisoformat(r["priced"]) + dt.timedelta(days=r["days"])).isoformat()})
         r.pop("sym", None)
-        rows[acc] = r; seen[acc] = "ok"; kept += 1
+        rows[acc] = r; seen[acc] = ["ok", url]; kept += 1
     cut = (F.NOW - dt.timedelta(days=30)).strftime("%Y-%m-%d")
     out = sorted((r for r in rows.values() if r["expiry"] >= cut), key=lambda r: r["expiry"])
     F.save("events.json", {"fetched_at": F.STAMP, "source": "SEC EDGAR: 424B4 IPO prospectuses (full-text search), lock-up terms as written in each prospectus",
