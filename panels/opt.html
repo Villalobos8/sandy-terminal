@@ -61,13 +61,13 @@
 <script>
 // Sandy's options functions (build step 5), one page for all of them:
 //   opt.html#f=OMON&s=NASDAQ:AAPL&lb=AAPL US
-// OMON option chain monitor · OMST most active options · HVG historical vs implied volatility
+// OMON option chain monitor · OMST most active options · HVG historical vs implied volatility · IVS implied volatility surface
 // Data: SandyMkt (assets/sandymkt.js: Alpaca IEX + indicative options, 15-minute delayed, through Sandy's relay); risk-free rate from the FRED
 // curve (data/rates.json); dividend yield from Finnhub. Implied vols are solved from mid prices with Black-Scholes-Merton.
 const $ = id => document.getElementById(id);
 const H = new URLSearchParams(location.hash.slice(1));
 const F = (H.get("f") || "").toUpperCase(), S = (H.get("s") || "").toUpperCase(), LB = H.get("lb") || S.split(":").pop();
-const TITLES = { OMON: "OPTION MONITOR", OMST: "MOST ACTIVE OPTIONS", HVG: "HISTORICAL VS IMPLIED VOLATILITY" };
+const TITLES = { OMON: "OPTION MONITOR", OMST: "MOST ACTIVE OPTIONS", HVG: "HISTORICAL VS IMPLIED VOLATILITY", IVS: "IMPLIED VOLATILITY SURFACE" };
 $("brand").textContent = F || "OPT";
 $("name").textContent = "<" + LB + "> · " + (TITLES[F] || "");
 const M = SandyMkt;
@@ -253,8 +253,162 @@ async function HVG(t) {
   srcLine(px.length + " daily closes " + px[0].d + " → " + px[px.length - 1].d + " · " + curveNote() + " · Theory: " + CFA("Quantitative Methods; Derivatives"));
 }
 
+// =====================================================================================================
+// IVS: implied volatility surface (moneyness K/S × expiry) from the out-of-the-money side of each listed chain
+// =====================================================================================================
+async function IVS(t) {
+  const [exps, q] = await Promise.all([M.expirations(t), M.quote(t)]);
+  const live = exps.filter(e => M.yearFrac(e) * 365 >= 3);
+  if (!live.length) return note("No listed options for " + esc(LB) + ".");
+  const spot = q && q.px;
+  if (!spot) return note("No price for " + esc(LB) + " right now.");
+  // Up to 14 expiries: the nearest 8, then an even spread over the rest of the curve
+  const far = live.slice(8), step = far.length > 6 ? far.length / 6 : 1;
+  const use = live.slice(0, 8).concat(far.length > 6 ? [...Array(6)].map((_, i) => far[Math.min(far.length - 1, Math.round(i * step + step - 1))]) : far);
+  setStatus("LOADING " + use.length + " EXPIRIES");
+  const chains = await Promise.all(use.map(e => M.chain(t, e).catch(() => [])));
+  setStatus("");
+  let minOI = store.get("mt-ivs-oi", 10), span = store.get("mt-ivs-span", 0.3), mode = store.get("mt-ivs-view", "3D"), axis = store.get("mt-ivs-axis", "M");
+  let yaw = -0.6, pitch = 0.5;
+  $("tools").innerHTML = '<button data-v="3D">3D</button><button data-v="MAP">HEATMAP</button>' +
+    '<select id="oi">' + [0, 10, 100, 500].map(n => '<option value="' + n + '">OPEN INT. ≥ ' + n + "</option>").join("") + "</select>" +
+    '<select id="span">' + [0.2, 0.3, 0.4].map(n => '<option value="' + n + '">K/S ±' + n * 100 + "%</option>").join("") + "</select>" +
+    '<button data-a="M">K/S</button><button data-a="K">STRIKE</button>';
+  $("oi").value = String(minOI); $("span").value = String(span);
+  $("oi").onchange = () => { minOI = +$("oi").value; store.set("mt-ivs-oi", minOI); build(); };
+  $("span").onchange = () => { span = +$("span").value; store.set("mt-ivs-span", span); build(); };
+  $("tools").querySelectorAll("[data-v]").forEach(b => b.onclick = () => { mode = b.dataset.v; store.set("mt-ivs-view", mode); build(); });
+  $("tools").querySelectorAll("[data-a]").forEach(b => b.onclick = () => { axis = b.dataset.a; store.set("mt-ivs-axis", axis); build(); });
+
+  let G = null;   // { ms, rows: [{ exp, days, iv: [..] }], used, dropped, lo, hi }
+  function grid() {
+    const stepM = span <= 0.2 ? 0.025 : 0.05, ms = [];
+    for (let m = 1 - span; m <= 1 + span + 1e-9; m += stepM) ms.push(+m.toFixed(3));
+    let used = 0, dropped = 0;
+    const rows = use.map((e, i) => {
+      const T = M.yearFrac(e), r = rAt(T), F = spot * Math.exp((r - QDIV) * T), pts = [];
+      // Out-of-the-money side only: puts below the forward, calls above (the liquid side, and no early-exercise premium to speak of)
+      chains[i].forEach(o => {
+        if ((o.k < F ? "P" : "C") !== o.cp || o.k < spot * (1 - span - .05) || o.k > spot * (1 + span + .05)) return;
+        const v = M.ivOf(o, spot, T, r, QDIV);
+        if (o.oi < minOI || !(o.bid > 0) || !v || v > 4) { dropped++; return; }
+        used++; pts.push([o.k / spot, v, o]);
+      });
+      pts.sort((a, b) => a[0] - b[0]);
+      // Linear interpolation inside the quoted range only (no extrapolation past the last listed strike)
+      const iv = ms.map(m => {
+        if (pts.length < 2 || m < pts[0][0] || m > pts[pts.length - 1][0]) return null;
+        const j = pts.findIndex(p => p[0] >= m); if (j === 0) return pts[0][1];
+        const [a, va] = pts[j - 1], [b, vb] = pts[j]; return va + (vb - va) * (m - a) / ((b - a) || 1);
+      });
+      return { exp: e, days: Math.round(T * 365), iv, atm: M.atmIV(chains[i], spot, T, r, QDIV), n: pts.length };
+    }).filter(r => r.iv.filter(v => v != null).length >= 3);
+    const all = rows.flatMap(r => r.iv).filter(v => v != null);
+    return { ms, rows, used, dropped, lo: Math.min(...all), hi: Math.max(...all) };
+  }
+  const xl = m => axis === "K" ? num(spot * m, spot * m < 100 ? 1 : 0) : num(m * 100, 0) + "%";
+  // Colour scale: low IV blue-green, middle amber, high red
+  const col = (v, a = 1) => {
+    const u = Math.max(0, Math.min(1, (v - G.lo) / ((G.hi - G.lo) || 1))), stops = [[27, 79, 114], [62, 197, 156], [255, 159, 28], [255, 77, 77]];
+    const s = u * 3, i = Math.min(2, Math.floor(s)), f = s - i, c = stops[i].map((x, k) => Math.round(x + (stops[i + 1][k] - x) * f));
+    return "rgba(" + c.join(",") + "," + a + ")";
+  };
+
+  function build() {
+    $("tools").querySelectorAll("[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === mode));
+    $("tools").querySelectorAll("[data-a]").forEach(b => b.classList.toggle("on", b.dataset.a === axis));
+    G = grid();
+    if (G.rows.length < 2) return note("Not enough liquid strikes for a surface on " + esc(LB) + " with open interest ≥ " + minOI + ". Lower the open-interest filter or widen K/S.");
+    const front = G.rows[0], m30 = G.rows.find(r => r.days >= 25) || front, back = G.rows[G.rows.length - 1];
+    const at = (r, m) => { const j = G.ms.findIndex(x => Math.abs(x - m) < 1e-6); return j >= 0 ? r.iv[j] : null; };
+    const skew = at(m30, 0.9) != null && at(m30, 1.1) != null ? at(m30, 0.9) - at(m30, 1.1) : null;
+    let h = '<div class="tiles"><div class="tile hero"><i>' + esc(LB) + " SPOT</i><b>" + num(spot) + (q && ok(q.pct) ? ' <span class="' + (q.pct >= 0 ? "up" : "dn") + '">' + num(q.pct, 2) + "%</span>" : "") + "</b></div>" +
+      '<div class="tile"><i>ATM IV ' + front.days + "D</i><b>" + pc(front.atm, 1) + '</b></div><div class="tile"><i>ATM IV ' + back.days + "D</i><b>" + pc(back.atm, 1) + "</b></div>" +
+      '<div class="tile"><i>TERM SLOPE</i><b class="' + (back.atm > front.atm ? "" : "am") + '">' + (front.atm && back.atm ? (back.atm >= front.atm ? "+" : "") + num((back.atm - front.atm) * 100, 1) + " pts" : "—") + "</b></div>" +
+      '<div class="tile"><i>SKEW 90−110% ' + m30.days + "D</i><b>" + (skew != null ? (skew >= 0 ? "+" : "") + num(skew * 100, 1) + " pts" : "—") + "</b></div>" +
+      '<div class="tile"><i>QUOTES USED · DROPPED</i><b>' + G.used + " · " + G.dropped + "</b></div></div>";
+    if (mode === "3D") h += '<div style="position:relative"><canvas id="cv" style="display:block;width:100%;cursor:grab"></canvas></div>';
+    else h += '<table><tr><th class="l">EXPIRY</th><th>DAYS</th><th>ATM</th>' + G.ms.map(m => '<th class="c' + (Math.abs(m - 1) < 1e-6 ? " am" : "") + '">' + xl(m) + "</th>").join("") + "</tr>" +
+      G.rows.map(r => '<tr><td class="l">' + r.exp + "</td><td>" + r.days + "</td><td>" + pc(r.atm, 1) + "</td>" + r.iv.map((v, j) => v == null ? '<td class="c dim">·</td>' :
+        '<td class="c" style="background:' + col(v, .55) + ';color:#fff" data-tip="' + esc("<b>" + r.exp + " · K/S " + num(G.ms[j] * 100, 1) + "%</b><br>strike ≈ " + num(spot * G.ms[j]) + " · IV " + pc(v, 1)) + '">' + num(v * 100, 1) + "</td>").join("") + "</tr>").join("") + "</table>";
+    h += '<div class="note">Each row is one expiry; each column a strike as a share of spot (K/S). IV is solved from mid prices with Black-Scholes-Merton (' + BS73 + "), using puts below the forward and calls above it, " +
+      "then interpolated linearly between listed strikes (never past them). Quotes with open interest below " + minOI + ", no bid, or no solvable IV are dropped. Expiries are evenly spaced on the surface, not to scale in time. " +
+      "Skew = IV at 90% minus IV at 110% of spot; a positive term slope means longer options price more volatility. Drag the 3D view to turn it. <b>OMON</b> shows one expiry's chain, <b>HVG</b> compares with realised volatility.</div>";
+    view(h);
+    srcLine(curveNote() + " · Theory: " + BS73 + "; " + CFA("Derivatives, pricing and valuation of options"));
+    if (mode === "3D") draw3d();
+  }
+
+  function draw3d() {
+    const cv = $("cv"); if (!cv) return;
+    const Wd = Math.max(320, $("view").clientWidth - 2), Hd = Math.max(240, Math.min(520, Math.round(Wd * .62))), dpr = window.devicePixelRatio || 1;
+    cv.width = Wd * dpr; cv.height = Hd * dpr; cv.style.height = Hd + "px";
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Wd, Hd);
+    g.font = "10px " + getComputedStyle(document.body).fontFamily;
+    const nx = G.ms.length, nz = G.rows.length, lo = G.lo * .95, hi = G.hi * 1.02;
+    // World: x = moneyness (-1..1), z = expiry (-1 near .. 1 far), y = IV (0..1)
+    const P = (x, y, z) => {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const X = x * cy - z * sy, Z = x * sy + z * cy, Y = (y - .45) * 1.1;
+      const Y2 = Y * cp + Z * sp, Z2 = Z * cp - Y * sp, sc = Math.min(Wd, Hd * 1.5) * .23, d = 4 / (4 + Z2);
+      return [Wd / 2 + X * sc * d, Hd * .5 - Y2 * sc * d, Z2];
+    };
+    const wx = j => -1 + 2 * j / (nx - 1), wz = i => -1 + 2 * i / Math.max(1, nz - 1), wy = v => (v - lo) / ((hi - lo) || 1);
+    // Floor box and axes
+    g.strokeStyle = "#333"; g.lineWidth = 1;
+    const line = (a, b) => { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
+    [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]].forEach(([x1, z1, x2, z2]) => line(P(x1, 0, z1), P(x2, 0, z2)));
+    for (let k = 0; k <= 4; k++) { const y = k / 4; line(P(-1, y, 1), P(1, y, 1)); line(P(-1, y, 1), P(-1, y, -1)); }
+    line(P(-1, 0, 1), P(-1, 1, 1));
+    g.fillStyle = "#8a8a8a"; g.textAlign = "right";
+    for (let k = 0; k <= 4; k++) { const y = k / 4, p = P(-1, y, 1); g.fillText(num((lo + (hi - lo) * y) * 100, 0) + "%", p[0] - 4, p[1] + 3); }
+    g.textAlign = "center";
+    G.ms.forEach((m, j) => { if (j % Math.ceil(nx / 7) && j !== nx - 1) return; const p = P(wx(j), 0, -1); g.fillText(xl(m), p[0], p[1] + 13); });
+    G.rows.forEach((r, i) => { if (i % Math.ceil(nz / 6) && i !== nz - 1) return; const p = P(1, 0, wz(i)); g.textAlign = "left"; g.fillText(r.days + "D", p[0] + 6, p[1] + 3); });
+    g.textAlign = "center"; g.fillStyle = "#ff9f1c";
+    let p = P(0, 0, -1); g.fillText(axis === "K" ? "STRIKE" : "STRIKE / SPOT", p[0], p[1] + 25);
+    p = P(1.25, 0, 0); g.fillText("EXPIRY", p[0], p[1] + 14);
+    p = P(-1, 1.08, 1); g.fillText("IMPLIED VOL", p[0], p[1]);
+    // Surface: quads back to front
+    const quads = [];
+    for (let i = 0; i < nz - 1; i++) for (let j = 0; j < nx - 1; j++) {
+      const v = [G.rows[i].iv[j], G.rows[i].iv[j + 1], G.rows[i + 1].iv[j + 1], G.rows[i + 1].iv[j]];
+      if (v.some(x => x == null)) continue;
+      const c = [P(wx(j), wy(v[0]), wz(i)), P(wx(j + 1), wy(v[1]), wz(i)), P(wx(j + 1), wy(v[2]), wz(i + 1)), P(wx(j), wy(v[3]), wz(i + 1))];
+      quads.push({ c, d: c.reduce((s, q) => s + q[2], 0) / 4, v: (v[0] + v[1] + v[2] + v[3]) / 4 });
+    }
+    quads.sort((a, b) => b.d - a.d).forEach(qd => {
+      g.beginPath(); qd.c.forEach((q, k) => k ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath();
+      g.fillStyle = col(qd.v, .88); g.fill(); g.strokeStyle = "rgba(0,0,0,.55)"; g.stroke();
+    });
+    // ATM line
+    const jA = G.ms.findIndex(m => Math.abs(m - 1) < 1e-6);
+    if (jA >= 0) { g.strokeStyle = "#fff"; g.setLineDash([3, 3]); g.beginPath(); let on = false;
+      G.rows.forEach((r, i) => { const v = r.iv[jA]; if (v == null) { on = false; return; } const q = P(wx(jA), wy(v), wz(i)); on ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); on = true; });
+      g.stroke(); g.setLineDash([]); }
+    // Vertices for hover
+    cv._pts = []; G.rows.forEach((r, i) => r.iv.forEach((v, j) => { if (v != null) { const q = P(wx(j), wy(v), wz(i)); cv._pts.push([q[0], q[1], r, j, v]); } }));
+  }
+  // Drag to rotate, hover for values
+  let drag = null;
+  $("view").addEventListener("mousedown", e => { if (e.target.id === "cv") { drag = [e.clientX, e.clientY, yaw, pitch]; e.preventDefault(); } });
+  window.addEventListener("mouseup", () => drag = null);
+  window.addEventListener("mousemove", e => {
+    const cv = $("cv"); if (!cv) return;
+    if (drag) { yaw = drag[2] + (e.clientX - drag[0]) * .01; pitch = Math.max(.05, Math.min(1.45, drag[3] + (e.clientY - drag[1]) * .01)); draw3d(); return; }
+    if (e.target !== cv || !cv._pts) return;
+    const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+    let best = null, bd = 144; cv._pts.forEach(q => { const d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < bd) { bd = d; best = q; } });
+    if (!best) { tip.style.display = "none"; return; }
+    tip.innerHTML = "<b>" + best[2].exp + " · " + best[2].days + "D</b><br>K/S " + num(G.ms[best[3]] * 100, 1) + "% · strike ≈ " + num(spot * G.ms[best[3]]) + "<br>IV " + pc(best[4], 1);
+    tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px"; tip.style.top = (e.clientY + 14) + "px";
+  });
+  let rt = null; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => mode === "3D" && G && G.rows.length > 1 && draw3d(), 150); });
+  build();
+}
+
 // ---------- Start ----------
-const RUN = { OMON, OMST, HVG };
+const RUN = { OMON, OMST, HVG, IVS };
 (async function () {
   if (!RUN[F]) return note("Unknown function.");
   const t = S && usTicker(S);

@@ -74,6 +74,7 @@
     { c: "OMON",   n: "Option chain monitor with IV and smile (15-min delayed)", g: "OPTIONS", st: "live", sec: true },
     { c: "OMST",   n: "Most active options on an underlying", g: "OPTIONS", st: "live", sec: true },
     { c: "HVG",    n: "Historical vs implied volatility", g: "OPTIONS", st: "live", sec: true },
+    { c: "IVS",    n: "Implied volatility surface (strike/spot × expiry, 3D and heatmap)", g: "OPTIONS", st: "live", sec: true },
     { c: "OSA",    n: "Option scenario analysis (positions, Greeks, P&L grid)", g: "OPTIONS", st: "live" },
     // Needs paid data
     { c: "PEBD",   n: "P/E bands",                           g: "PAID DATA", st: "paid" },

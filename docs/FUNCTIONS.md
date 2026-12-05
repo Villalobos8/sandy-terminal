@@ -112,6 +112,7 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 | `OMON` | Option chain monitor | ✅ | `panels/opt.html`: calls │ strike │ puts for any listed expiry (bid, ask, last, volume, open interest, IV from the feed, else solved from the mid), ATM IV, expected move, put/call ratios, volatility smile. US listings, 15-minute delayed (Alpaca through the relay) |
 | `OMST` | Most active options | ✅ | The underlying's most traded contracts across its next 8 expiries, by volume, open interest or volume/OI |
 | `HVG` | Historical volatility | ✅ | Close-to-close realised vol over 10–252 days and Parkinson 20-day, 30-day history over 3 years with its percentile, ATM implied-vol term structure vs realised (#19, #20, #44) |
+| `IVS` | Implied volatility surface | ✅ | IV by strike/spot (K/S) and expiry over up to 14 expiries, out-of-the-money side of each chain, linear between listed strikes; 3D view (drag to turn) and heatmap; open-interest filter; ATM term slope and 90–110% skew |
 | `OSA` | Option scenario analysis | ✅ | A book of calls, puts and stock lines you enter (any underlying; spot and vol prefill for US listings): dollar delta, gamma, vega, theta, rho, spot × vol P&L grid now / +1D / +1W / +1M, P&L curve now and at first expiry. Full revaluation |
 | `OTD` | Futures options | ✗ | No free source |
 | `XLTP` / `XSTR` | Excel templates | ✗ | Not applicable |

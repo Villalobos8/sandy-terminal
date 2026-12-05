@@ -177,13 +177,14 @@ const PRESETS = {
       fp("HVG",  [0, 20, 4, 18]),    // realised vs implied volatility, term structure
       fp("OVME", [4, 20, 4, 18]),    // Black-Scholes price and Greeks
       fp("OMST", [8, 20, 4, 18]),    // most active contracts: volume, open interest, vol/OI
-      fp("OSA",  [0, 38, 6, 18]),    // positions, strategy Greeks, P&L grid
-      fp("EVT",  [6, 38, 3, 10]),    // earnings date and company events (IV crush risk)
-      fp("SURP", [6, 48, 3, 8]),     // past earnings surprises
-      { id: "calendar", title: "ECO CALENDAR", src: BASE + "widgets/calendar.html", d: [9, 38, 3, 12] },
-      { id: "vix",   title: "VIX", src: BASE + "widgets/mini-vix.html", d: [9, 50, 3, 6] },
-      { id: "news",  title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [0, 56, 6, 14] },
-      { id: "tech",  title: "TECHNICALS <" + x.lb + ">", src: techs(x.s), d: [6, 56, 6, 14] }
+      fp("IVS",  [0, 38, 7, 20]),    // implied volatility surface: strike/spot × expiry
+      fp("EVT",  [7, 38, 5, 10]),    // earnings date and company events (IV crush risk)
+      fp("SURP", [7, 48, 5, 10]),    // past earnings surprises
+      fp("OSA",  [0, 58, 7, 18]),    // positions, strategy Greeks, P&L grid
+      { id: "calendar", title: "ECO CALENDAR", src: BASE + "widgets/calendar.html", d: [7, 58, 5, 12] },
+      { id: "vix",   title: "VIX", src: BASE + "widgets/mini-vix.html", d: [7, 70, 5, 6] },
+      { id: "news",  title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [0, 76, 6, 14] },
+      { id: "tech",  title: "TECHNICALS <" + x.lb + ">", src: techs(x.s), d: [6, 76, 6, 14] }
     ]; } },
 
   INTEL: { label: "INTEL", panels: [
@@ -791,6 +792,7 @@ const FN_PANELS = {
   OMON: x => optPanel("OMON", x, "OPTION MONITOR", [8, 20]),
   OMST: x => optPanel("OMST", x, "MOST ACTIVE OPTIONS", [7, 16]),
   HVG:  x => optPanel("HVG", x, "HISTORICAL VOLATILITY", [6, 18]),
+  IVS:  x => optPanel("IVS", x, "VOLATILITY SURFACE", [7, 20]),
   CRP:  () => ({ title: "CRP · COUNTRY RISK PREMIUMS", src: BASE + "panels/macro.html#f=CRP", s: [8, 18] }),
   MEMB: () => ({ title: "MEMB · INDEX MEMBERS", src: BASE + "panels/macro.html#f=MEMB", s: [5, 18] }),
   ECST: () => ({ title: "ECST · ECONOMIC STATISTICS", src: BASE + "panels/macro.html#f=ECST", s: [7, 18] }),
