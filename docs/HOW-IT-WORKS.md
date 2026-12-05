@@ -6,7 +6,7 @@ Sandy is a static website: plain HTML, CSS and JavaScript, no build step, no ser
 flowchart LR
   subgraph GitHub
     main["main branch<br/>HTML · JS · CSS"] -->|GitHub Pages| site["villalobos8.github.io/sandy-terminal"]
-    job["Action: data-feeds.yml<br/>every 10 min"] -->|force-push| data["data branch<br/>pizza · breaking · polymarket · symbols · rates<br/>crp · macro · members · edgar/*.json"]
+    job["Action: data-feeds.yml<br/>every 10 min"] -->|force-push| data["data branch<br/>pizza · breaking · polymarket · symbols · rates<br/>crp · macro · members · edgar/*.json · events"]
   end
   PizzINT --> job
   Polymarket["Polymarket Gamma API"] --> job
@@ -77,6 +77,7 @@ Each panel is a standalone page you can also open on its own. They share `assets
 | `regime.html` | `REGIME`; signals, rules and FOMC / ECB dates live in `assets/sandyregime.js`, shared with BRIEF and JRNL so all three give the same verdict | 15 min |
 | `macro.html` | `#f=CRP` (`data/crp.json` + IMF figures from `data/macro.json`), `#f=MEMB` (`data/members.json`), `#f=ECST` (`data/macro.json`) | on open |
 | `des.html` | TradingView symbol-info, symbol-profile and financials widgets (via `widgets/w.html`); Finnhub `stock/profile2` + `stock/metric` for US listings, cached 30 min per tab | on open |
+| `evt.html` | Event edge from `#f=EPB&s=SYMBOL&lb=LABEL`, `#f=ERAD`, `#f=XCAL`: `assets/sandyevt.js` (SEC report dates from `data/edgar/<T>.json`, Finnhub calendar and consensus through the relay, Alpaca consolidated-tape bars and historical option bars, at most 3 Alpaca calls in flight, cached per tab), `assets/sandycal.js` (expiry, rebalance and holiday rules), `data/events.json` (lock-ups) | on open |
 | `help.html` | `assets/functions.js` (function catalogue, market codes, aliases); clicks run commands in the terminal | n/a |
 | `jrnl.html` | `JRNL` trade journal. Storage and arithmetic in `assets/sandyjournal.js` (R multiples, MFE / MAE, first stop or target touch, Wilson interval for hit rate, t interval for expectancy). Quote: Finnhub; path since entry: Alpaca **SIP** daily bars (consolidated, split-adjusted and raw to detect splits) via `SandyMkt.sip`; earnings: Finnhub calendar; context at entry: `SandyRegime.read()`, `SandyVol.rank()`. Arms ALRT price alerts at the stop and target | 60 s |
 | `brief.html` | `BRIEF` daily briefing: action list, REGIME verdict and signal changes since the last briefing, market and sector ETFs (SIP bars, move in σ of the last 60 days), your names (WATCH, OSA, JRNL) with earnings, implied move (ATM straddle, two-sided quotes only) and 3-day SEC filings, journal checks, new FRED prints, Treasury yields, next FOMC / ECB | 15 min |
