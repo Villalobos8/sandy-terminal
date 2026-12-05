@@ -102,14 +102,23 @@ def parse_prospectus(t):
     found, quote, insider, base = {}, {}, set(), {}
     for rx in (LEN, LEN2):
         for m in rx.finditer(t):
-            ctx = t[max(0, m.start() - 600):m.end() + 200].lower()
-            if not re.search(r"lock-?\s?up|market stand-?off", ctx): continue
+            # The sentence itself must be about a lock-up; Rule 144/701 waiting periods and a purchase agreement's own
+            # standstill (best-efforts offerings: "from the closing date (as defined in the Securities Purchase Agreement)")
+            # are not insiders' lock-ups
+            sent = t[max(t.rfind(". ", 0, m.start()), m.start() - 700):m.end() + 200]
+            sl = sent.lower()
+            if not re.search(r"lock-?\s?up|market stand-?off|agreed with the underwriters|agreements? with the (underwriters|representatives)", sl): continue
+            if re.search(r"rule (144|701)", t[max(t.rfind(". ", 0, m.start()), m.start() - 300):m.end() + 80], re.I): continue
+            if re.search(r"securities purchase agreement", t[m.end():m.end() + 160], re.I): continue
             v = m.group(1).lower(); d = int(v) if v.isdigit() else NUMS.get(v)
             if not d or d < 60 or d > 730: continue      # 25-30 days: prospectus delivery and the underwriters' option, not lock-ups
             found[d] = found.get(d, 0) + 1
             quote.setdefault(d, t[max(0, m.start() - 220):m.end() + 60].strip())
             if said_of_insiders(t, m): insider.add(d)
             if rx is LEN: base.setdefault(d, "prospectus" if re.search("prospectus|pricing", m.group(3), re.I) else "closing")
+    # "beginning 181 days after" (Shares eligible for future sale) is the day after a 180-day lock-up: the same stage
+    for d in list(found):
+        if d - 1 in found: found[d - 1] += found.pop(d); insider.discard(d)
     if not found: return None, "no lock-up length found"
     # Insiders' lock-ups are the ones that free shares: every length said of directors, officers or holders is a release
     # stage (some IPOs release in steps, e.g. 180 and 365 days); without such wording, the most frequent length alone.
