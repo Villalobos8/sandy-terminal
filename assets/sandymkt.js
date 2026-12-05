@@ -1,6 +1,6 @@
 // Sandy market data: daily price history, option expirations and option chains for US listings (build step 5).
 //
-//   SandyMkt.history("AAPL", 760)        → [{ d, o, h, l, c, v }…] oldest first (calendar days back)
+//   SandyMkt.history("AAPL", 760)        → [{ d, o, h, l, c, v }…] oldest first (calendar days back); 3rd argument { adj, feed }
 //   SandyMkt.expirations("AAPL")         → ["2026-12-18", …]
 //   SandyMkt.chain("AAPL", "2026-12-18") → [{ sym, k, cp: "C"|"P", bid, ask, last, vol, oi, exp, iv (feed, not used), qt (quote time, ms), par }…]
 //   SandyMkt.forward(chain, S, T, r, q) → the expiry's forward from put-call parity (S·e^((r−q)T) if none)
@@ -51,9 +51,12 @@
   // OCC symbol: ROOT + YYMMDD + C|P + strike × 1000 (8 digits)
   const occ = s => { const m = /^(.+?)(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/.exec(s || ""); return m ? { exp: "20" + m[2] + "-" + m[3] + "-" + m[4], cp: m[5], k: +m[6] / 1000 } : null; };
 
-  async function history(t, daysBack = 760) {
-    const start = new Date(Date.now() - daysBack * 864e5);
-    const bars = await pages("data/v2/stocks/" + sym(t) + "/bars?timeframe=1Day&adjustment=all&feed=iex&limit=10000&start=" + iso(start), "bars", 6 * 3600e3);
+  // opts.adj: "all" (default: splits and dividends, for returns) or "raw" (prices as traded: what option strikes refer to).
+  // opts.feed: "iex" (default) or "sip" (consolidated tape, from 2016; the free plan serves it up to 15 minutes ago).
+  async function history(t, daysBack = 760, opts = {}) {
+    const start = new Date(Date.now() - daysBack * 864e5), adj = opts.adj || "all", feed = opts.feed || "iex";
+    const end = feed === "sip" ? "&end=" + new Date(Math.floor((Date.now() - 16 * 60e3) / 900e3) * 900e3).toISOString() : "";
+    const bars = await pages("data/v2/stocks/" + sym(t) + "/bars?timeframe=1Day&adjustment=" + adj + "&feed=" + feed + "&limit=10000&start=" + iso(start) + end, "bars", 6 * 3600e3);
     return bars.map(x => ({ d: String(x.t).slice(0, 10), o: +x.o, h: +x.h, l: +x.l, c: +x.c, v: +x.v }))
       .filter(x => x.c > 0).sort((a, b) => a.d < b.d ? -1 : 1);
   }
