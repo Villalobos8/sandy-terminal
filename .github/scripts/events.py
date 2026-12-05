@@ -11,9 +11,12 @@ How a lock-up is found (and when it is dropped rather than guessed):
   1. EDGAR full-text search: 424B4 prospectuses of the last ~13 months that mention a lock-up and an initial public offering.
   2. The prospectus must say there has been no public market for the shares (an IPO, not a follow-on); blank-check
      companies (SPACs) are skipped: their founder-share lock-ups run to a business combination, not a date.
-  3. The prospectus date is read from its own text ("The date of this prospectus is …"); the lock-up length from sentences
-     that mention a lock-up and "N days after the date of this prospectus". The most frequent length wins; other lengths
-     found (e.g. a shorter one for some holders) are listed. No date or no length → not published.
+  3. The prospectus date is read from its own text ("The date of this prospectus is …", else the dealer-delivery line "Until
+     <date> (25 days after the date of this prospectus)"); the lock-up length from passages that mention a lock-up and
+     "N days after/following the date of this prospectus" (or the closing of the offering: then counted from the settlement
+     date) or "an N-day lock-up". Lengths under 60 days are ignored (25 and 30 days are the delivery period and the
+     underwriters' option). The insiders' length (said of directors, officers or holders) wins, else the most frequent one;
+     other lengths found (e.g. 90 days for the company itself) are listed. No date or no length → not published.
   4. Early-release wording (the lock-up can end sooner, often after an earnings release or above a share price) is flagged
      with its sentence, so the page can say the date shown is the latest it can be.
 """
@@ -47,45 +50,73 @@ def sentences(t, pat, width=420):
     return out
 
 
+DATE = r"(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2})\s*,?\s*(\d{4})"
+
+
 def parse_date(s):
-    m = re.search(r"(january|february|march|april|may|june|july|august|september|october|november|december)\s+(\d{1,2}),?\s+(\d{4})", s, re.I)
+    m = re.search(DATE, s, re.I)
     if not m: return None
     try: return dt.date(int(m.group(3)), MONTHS[m.group(1).lower()], int(m.group(2))).isoformat()
     except ValueError: return None
 
 
+def prospectus_date(t):
+    """The prospectus date as the prospectus states it; else from the dealer-delivery line ("Until <date> (25 days after
+    the date of this prospectus)"), which every IPO prospectus carries."""
+    m = re.search(r"the date of this prospectus is\s+" + DATE, t, re.I) or re.search(r"prospectus dated\s+" + DATE, t, re.I)
+    if m: return parse_date(m.group(0)), "stated"
+    m = re.search(r"until\s+" + DATE + r"\s*\(\s*(?:the\s+)?(\d{1,2})(?:th|st|nd|rd)?\s+days?\s+after\s+the\s+date\s+of\s+this\s+prospectus", t, re.I)
+    if m:
+        d = parse_date(m.group(0))
+        if d: return (dt.date.fromisoformat(d) - dt.timedelta(days=int(m.group(4)))).isoformat(), "from the dealer-delivery date"
+    return None, None
+
+
+NUM = r"(\d{2,3}|" + "|".join(sorted(NUMS, key=len, reverse=True)) + r")(?:\s*\(\d{2,3}\))?"
+# "<N> days ... after the date of this prospectus" (also "following", "from"; or after the closing/completion of the offering)
+LEN = re.compile(NUM + r"[\s-]+days?\b(?=([^.;]{0,140}?)\b(?:after|following|from|of)\s+(?:the\s+)?(date\s+of\s+(?:this|the\s+final)\s+prospectus|closing|completion|consummation|pricing))", re.I)   # lookahead: "90 days (for us) or 180 days (…) following" gives both
+# "a <N>-day lock-up period"
+LEN2 = re.compile(NUM + r"[\s-]+day\s+(?:lock-?\s?up|restricted|market\s+stand-?off)", re.I)
+INSIDERS = re.compile(r"officers|directors|holders|stockholders|shareholders|equityholders|security ?holders", re.I)
+
+
 def parse_prospectus(t):
-    """Text of a 424B4 → dict, or (None, reason) when it is not a usable IPO lock-up."""
+    """Text of a 424B4 → (dict, None), or (None, reason) when it is not a usable IPO lock-up."""
     low = t.lower()
     if "blank check" in low and "business combination" in low: return None, "blank-check company (SPAC)"
-    if not re.search(r"(prior to|before) (this|the) offering,? there (has|have) been no (established )?public (trading )?market", low) \
-       and not re.search(r"there is (currently )?no (established )?public (trading )?market for our", low):
+    if not re.search(r"(prior to|before|until) (this|the) offering,? there (has|have) been no (established )?public (trading )?market", low) \
+       and not re.search(r"there is (currently )?no (established )?public (trading )?market for (our|the)", low):
         return None, "not an IPO (no 'no public market' statement)"
-    dm = re.search(r"the date of this prospectus is\s+([a-z]+\s+\d{1,2},?\s+\d{4})", t, re.I) or re.search(r"prospectus dated\s+([a-z]+\s+\d{1,2},?\s+\d{4})", t, re.I)
-    pdate = parse_date(dm.group(1)) if dm else None
+    pdate, how = prospectus_date(t)
     if not pdate: return None, "no prospectus date"
-    num = r"(\d{2,3}|" + "|".join(sorted(NUMS, key=len, reverse=True)) + r")(?:\s*\(\d{2,3}\))?"
-    pat = r"(?:period of|ending|end of the|through|until|for)\s+(?:the\s+)?" + num + r"[\s-]+days?\s+(?:after|following|from)\s+the\s+date\s+of\s+(?:this|the\s+final)\s+prospectus"
-    found = {}
-    quote = {}
-    for m in re.finditer(pat, t, re.I):
-        ctx = t[max(0, m.start() - 600):m.end() + 200].lower()
-        if "lock-up" not in ctx and "lockup" not in ctx and "lock up" not in ctx: continue
-        v = m.group(1).lower()
-        d = int(v) if v.isdigit() else NUMS.get(v)
-        if not d or d < 30 or d > 730: continue
-        found[d] = found.get(d, 0) + 1
-        quote.setdefault(d, t[max(0, m.start() - 220):m.end() + 40].strip())
+    found, quote, insider, base = {}, {}, set(), {}
+    for rx in (LEN, LEN2):
+        for m in rx.finditer(t):
+            ctx = t[max(0, m.start() - 600):m.end() + 200].lower()
+            if not re.search(r"lock-?\s?up|market stand-?off", ctx): continue
+            v = m.group(1).lower(); d = int(v) if v.isdigit() else NUMS.get(v)
+            if not d or d < 60 or d > 730: continue      # 25-30 days: prospectus delivery and the underwriters' option, not lock-ups
+            found[d] = found.get(d, 0) + 1
+            quote.setdefault(d, t[max(0, m.start() - 220):m.end() + 60].strip())
+            if INSIDERS.search(t[max(0, m.start() - 400):m.end() + 100]): insider.add(d)
+            if rx is LEN: base.setdefault(d, "prospectus" if "prospectus" in m.group(3).lower() else "closing")
     if not found: return None, "no lock-up length found"
-    days = max(found, key=lambda d: (found[d], d))
+    # The insiders' lock-up is the one that frees shares: the longest length said of directors, officers or holders,
+    # else the most frequent one
+    days = max(insider) if insider else max(found, key=lambda d: (found[d], d))
+    start = dt.date.fromisoformat(pdate)
+    if base.get(days) == "closing":   # counted from the closing: settlement date "on or about <date>" when the prospectus gives it
+        m = re.search(r"on or about\s+" + DATE, t, re.I)
+        c = parse_date(m.group(0)) if m else None
+        if c and 0 <= (dt.date.fromisoformat(c) - start).days <= 7: start = dt.date.fromisoformat(c)
     early = None
     for s in sentences(t, r"(early release|released early|earlier of|shall terminate|will terminate|terminate early|closing price of our (common stock|class a common stock|ordinary shares|ads))", 500):
         sl = s.lower()
         if ("lock-up" in sl or "lockup" in sl or "restricted period" in sl) and ("earnings" in sl or "closing price" in sl or "trading day" in sl or "earlier of" in sl):
             early = s[:500]; break
     sym = re.search(r"under the (?:trading )?symbols? \"?([A-Z]{1,5}(?:\.[A-Z])?)\"?", t)
-    return {"priced": pdate, "days": days, "others": sorted(d for d in found if d != days), "quote": quote[days][:400],
-            "early": early, "sym": sym.group(1) if sym else None}, None
+    return {"priced": pdate, "date_how": how, "days": days, "from": base.get(days, "prospectus"), "start": start.isoformat(),
+            "others": sorted(d for d in found if d != days), "quote": quote[days][:400], "early": early, "sym": sym.group(1) if sym else None}, None
 
 
 def debug(acc, url, why, t):
@@ -144,7 +175,7 @@ def lockups():
         r.update({"acc": acc, "cik": cik, "filed": src.get("file_date"), "url": url,
                   "name": re.sub(r"\s+\(.*$", "", name).strip() or None,
                   "ticker": (tick.group(1).split(",")[0] if tick else None) or r.pop("sym", None),
-                  "expiry": (dt.date.fromisoformat(r["priced"]) + dt.timedelta(days=r["days"])).isoformat()})
+                  "expiry": (dt.date.fromisoformat(r.pop("start")) + dt.timedelta(days=r["days"])).isoformat()})
         r.pop("sym", None)
         rows[acc] = r; seen[acc] = ["ok", url]; kept += 1
     cut = (F.NOW - dt.timedelta(days=30)).strftime("%Y-%m-%d")

@@ -274,7 +274,7 @@ async function xcal() {
       let det = esc(e.note || ""), src = e.url ? A(e.url, esc(e.srcName || "rule")) : esc(e.srcName || "rule");
       if (e.k === "LOCKUP") {
         const l = e.t;
-        det = '<span class="amb">' + esc(l.ticker || l.name) + "</span> " + esc(l.name) + " · " + esc(l.days) + " days after the " + esc(l.priced) + " prospectus" + (l.early ? ' · <span class="amb" title="' + esc(l.early) + '">EARLY RELEASE TERMS</span>' : "") +
+        det = '<span class="amb">' + esc(l.ticker || l.name) + "</span> " + esc(l.name) + " · " + esc(l.days) + " days after the " + (l.from === "closing" ? "offering's closing (priced " + esc(l.priced) + ")" : esc(l.priced) + " prospectus") + (l.others && l.others.length ? ' <span class="dim">(also ' + l.others.map(esc).join(", ") + " days for some holders)</span>" : "") + (l.early ? ' · <span class="amb" title="' + esc(l.early) + '">EARLY RELEASE TERMS</span>' : "") +
           (l.shares ? ' · <span class="dim">' + esc(l.shares) + "</span>" : "");
         src = A(l.url, "SEC 424B4") + (l.quote ? ' <span class="dim" data-tip="' + esc(l.quote) + '">ⓘ</span>' : "");
       }
