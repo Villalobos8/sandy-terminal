@@ -5,9 +5,14 @@ on:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: '3.12' }
-      - run: pip install -q pypdf && python .github/probe/alt_probe.py
+      - run: pip install -q pypdf
+      - name: Run the alt-data feeds once against an empty output folder
+        run: |
+          mkdir -p out
+          python .github/scripts/altdata.py out
+          python .github/probe/alt_report.py out
