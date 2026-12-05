@@ -52,6 +52,7 @@
 <div id="view"></div>
 <div class="src" id="src"></div>
 
+<script src="../assets/relay.js"></script>
 <script>
 // Two sources:
 //  - with a free Finnhub key (saved from the watchlist panel): a table with EPS and revenue estimates;
@@ -60,7 +61,7 @@
 const FKEY = "mt-finnhub-key", WKEY = "mt-watch-v1";
 // Finnhub through Sandy's relay (a Cloudflare Worker that adds the key server-side), or directly with a
 // personal key if one is saved in WATCHLIST › EDIT.
-const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/";
+const RELAY = SANDY_RELAY;
 const fh = (path, k) => k && k !== "relay"
   ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
   : RELAY + path;

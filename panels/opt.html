@@ -55,6 +55,7 @@
 <div id="view"></div>
 <div class="src" id="src"></div>
 <div id="tip"></div>
+<script src="../assets/relay.js"></script>
 <script src="../assets/sandydata.js"></script>
 <script src="../assets/sandymkt.js"></script>
 <script>
@@ -101,7 +102,7 @@ let CURVE = null, QDIV = 0;
 async function inputs(t) {
   try { const d = await SandyData.json("rates.json", 60); CURVE = d && d.series; } catch (e) {}
   try {
-    const r = await fetch("https://sandy-finnhub.fabiovillalobos2005.workers.dev/stock/metric?symbol=" + encodeURIComponent(t) + "&metric=all");
+    const r = await fetch(SANDY_RELAY + "stock/metric?symbol=" + encodeURIComponent(t) + "&metric=all");
     const m = r.ok ? (await r.json()).metric || {} : {}; if (ok(m.currentDividendYieldTTM)) QDIV = m.currentDividendYieldTTM / 100;
   } catch (e) {}
 }

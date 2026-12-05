@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="color-scheme" content="dark">
 <title>Watchlist · Portfolio</title>
+<script src="../assets/relay.js"></script>
 <script src="../assets/symsearch.js"></script>
 <link rel="stylesheet" href="../assets/theme.css">
 <style>
@@ -79,7 +80,7 @@ const save = () => { if (!ls.set(KEY, state)) setStatus("NOT SAVED: BROWSER STOR
 const key = () => ls.get(FKEY, "") || "relay";   // the relay works without a personal key
 // Finnhub through Sandy's relay (a Cloudflare Worker that adds the key server-side), or directly with a
 // personal key if one is saved in WATCHLIST › EDIT.
-const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/";
+const RELAY = SANDY_RELAY;
 const fh = (path, k) => k && k !== "relay"
   ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
   : RELAY + path;

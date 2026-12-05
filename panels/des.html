@@ -51,6 +51,7 @@
 </div>
 <div class="src" id="src"></div>
 
+<script src="../assets/relay.js"></script>
 <script>
 // DES <security>: Bloomberg's company description page, built from free sources.
 //   des.html#s=NASDAQ:NVDA&lb=NVDA US
@@ -67,7 +68,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&am
 
 // ---------- Finnhub: US listings only on the free plan ----------
 const FKEY = "mt-finnhub-key";
-const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/";
+const RELAY = SANDY_RELAY;
 const fh = (path, k) => k && k !== "relay"
   ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
   : RELAY + path;

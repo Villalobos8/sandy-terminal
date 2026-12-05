@@ -76,6 +76,7 @@
 <div class="src" id="src"></div>
 <div id="tip"></div>
 
+<script src="../assets/relay.js"></script>
 <script src="../assets/sandydata.js"></script>
 <script src="../assets/sandymkt.js"></script>
 <script>
@@ -109,7 +110,7 @@ const setStatus = t => $("status").textContent = t;
 const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
 
 // ---------- Finnhub ----------
-const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/";
+const RELAY = SANDY_RELAY;
 const key = () => { try { return JSON.parse(localStorage.getItem("mt-finnhub-key")) || "relay"; } catch (e) { return "relay"; } };
 const url = (path, k) => k && k !== "relay"
   ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)

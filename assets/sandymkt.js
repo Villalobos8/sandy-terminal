@@ -11,7 +11,7 @@
 // /alpaca/data/<path> and /alpaca/paper/<path>, which adds the key server-side (Tier B in docs/DATA-SOURCES.md:
 // browser only, never published by the data job). Responses are cached per tab: history 6 hours, chains 5 minutes.
 (function (root) {
-  const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/alpaca/";
+  const RELAY = root.SANDY_RELAY + "alpaca/";   // address in assets/relay.js (load it first)
   const SOURCE = { name: "Alpaca", url: "https://alpaca.markets/", note: "IEX stock feed · indicative options, 15-minute delayed" };
   const mem = {};
   const ss = {

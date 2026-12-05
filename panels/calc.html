@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>Calculators</title>
 <link rel="stylesheet" href="../assets/theme.css">
+<script src="../assets/relay.js"></script>
 <script src="../assets/symsearch.js"></script>
 <script src="../assets/sandydata.js"></script>
 <script src="../assets/sandymkt.js"></script>
@@ -157,7 +158,7 @@ const FRED = id => A("https://fred.stlouisfed.org/series/" + id, "FRED " + id);
 const FH = A("https://finnhub.io/docs/api", "Finnhub");
 
 // ---------- Finnhub (same relay, cache and queue as panels/company.html) ----------
-const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/";
+const RELAY = SANDY_RELAY;
 const key = () => { try { return JSON.parse(localStorage.getItem("mt-finnhub-key")) || "relay"; } catch (e) { return "relay"; } };
 const url = (path, k) => k && k !== "relay"
   ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
