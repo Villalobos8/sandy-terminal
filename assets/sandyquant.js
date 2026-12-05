@@ -324,7 +324,8 @@
   // Short ATM straddle, one per monthly expiry: sold at the first date that expiry became the ~30-day one, at the call and put
   // closes, held to expiry and settled at the traded close on expiry day. raw: unadjusted bars (strikes are in traded prices).
   // A split inside the window (raw/adjusted ratio moves more than 20%) voids the trade. P&L in % of the stock price at entry.
-  function straddles(hist, raw, adj, react, haircut = 0) {
+  // reactD: the earnings reaction days as dates (raw and adjusted bars can start on different days, so not indices).
+  function straddles(hist, raw, adj, reactD, haircut = 0) {
     const rd = raw.map(b => b.d), ad = new Map(adj.map(b => [b.d, b.c])), seen = new Set(), out = [];
     const last = rd[rd.length - 1];
     for (const h of hist) {
@@ -335,7 +336,7 @@
       const r0 = raw[i0].c / ad.get(rd[i0]), r1 = raw[iE].c / ad.get(rd[iE]);
       if (!(r0 > 0 && r1 > 0) || Math.abs(r1 / r0 - 1) > 0.2) continue;
       const prem = h.cp * (1 - haircut), pay = Math.abs(raw[iE].c - h.k);
-      let earn = false; for (let j = i0 + 1; j <= iE; j++) if (react.has(j)) earn = true;
+      let earn = false; for (let j = i0 + 1; j <= iE; j++) if (reactD.has(rd[j])) earn = true;
       out.push({ d: h.d, e: h.e, k: h.k, s: raw[i0].c, prem, pay, pnl: (prem - pay) / raw[i0].c * 100, dte: Math.round((Date.parse(h.e) - Date.parse(h.d)) / 864e5), earn });
     }
     return out;

@@ -252,7 +252,8 @@ async function VRP() {
   const gAll = grp(done), gEx = erKnown ? grp(done.filter(r => !r.earn)) : null, gIn = erKnown ? grp(done.filter(r => r.earn)) : null;
   const terc = Q.vrpTerciles(done);
   const sigNow = ok(iv) ? iv - hv20 : null, bucket = terc && ok(sigNow) ? (sigNow <= terc.cuts[0] ? 0 : sigNow <= terc.cuts[1] ? 1 : 2) : null;
-  const tr = raw && raw.length ? Q.straddles(H0, raw, adj, react, 0) : [], trH = raw && raw.length ? Q.straddles(H0, raw, adj, react, 0.05) : [];
+  const reactD = new Set([...react].map(i => dates[i]));
+  const tr = raw && raw.length ? Q.straddles(H0, raw, adj, reactD, 0) : [], trH = raw && raw.length ? Q.straddles(H0, raw, adj, reactD, 0.05) : [];
   const stS = a => a.length ? { n: a.length, win: a.filter(x => x.pnl > 0).length / a.length, mean: Q.mean(a.map(x => x.pnl)), med: Q.median(a.map(x => x.pnl)), worst: Math.min(...a.map(x => x.pnl)), best: Math.max(...a.map(x => x.pnl)) } : null;
   const s0 = stS(tr), s1 = stS(trH), sEx = erKnown ? stS(tr.filter(x => !x.earn)) : null;
 
