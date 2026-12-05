@@ -21,7 +21,7 @@
   #view { flex:1; min-height:0; overflow:auto; display:flex; flex-wrap:wrap; align-content:flex-start; }
   #view::-webkit-scrollbar { width:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
   #plot { flex:1 1 340px; min-width:300px; max-width:620px; padding:4px; }
-  #tbl { flex:1 1 360px; min-width:340px; }
+  #tbl { flex:1 1 360px; min-width:340px; overflow-x:auto; }
   table { border-collapse:collapse; width:100%; }
   th { position:sticky; top:0; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
     text-align:right; padding:2px 6px; border-bottom:1px solid var(--line); white-space:nowrap; cursor:pointer; }
@@ -58,9 +58,9 @@
 <script>
 // RRG: relative rotation of the 11 S&P 500 sectors (Select Sector SPDR ETFs) against SPY.
 //   RS        = 100 × sector / SPY
-//   RS-RATIO  = 100 + z-score of RS over the last 14 periods        (above 100: outperforming its recent trend vs SPY)
-//   RS-MOM    = 100 + z-score of the 1-period change in RS-RATIO over 14 periods   (above 100: relative strength accelerating)
-//   both smoothed with a 3-period EMA. This is Sandy's own open approximation in the spirit of de Kempenaer's
+//   RS-RATIO  = 100 × EMA(RS, 10) / SMA(EMA(RS, 10), 26)      (above 100: relative strength above its half-year trend)
+//   RS-MOM    = 100 × RS-RATIO / SMA(RS-RATIO, 8), 3-period EMA   (above 100: relative strength accelerating)
+//   periods are weeks on WEEKLY, days on DAILY. This is Sandy's own open approximation in the spirit of de Kempenaer's
 //   Relative Rotation Graphs, not the licensed JdK formula, so positions differ from commercial RRG charts.
 // Quadrants clockwise: IMPROVING (top-left) → LEADING (top-right) → WEAKENING (bottom-right) → LAGGING (bottom-left).
 // Prices: Alpaca IEX daily bars through Sandy's relay (cached 6 hours); last price from the 60-second snapshot.
@@ -78,7 +78,7 @@ const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k));
 const SECTORS = [["XLK", "Technology", "#4ea1ff"], ["XLC", "Communication", "#b07cff"], ["XLY", "Cons. discretionary", "#ff7ab6"],
   ["XLF", "Financials", "#ffd166"], ["XLI", "Industrials", "#9aa5b1"], ["XLB", "Materials", "#c8a27a"], ["XLE", "Energy", "#ff8c42"],
   ["XLV", "Health care", "#2ec4b6"], ["XLP", "Cons. staples", "#8bd17c"], ["XLU", "Utilities", "#e9e46b"], ["XLRE", "Real estate", "#f28482"]];
-const BENCH = "SPY", N = 14, SM = 3;
+const BENCH = "SPY", FAST = 10, SLOW = 26, MOMN = 8, SM = 3;
 const Q = { LEADING: ["LEADING", "var(--up)"], WEAKENING: ["WEAKENING", "#e9c46a"], LAGGING: ["LAGGING", "var(--dn)"], IMPROVING: ["IMPROVING", "#4ea1ff"] };
 const quad = (x, y) => x >= 100 ? (y >= 100 ? Q.LEADING : Q.WEAKENING) : (y >= 100 ? Q.IMPROVING : Q.LAGGING);
 
@@ -101,18 +101,18 @@ $("view").addEventListener("mouseover", e => { const g = e.target.closest("[data
 
 // ---------- maths ----------
 const sma = (a, i, n) => { let s = 0; for (let k = i - n + 1; k <= i; k++) s += a[k]; return s / n; };
-const sdv = (a, i, n) => { const m = sma(a, i, n); let s = 0; for (let k = i - n + 1; k <= i; k++) s += (a[k] - m) ** 2; return Math.sqrt(s / (n - 1)); };
-const z = (a, n) => a.map((x, i) => { if (i < n - 1 || a.slice(i - n + 1, i + 1).some(v => !ok(v))) return null; const s = sdv(a, i, n); return s > 0 ? 100 + (x - sma(a, i, n)) / s : 100; });
 const ema = (a, n) => { const k = 2 / (n + 1); let p = null; return a.map(x => { if (!ok(x)) return p = null; p = p == null ? x : p + k * (x - p); return p; }); };
 const weekly = bars => { const out = []; let key = null;
   for (const b of bars) { const d = new Date(b.d + "T12:00:00Z"), mon = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10);
     if (mon === key) out[out.length - 1] = b; else { out.push(b); key = mon; } } return out; };
+const smaS = (a, n) => a.map((x, i) => i < n - 1 || a.slice(i - n + 1, i + 1).some(v => !ok(v)) ? null : sma(a, i, n));
 function rrg(sec, ben) {
   const bm = Object.fromEntries(ben.map(b => [b.d, b.c]));
   const rows = sec.filter(b => bm[b.d]).map(b => ({ d: b.d, rs: 100 * b.c / bm[b.d] }));
-  const ratio = ema(z(rows.map(r => r.rs), N), SM);
-  const roc = ratio.map((x, i) => i && ok(x) && ok(ratio[i - 1]) ? 100 * (x / ratio[i - 1] - 1) : null);
-  const mom = ema(z(roc, N), SM);
+  const e = ema(rows.map(r => r.rs), FAST), base = smaS(e, SLOW);
+  const ratio = e.map((x, i) => ok(x) && ok(base[i]) ? 100 * x / base[i] : null);
+  const rb = smaS(ratio, MOMN);
+  const mom = ema(ratio.map((x, i) => ok(x) && ok(rb[i]) ? 100 * x / rb[i] : null), SM);
   return rows.map((r, i) => ({ d: r.d, x: ratio[i], y: mom[i] })).filter(p => ok(p.x) && ok(p.y));
 }
 const at = (bars, cut) => { for (let i = bars.length - 1; i >= 0; i--) if (bars[i].d <= cut) return bars[i].c; return null; };
@@ -146,8 +146,9 @@ function draw() {
   // ---- plot ----
   const tails = rows.map(r => r.path.slice(-TAIL - 1));
   const all = tails.flat();
-  let span = Math.max(1.2, ...all.map(p => Math.max(Math.abs(p.x - 100), Math.abs(p.y - 100)))) * 1.12;
-  const S = 400, P = 26, sc = v => (v - 100) / span * (S / 2 - P), X = v => S / 2 + sc(v), Y = v => S / 2 - sc(v);
+  // each axis scaled to its own widest reading (momentum swings are smaller than ratio swings), centred on 100
+  const spX = Math.max(0.5, ...all.map(p => Math.abs(p.x - 100))) * 1.12, spY = Math.max(0.25, ...all.map(p => Math.abs(p.y - 100))) * 1.12;
+  const S = 400, P = 26, X = v => S / 2 + (v - 100) / spX * (S / 2 - P), Y = v => S / 2 - (v - 100) / spY * (S / 2 - P);
   let g = '<rect x="' + S / 2 + '" y="0" width="' + S / 2 + '" height="' + S / 2 + '" fill="rgba(46,189,133,.07)"/>' +
           '<rect x="' + S / 2 + '" y="' + S / 2 + '" width="' + S / 2 + '" height="' + S / 2 + '" fill="rgba(233,196,106,.06)"/>' +
           '<rect x="0" y="' + S / 2 + '" width="' + S / 2 + '" height="' + S / 2 + '" fill="rgba(242,54,69,.07)"/>' +
@@ -185,8 +186,8 @@ function draw() {
   hilite();
   const tm = DATA.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   $("status").textContent = (DATA.errs.length ? "PARTIAL: " + DATA.errs[0] + " · " : "") + "UPDATED " + tm + " · EVERY 5 MIN";
-  $("src").innerHTML = "Prices: " + A(SandyMkt.SOURCE.url, "Alpaca") + " IEX daily bars, last price every 5 min. RS-Ratio and RS-Momentum: z-scores over " + N +
-    " periods, " + SM + "-period EMA; Sandy's open approximation of " + A("https://www.relativerotationgraphs.com/", "Relative Rotation Graphs") + " (Julius de Kempenaer), not the licensed formula.";
+  $("src").innerHTML = "Prices: " + A(SandyMkt.SOURCE.url, "Alpaca") + " IEX daily bars, last price every 5 min. RS-Ratio: " + FAST + "-period EMA of relative strength against its " + SLOW + "-period average; RS-Momentum: RS-Ratio against its " + MOMN +
+    "-period average. Sandy's open approximation of " + A("https://www.relativerotationgraphs.com/", "Relative Rotation Graphs") + " (Julius de Kempenaer), not the licensed formula.";
 }
 function hilite() {
   document.querySelectorAll("g.sec").forEach(g => g.style.opacity = HL && g.dataset.tk !== HL ? .18 : 1);
