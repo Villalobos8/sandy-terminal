@@ -3,7 +3,7 @@
 //   SandyPos.load("SPY", { days: 1200, span: 1, r: 0.04 })  → the chain (default: every listed expiry, strikes 0 to 2× spot) with own IVs
 //   SandyPos.gex(book, { sign: "classic" | "unsigned" })     → GEX by strike and by expiry, the profile over spot, flip, walls
 //   SandyPos.flow(book, { minVol: 100 })                     → contracts by premium traded, unusual flags, call/put totals
-//   SandyPos.normalVol(book, contracts)                      → 20-session average daily volume of those contracts
+//   SandyPos.normalVol(book, contracts)                      → 20-session average daily volume of those contracts (up to 300)
 //   SandyPos.confirm(t, book, flagged)                       → next-day open-interest change of the contracts flagged earlier
 //
 // Data: Alpaca's indicative option feed (derived from OPRA; trades delayed 15 minutes, quotes modified) and its contracts list (open
@@ -240,9 +240,10 @@
 
   // 20-session average daily volume of some contracts (historical option bars, up to 100 symbols a call) → Map(sym → avg)
   async function normalVol(b, list, sessions = 20) {
-    const syms = [...new Set(list.map(x => x.sym))].slice(0, 100); if (!syms.length) return new Map();
+    const syms = [...new Set(list.map(x => x.sym))].slice(0, 300); if (!syms.length) return new Map();
     const end = b.session || iso(new Date()), start = iso(new Date(Date.parse(end + "T12:00:00Z") - Math.ceil(sessions * 1.6 + 5) * 864e5));
-    const bars = await M.optionBars(syms, start, end);
+    const bars = {};
+    for (let i = 0; i < syms.length; i += 100) Object.assign(bars, await M.optionBars(syms.slice(i, i + 100), start, end));
     const m = new Map();
     syms.forEach(s => {
       const prior = (bars[s] || []).filter(x => x.d < end).slice(-sessions);

@@ -278,9 +278,9 @@ async function loadFLOW() {
   setStatus("LOADING CHAIN…");
   try {
     FL.b = await P.load(T, { r: await rate() }); FL.normal = null; drawFLOW();
-    // 20-session normal volume of the 100 biggest contracts by premium (historical option bars, one call)
+    // 20-session normal volume of the 300 biggest contracts by premium (historical option bars, three calls)
     const f = P.flow(FL.b, { minVol: 100 });
-    FL.normal = await P.normalVol(FL.b, f.list.slice(0, 100)).catch(() => null);
+    FL.normal = await P.normalVol(FL.b, f.list.slice(0, 300)).catch(() => null);
     drawFLOW();
   } catch (e) { setStatus("ERROR"); note(failMsg(e)); }
 }
@@ -288,7 +288,7 @@ function drawFLOW() {
   const b = FL.b; if (!b) return;
   const f = P.flow(b, { minVol: FL.min }), N = FL.normal;
   f.list.forEach(x => { const n = N && N.get(x.sym); x.norm = n ? n.avg : null; x.xNorm = n && n.avg > 0 ? x.vol / n.avg : n && n.avg === 0 ? Infinity : null; x.deep = x.delta != null && Math.abs(x.delta) >= .9;
-    x.unusual = x.newMoney && !x.deep && (x.xNorm == null || x.xNorm >= 3); });
+    x.unusual = x.newMoney && !x.deep && x.prem >= 5e4 && x.xNorm != null && x.xNorm >= 3; });
   const rows = f.list.filter(x => (FL.itm || !x.deep) && (FL.all || x.unusual));
   const unusual = f.list.filter(x => x.unusual), ut = { c: 0, p: 0 };
   unusual.forEach(x => ut[x.cp === "C" ? "c" : "p"] += x.prem);
@@ -303,10 +303,11 @@ function drawFLOW() {
     tile("PUT PREMIUM", big(tot.pPrem)) +
     tile("PUT/CALL PREMIUM", num(tot.pcPrem), "", false, tot.pcPrem > 1.2 ? "dn" : tot.pcPrem < .8 ? "up" : "") +
     tile("PUT/CALL VOLUME", num(tot.pcVol)) +
-    tile("UNUSUAL", unusual.length + " <small>contracts</small>", "Volume above open interest, ≥ 3× the contract's 20-session average when known, not deep in the money") +
+    tile("UNUSUAL", N ? unusual.length + " <small>contracts</small>" : "…", "Volume above open interest, ≥ 3× the contract's own 20-session average, ≥ $50K premium, not deep in the money") +
     tile("UNUSUAL CALLS $", big(ut.c), "", false, "up") + tile("UNUSUAL PUTS $", big(ut.p), "", false, "dn") + "</div>";
   // Read
-  if (unusual.length) {
+  if (!N) h += '<div class="read">Loading each contract\'s normal volume (20 sessions of history) before flagging anything…</div>';
+  else if (unusual.length) {
     const lead = unusual[0], skew = ut.c + ut.p > 0 ? ut.c / (ut.c + ut.p) : null;
     h += '<div class="read"><b>' + unusual.length + " unusual contract" + (unusual.length > 1 ? "s" : "") + "</b>, " + big(ut.c + ut.p) + " premium, " +
       (skew >= .65 ? "mostly calls (" + pc(skew, 0) + ")" : skew <= .35 ? "mostly puts (" + pc(1 - skew, 0) + ")" : "mixed calls and puts") +
@@ -330,7 +331,7 @@ function drawFLOW() {
       conf.slice(0, 40).map(c => { const o = M.occ(c.sym) || {}; return '<tr><td class="l">' + o.exp + " " + o.k + " " + (o.cp === "C" ? "CALL" : "PUT") + '</td><td class="l">' + c.session + "</td><td>" + int(c.vol) + "</td><td>" + int(c.oi0) + "</td><td>" + int(c.oi1) +
         '</td><td class="' + cls(c.chg) + '">' + (c.chg > 0 ? "+" : "") + int(c.chg) + "</td><td>" + pc(c.chg / c.vol, 0) + "</td></tr>"; }).join("") + "</table>";
   }
-  h += '<div class="note"><b>What counts as unusual.</b> More contracts traded than were open at the previous close (so it cannot all be holders closing), at least 3× the contract\'s own 20-session average volume when that history is loaded, ' +
+  h += '<div class="note"><b>What counts as unusual.</b> More contracts traded than were open at the previous close (so it cannot all be holders closing), at least 3× the contract\'s own 20-session average volume (checked for the 300 contracts with the most premium), at least $50K of premium, ' +
     "and not deep in the money (|delta| ≥ 0.9 trades are mostly stock replacement, dividend or financing). Premium = volume × volume-weighted price × 100. " +
     "<b>Limits.</b> Free data has no trade-by-trade side, so a large call print can be a buyer or a seller (or one leg of a spread); open interest the next morning tells whether it stayed open (table above, from the second day you load the ticker). " +
     "Volume and open interest match a second public source (checked on NVDA, 5 Dec 2026: OI identical, volume within 0.02%). Option trades are 15 minutes delayed; open interest is " + (b.oiDate ? "as of " + day(b.oiDate) + " close" : "the latest published") + ".</div>";
@@ -371,7 +372,8 @@ function drawSI() {
     const L = st.last, tile = (lab, val, t, hero, c) => '<div class="tile' + (hero ? " hero" : "") + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + "><i>" + lab + '</i><b class="' + (c || "") + '">' + val + "</b></div>";
     h += '<div class="tiles">' +
       tile("SHORT INTEREST", shr(L[1]) + " <small>sh</small>", "Shares sold short and not yet covered, settlement " + L[0] + (L[4] ? " (revised)" : ""), true) +
-      tile("% OF SHARES OUT", pc(st.pct, 2), "Short interest / shares outstanding (SEC cover page, " + (x.so_d || "—") + "). Float is smaller, so % of float is higher", false, st.pct > .1 ? "dn" : "") +
+      tile("% OF SHARES OUT", pc(st.pct, 2), x.so ? "Short interest / shares outstanding (SEC cover page, " + (x.so_d || "—") + "). Float is smaller, so % of float is higher" :
+        "Not shown: the SEC share count is " + (x.so_why === "multi-class" ? "for one of several share classes" : x.so_why === "stale" ? "more than 15 months old" : "missing or a placeholder"), false, st.pct > .1 ? "dn" : "") +
       tile("DAYS TO COVER", num(st.dtc, 1), "Short interest / average daily volume (FINRA)", false, st.dtc > 5 ? "dn" : "") +
       tile("CHANGE", spc(st.chg), "Against the previous settlement (" + (st.prev ? st.prev[0] : "—") + ")", false, cls(-st.chg)) +
       tile("1Y RANK", ok(st.rank) ? num(st.rank * 100, 0) + "<small> / 100</small>" : "—", "Where this short interest sits among the last year's readings") +
@@ -381,9 +383,10 @@ function drawSI() {
       tile("LAST FAILS", st.fl ? shr(st.fl[1]) + " <small>" + st.fl[0].slice(5) + "</small>" : "—", "Fails-to-deliver at that settlement date (SEC)") +
       tile("MAX FAILS", st.fmax ? big(st.fmax[1] * (st.fmax[2] || 0)) + " <small>" + st.fmax[0].slice(5) + "</small>" : "—", st.fmax ? shr(st.fmax[1]) + " shares × $" + num(st.fmax[2]) : "") + "</div>";
     const parts = [];
-    parts.push("<b>" + pc(st.pct, 1) + " of shares outstanding</b> short, " + num(st.dtc, 1) + " days to cover, " + (ok(st.chg) ? (st.chg >= 0 ? "up " : "down ") + pc(Math.abs(st.chg), 1) + " since the last count." : "."));
-    if (st.pct > .15 && st.dtc > 5) parts.push("Crowded short: a positive surprise can force covering (squeeze risk).");
-    else if (st.pct < .02) parts.push("Small short base: little covering fuel.");
+    parts.push((ok(st.pct) ? "<b>" + pc(st.pct, 1) + " of shares outstanding</b> short, " : "<b>" + shr(L[1]) + " shares</b> short, ") + num(st.dtc, 1) + " days to cover" +
+      (ok(st.chg) ? ", " + (st.chg >= 0 ? "up " : "down ") + pc(Math.abs(st.chg), 1) + " since the last count." : "."));
+    if ((st.pct > .15 || !ok(st.pct)) && st.dtc > 5 && (st.pct > .15 || st.dtc > 8)) parts.push("Crowded short: a positive surprise can force covering (squeeze risk).");
+    else if (ok(st.pct) && st.pct < .02 && st.dtc < 2) parts.push("Small short base: little covering fuel.");
     if (st.run >= 5) parts.push('<span class="dn">Fails have met the Reg SHO threshold size test for ' + st.run + " settlement days in a row (≥10,000 shares and ≥0.5% of shares outstanding).</span>");
     h += '<div class="read">' + parts.join(" ") + "</div>";
     h += '<div class="grp">SHORT INTEREST · ONE YEAR · bars = % of shares outstanding · line = days to cover</div>' + siSVG(x.si, st.so);
@@ -392,7 +395,8 @@ function drawSI() {
       st.ftd.slice().sort((a, b) => b[1] - a[1]).slice(0, 8).map(r => '<tr><td class="l">' + r[0] + "</td><td>" + int(r[1]) + "</td><td>" + num(r[2]) + "</td><td>" + big(r[1] * (r[2] || 0)) + "</td><td>" + (st.so ? pc(r[1] / st.so, 3) : "—") + "</td></tr>").join("") + "</table>";
   }
   // Universe ranking
-  const rows = Object.entries(all).map(([t, v]) => { const s = siStats(v); return s ? { t, ...s } : null; }).filter(r => r && ok(r.pct));
+  // ranking: stocks with a trustworthy share count, and under 100% short (ETFs can exceed it through creations, which is not crowding)
+  const rows = Object.entries(all).map(([t, v]) => { const s = siStats(v); return s ? { t, ...s } : null; }).filter(r => r && ok(r.pct) && r.pct < 1);
   const keys = { pct: r => r.pct, dtc: r => r.dtc || 0, chg: r => r.chg || 0, ftd: r => r.fmax && r.so ? r.fmax[1] / r.so : 0 };
   rows.sort((a, b) => keys[SIX.sort](b) - keys[SIX.sort](a));
   const th = (k, lab, t) => '<th class="s' + (SIX.sort === k ? " on" : "") + '" data-sort="' + k + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + ">" + lab + "</th>";
@@ -459,6 +463,7 @@ function drawOWN() {
     (m.left_prev ? ", " + int(m.left_prev) + " left" : "") + "). Changes below compare only managers read in both quarters, so they stay like-for-like, but totals are incomplete.</div>";
   if (T && !x) h += '<div class="warnbox">' + esc(T) + " is not covered (13F coverage needs the stock's CUSIP from the S&P 500 or Nasdaq-100 holdings files).</div>";
   if (x) {
+    if (x.suspect) h += '<div class="warnbox">Holder counts moved by more than half among the same managers: the security most likely changed CUSIP (merger, spin-off, new holding company) or is newly listed. Quarter-on-quarter changes are not meaningful here.</div>';
     const st = ownStats(x), tile = (lab, val, t, hero, c) => '<div class="tile' + (hero ? " hero" : "") + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + "><i>" + lab + '</i><b class="' + (c || "") + '">' + val + "</b></div>";
     h += '<div class="tiles">' +
       tile("13F HOLDERS", int(st.holders), "Managers reporting a long share position at " + m.period, true) +
@@ -466,7 +471,7 @@ function drawOWN() {
       tile("SHARES CHANGE", spc(st.ds), "Same managers: total shares now vs " + qLab(m.prev), false, cls(st.ds)) +
       tile("NEW POSITIONS", int(st.nw), "Managers that did not hold it last quarter", false, "up") +
       tile("CLOSED", int(st.closed), "Managers that sold out", false, "dn") +
-      tile("13F SHARE OF STOCK", pc(st.held, 1), "Shares reported by 13F managers / shares outstanding. Over 100% can happen: double counting between parents and subsidiaries, lent shares") +
+      tile("13F SHARE OF STOCK", x.so ? pc(st.held, 1) : "—", "Shares reported by 13F managers / shares outstanding. Over 100% can happen: double counting between parents and subsidiaries, lent shares") +
       tile("VALUE", big(st.value), "Market value reported at quarter end") + tile("QUARTER", qLab(m.period), "Holdings as of " + m.period + ", filed up to 45 days later") + "</div>";
     const parts = ["<b>" + int(st.holders) + " managers</b> held it at " + qLab(m.period) + "."];
     if (ok(st.dh)) parts.push("Like-for-like holders " + (st.dh >= 0 ? "up " : "down ") + pc(Math.abs(st.dh), 1) + " and shares " + (st.ds >= 0 ? "up " : "down ") + pc(Math.abs(st.ds), 1) + ": " +
@@ -479,7 +484,7 @@ function drawOWN() {
     if (x.buy.length) h += tbl("BIGGEST BUYERS · same managers vs " + qLab(m.prev), x.buy);
     if (x.sell.length) h += tbl("BIGGEST SELLERS", x.sell);
   }
-  const rows = Object.entries(all).map(([t, v]) => ({ t, ...ownStats(v) })).filter(r => ok(r.dh) && r.same[1] >= 50);
+  const rows = Object.entries(all).filter(([, v]) => !v.suspect).map(([t, v]) => ({ t, ...ownStats(v) })).filter(r => ok(r.dh) && r.same[1] >= 50);
   const keys = { dh: r => r.dh, ds: r => r.ds, ndh: r => -r.dh, nds: r => -r.ds, held: r => r.held || 0 };
   rows.sort((a, b) => keys[OW.sort](b) - keys[OW.sort](a));
   const th = (k, lab) => '<th class="s' + (OW.sort === k ? " on" : "") + '" data-sort="' + k + '">' + lab + "</th>";

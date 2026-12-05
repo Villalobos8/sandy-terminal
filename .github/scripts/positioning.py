@@ -14,7 +14,7 @@ Sources and terms (docs/DATA-SOURCES.md):
     send a User-Agent with a contact address (SEC_CONTACT secret) and to stay under 10 requests a second.
 Run: python .github/scripts/positioning.py <out dir> <data branch checkout>
 """
-import csv, datetime as dt, gzip, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
+import csv, datetime as dt, gzip, html, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "pos"
 DATA = sys.argv[2] if len(sys.argv) > 2 else "data"          # checkout of the "data" branch (members.json, edgar/*.json)
@@ -85,10 +85,20 @@ def universe():
         with open("terminal.html") as f: html = f.read()
         for t in re.findall(r'"(?:NASDAQ|NYSE|AMEX|CBOE):([A-Z][A-Z._]{0,6})"', html): u.setdefault(t.replace("_", "."), {}).setdefault("cusip", None)
     except Exception: pass
+    # Shares outstanding (SEC cover page), kept only when it can be trusted for one ticker: dated within 15 months, and the
+    # company has one covered share class (a cover page of a multi-class company such as FOX/FOXA or GOOG/GOOGL gives one
+    # class's count, or 1 as a placeholder, which would make "% of shares outstanding" meaningless).
+    ciks, cut = {}, (NOW - dt.timedelta(days=450)).strftime("%Y-%m-%d")
     for t, x in u.items():
         e = load(os.path.join("edgar", t + ".json"), None, DATA) or {}
+        if e.get("cik"): ciks.setdefault(e["cik"], []).append(t)
         so = (((e.get("f") or {}).get("SharesOutstanding") or {}).get("i") or [])
         if so: x["so_d"], x["so"] = so[-1][0], so[-1][1]
+    for c, ts in ciks.items():
+        for t in ts:
+            x = u[t]
+            why = "multi-class" if len(ts) > 1 else "stale" if x.get("so_d", "") < cut else "too small" if (x.get("so") or 0) < 1e5 else None
+            if why and x.get("so") is not None: x["so"], x["so_why"] = None, why
     return u
 
 # ------------------------------------------------------------------------------------------------ FINRA short interest
@@ -306,6 +316,7 @@ def crawl(periods, want, deadline):
             at = (re.search(r"<(?:\w+:)?amendmentType>\s*([^<]+?)\s*<", txt) or [None, ""])[1].upper()
             amend = "NEW HOLDINGS" if "NEW" in at else "RESTATEMENT"
         mgr = (re.search(r"<(?:\w+:)?filingManager>.*?<(?:\w+:)?name>\s*([^<]+?)\s*<", txt, re.S) or [None, name])[1]
+        mgr = html.unescape(mgr)
         acc = path.rsplit("/", 1)[-1][:-4]
         merge_filer(Qs[pd], cik, mgr, acc, filed, parse_info(txt, want), amend)
         n += 1
@@ -335,7 +346,7 @@ def own13f(u, deadline):
         rows = []
         for k in set(same_c) | set(same_p):
             a, b = same_c.get(k, [0, 0])[0], same_p.get(k, [0, 0])[0]
-            if a != b: rows.append([cur["filers"][k][0], k, a, a - b])
+            if a != b: rows.append([html.unescape(cur["filers"][k][0]), k, a, a - b])
         top = sorted(hc.items(), key=lambda kv: -kv[1][0])[:12]
         out[t] = {
             "q": [len(hc), sum(v[0] for v in hc.values()), sum(v[1] for v in hc.values())],
@@ -343,8 +354,11 @@ def own13f(u, deadline):
             # same filers in both quarters: holders, shares, new and closed positions
             "same": [len(same_c), len(same_p), sum(v[0] for v in same_c.values()), sum(v[0] for v in same_p.values()),
                      len(set(same_c) - set(same_p)), len(set(same_p) - set(same_c))],
-            "so": so, "so_d": u[t].get("so_d"),
-            "top": [[cur["filers"][k][0], k, v[0], v[0] - (hp.get(k, [0])[0] if k in both else 0) if k in both else None] for k, v in top],
+            "so": so, "so_d": u[t].get("so_d"), "so_why": u[t].get("so_why"),
+            # holder counts that move by more than half among the same managers mean a CUSIP change (spin-off, merger,
+            # re-domiciling) or a gap, not trading: flagged and left out of rankings
+            "suspect": bool(same_c and same_p and not (0.5 <= len(same_c) / len(same_p) <= 2)) or bool(same_c) != bool(same_p),
+            "top": [[html.unescape(cur["filers"][k][0]), k, v[0], v[0] - (hp.get(k, [0])[0] if k in both else 0) if k in both else None] for k, v in top],
             "buy": sorted([r for r in rows if r[3] > 0], key=lambda r: -r[3])[:8],
             "sell": sorted([r for r in rows if r[3] < 0], key=lambda r: r[3])[:8],
         }
@@ -378,7 +392,7 @@ if __name__ == "__main__":
     for k, x in u.items():
         old = prev.get(k) or {}
         t[k] = {"si": si[k] if si is not None else old.get("si", []), "sv": sv[k] if sv is not None else old.get("sv", []),
-                "ftd": ftd[k] if ftd is not None else old.get("ftd", []), "so": x.get("so"), "so_d": x.get("so_d")}
+                "ftd": ftd[k] if ftd is not None else old.get("ftd", []), "so": x.get("so"), "so_d": x.get("so_d"), "so_why": x.get("so_why")}
     save("short.json", {"fetched_at": STAMP, "meta": meta,
                         "source": "FINRA equity short interest and Reg SHO daily short-sale volume (FINRA is the owner and source of this data); SEC fails-to-deliver; SEC XBRL shares outstanding",
                         "cols": {"si": ["settlement", "short_shares", "avg_daily_volume", "days_to_cover", "revised", "split"],
