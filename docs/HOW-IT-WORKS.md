@@ -31,7 +31,7 @@ Key pieces inside `terminal.html`, in order:
 | `DAILY_ONLY` | Exchanges whose free widgets only give daily data: their mini charts use the 12-month view. |
 | `EXTRAS` | Panels that can be added on any screen from `+ PANEL`. |
 | `MAIN` | The MAIN screen's default layout. |
-| `PRESETS` | The sector screens. Most use the template (see below); `INTEL` lists its own panels. |
+| `PRESETS` | The sector screens. Most use the template (see below); `INTEL` and `OPTIONS` list their own panels (`panels` may be a function of the tab's security, as on `OPTIONS`; `noTop: true` leaves out the top block). |
 | `presetPanels(P)` | The template: ticker tape, chart, overview, technicals, side chart, quotes, news, earnings, six minis. `slots` swaps a template panel. |
 | `TOP` | Boxes placed at the top of every screen: hours, breaking markets, news crawl, PizzINT, globe. |
 | Tabs (`TABS`, `cur`, `tab()`) | `mt-tabs-v1` = `{ tabs: [{ id, name, base }], cur }`. `base` is a screen (`MAIN`, `DEFENSE`…) or `NEW` (security workspace from `starterPanels`: chart, symbol info, technicals, news, DES). A tab opened from a screen has the screen name as id, so its keys are the pre-tab ones. `switchTab`, `newTab`, `openScreen` (`+ SCREEN`, `BI`), `renameTab`, `closeTab`, `tabCommands` (`TAB …`, `LAYOUT …`). First load with tabs: MAIN plus every screen with a saved layout or link, opened on the last screen shown. |
