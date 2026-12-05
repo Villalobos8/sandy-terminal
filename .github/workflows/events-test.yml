@@ -4,12 +4,12 @@ name: Test event feeds
 on:
   push:
     branches: [events-edge]
-    paths: [".github/scripts/events.py", ".github/workflows/events-test.yml"]
+    paths: [".github/scripts/events.py", ".github/workflows/events-test.yml", ".github/test-events/**", "panels/evt.html", "panels/ern.html", "assets/sandyevt.js", "assets/sandycal.js"]
 permissions: { contents: read }
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -24,5 +24,12 @@ jobs:
           mkdir -p out
           python .github/scripts/events.py out
           jq '{fetched_at, search_hits, n: (.lockups|length), seen: (.seen|to_entries|map(.value[0])|group_by(.)|map({(.[0]): length})|add), lockups: [.lockups[] | {ticker, name, priced, date_how, others, early: (.early != null), stages: [.stages[] | "\(.days)d \(.expiry) from \(.from) | \(.quote[-240:])"]}]}' out/events.json
+      - uses: actions/setup-node@v5
+        with: { node-version: "22" }
+      - name: Panels on the real site origin, real data
+        env: { SHOT: "1" }
+        run: |
+          cd .github/test-events && npm init -y >/dev/null && npm i -s playwright@1 && npx playwright install --with-deps chromium >/dev/null 2>&1
+          cd ../.. && cp .github/test-events/ui.mjs ./ui.mjs && ln -s .github/test-events/node_modules node_modules && node ui.mjs
       - uses: actions/upload-artifact@v4
         with: { name: events, path: out/events.json }
