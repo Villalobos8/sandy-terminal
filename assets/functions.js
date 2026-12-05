@@ -88,6 +88,11 @@
     { c: "IVR",    n: "IV rank and IV percentile: 30-day implied volatility against its last year, vs realised", g: "TRADE · RISK", st: "live", sec: true },
     { c: "BOOK",   n: "Portfolio net Greeks: holdings and option lines priced live, beta-weighted delta, IV rank", g: "TRADE · RISK", st: "live" },
     { c: "ALRT",   n: "Alerts: price, day move, IV rank, IV, earnings date (runs while Sandy is open)", g: "TRADE · RISK", st: "live" },
+    // Positioning and flow (panels/pos.html, docs/POSITIONING.md)
+    { c: "GEX",    n: "Dealer gamma exposure: GEX by strike, gamma flip, call and put walls, profile over spot", g: "POSITIONING", st: "live", sec: true },
+    { c: "FLOW",   n: "Unusual options activity: volume vs open interest and vs normal, premium, next-day OI check", g: "POSITIONING", st: "live", sec: true },
+    { c: "SI",     n: "Short interest (FINRA), days to cover, off-exchange short volume, fails-to-deliver (SEC)", g: "POSITIONING", st: "live", sec: true },
+    { c: "HDS",    n: "13F holders: top holders, quarter-on-quarter crowding, buyers and sellers (SEC)", g: "POSITIONING", st: "live", sec: true },
     // Needs paid data
     { c: "PEBD",   n: "P/E bands",                           g: "PAID DATA", st: "paid" },
     { c: "EEG",    n: "Estimate revisions over time",        g: "PAID DATA", st: "paid" },

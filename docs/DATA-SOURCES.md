@@ -16,6 +16,9 @@ Official or openly licensed. The data job may fetch these and publish trimmed fi
 | **OpenFIGI** | ISIN → ticker and exchange for those holdings | ✅ open symbology API, no key (25 requests a minute) |
 | **Damodaran** (NYU Stern) | Country default spreads, country and equity risk premiums, tax rates: `CRP`, `WACC` input | ✅ `crp.json`, yearly dataset checked daily. The author states the data is free to use with acknowledgement ([Damodaran. 2026](https://aswathdamodaran.blogspot.com/2026/01/data-update-1-for-2026-push-and-pull-of.html)) |
 | **FRED** (St. Louis Fed) | Risk-free rates, yield curve, macro series (`ECST`, `WACC`, `YAS`) | ✅ `rates.json` (Treasury curve + fed funds, hourly) and `macro.json` (24 growth, inflation, labour, money and market series, 6-hourly). Key in the `FRED_API_KEY` secret. Most series are public domain; a few third-party series are copyrighted and flagged on FRED: skip those |
+| **SEC EDGAR** (Form 13F-HR information tables) | 13F holders and quarter-on-quarter crowding of covered stocks: `HDS` | ✅ `own13f.json` on the `data-pos` branch ([positioning job](POSITIONING.md#data-job-data-pos-branch)), last two quarters, every filer read from the quarterly form index |
+| **SEC fails-to-deliver** | Fails per settlement date, Reg SHO threshold size test: `SI` | ✅ `short.json` on `data-pos`, half-month files, about three months kept |
+| **FINRA** equity short interest and Reg SHO daily short-sale volume | Short interest, days to cover, off-exchange short volume: `SI` | ✅ `short.json` on `data-pos` (cdn.finra.org files, no key). FINRA's API terms for equity data allow non-commercial redistribution free of charge with FINRA named as owner and source ([FINRA. 2022](https://developer.finra.org/sites/default/files/2022-12/Developer%20API%20-%20Specific%20Terms%20-%20Equity%20Data%20%2812-2022%29%5B10%5D.pdf)); the panel shows that line |
 | **US Treasury** (Fiscal Data, daily par yield curve) | Yield curve, bills/notes/bonds | Free, no key |
 | **BLS / BEA** (via Data.gov) | CPI, jobs, GDP, PCE | Free; BEA needs a key |
 | **IMF** (DataMapper, World Economic Outlook) | Country macro: GDP, inflation, unemployment, debt, fiscal and current-account balances: `ECST`, `CRP` | ✅ `macro.json`, daily. Free, no key |
@@ -46,6 +49,7 @@ Used by a person (or by Claude in the browser with the user's own login, when as
 | **FactSet** | Estimates, fundamentals, ownership, deep company and market research |
 | **Statista** | Industry and market statistics for reports |
 | **Yahoo Finance** | Manual checks; its terms don't allow automated scraping or redistribution |
+| **Stock borrow fees and availability** (Interactive Brokers' public file, data vendors) | Checked 5 Dec 2026: IBKR's FTP file does not answer GitHub's runners and its terms for redistribution are unclear; vendors charge. Not used: `SI` says borrow cost is not shown |
 | **Cboe delayed quotes** | Checked 4 Dec 2026: Cboe requires a signed licence for any use of the data on its sites ([Cboe. 2026](https://www.cboe.com/use-of-content)), its servers refuse GitHub's runners and its feed refuses browser reads. Not used |
 
 ## Not a data source

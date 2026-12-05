@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Positioning and flow</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); flex-wrap:wrap;
+    font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  header button { font:inherit; background:#000; color:var(--dim); border:1px solid var(--line); padding:1px 6px; cursor:pointer; letter-spacing:var(--ls); }
+  header button:hover { color:var(--txt); }
+  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  #tools { display:flex; gap:3px; align-items:center; flex-wrap:wrap; }
+  #tools .sep { width:6px; }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); border-top:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.s { cursor:pointer; } th.s:hover { color:var(--txt); } th.on { color:var(--amber); }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:1px 6px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  tr.go { cursor:pointer; } tr.go:hover td { background:#111; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .am { color:var(--amber); }
+  .tag { font-size:var(--fs-ui); padding:0 4px; border:1px solid var(--line); color:var(--dim); margin-left:4px; }
+  .tag.hot { color:#000; background:var(--amber); border-color:var(--amber); }
+  .tag.warn { color:var(--dn); border-color:var(--dn); }
+  .note { padding:5px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.55; }
+  .note b { color:var(--amber); font-weight:400; }
+  .read { padding:6px 8px; line-height:1.55; border-bottom:1px solid var(--rule); }
+  .read b { color:var(--amber); font-weight:400; }
+  .warnbox { padding:5px 8px; color:var(--dn); font-size:var(--fs-ui); border-bottom:1px solid var(--rule); line-height:1.5; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(118px, 1fr)); border-bottom:1px solid var(--rule); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile.hero b { color:var(--amber); font-weight:700; } .tile small { color:var(--dim); font-size:var(--fs-ui); }
+  svg text { font-family:var(--font); font-size:9px; fill:var(--dim); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui);
+    line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand" id="brand">POS</span>
+  <span id="name"></span>
+  <span id="tools"></span>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandydata.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script src="../assets/sandypos.js"></script>
+<script>
+// Positioning and flow, one page for four functions (docs/POSITIONING.md):
+//   pos.html#f=GEX&s=AMEX:SPY&lb=SPY US     dealer gamma exposure: by strike, profile over spot, flip, call and put walls
+//   pos.html#f=FLOW&s=NASDAQ:NVDA&lb=NVDA US unusual options activity of the session: volume vs open interest and vs normal, premium
+//   pos.html#f=SI&s=...                     short interest (FINRA), off-exchange short-sale volume (FINRA), fails-to-deliver (SEC)
+//   pos.html#f=HDS&s=...                    13F holders: last two quarters, same-filer changes, top holders, buyers and sellers
+// GEX and FLOW read the live chain (assets/sandypos.js, Alpaca through Sandy's relay). SI and OWN read files the positioning job
+// publishes on the data-pos branch (.github/scripts/positioning.py). Every view says how fresh its data is and what it cannot see.
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const F = (H.get("f") || "GEX").toUpperCase(), S = (H.get("s") || "").toUpperCase(), LB = H.get("lb") || S.split(":").pop();
+const TITLES = { GEX: "DEALER GAMMA EXPOSURE", FLOW: "UNUSUAL OPTIONS ACTIVITY", SI: "SHORT INTEREST · SHORT VOLUME · FAILS", HDS: "13F HOLDERS AND CROWDING" };
+$("brand").textContent = F;
+$("name").textContent = (LB ? "<" + LB + "> · " : "") + (TITLES[F] || "");
+const M = SandyMkt, P = SandyPos;
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const int = n => ok(n) ? Math.round(n).toLocaleString("en-US") : "—";
+const pc = (n, d = 1) => ok(n) ? num(n * 100, d) + "%" : "—";
+const spc = (n, d = 1) => ok(n) ? (n >= 0 ? "+" : "−") + num(Math.abs(n) * 100, d) + "%" : "—";
+const big = (n, pre = "$") => { if (!ok(n)) return "—"; const a = Math.abs(n), s = n < 0 ? "−" : "";
+  return s + pre + (a >= 1e9 ? num(a / 1e9, 2) + "B" : a >= 1e6 ? num(a / 1e6, 1) + "M" : a >= 1e3 ? num(a / 1e3, 0) + "K" : num(a, 0)); };
+const sbig = n => ok(n) ? (n >= 0 ? "+" : "") + big(n) : "—";
+const shr = n => big(n, "");
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const cls = n => ok(n) ? (n > 0 ? "up" : n < 0 ? "dn" : "") : "";
+const setStatus = t => $("status").textContent = t;
+const view = h => $("view").innerHTML = h;
+const note = h => view('<div class="note">' + h + "</div>");
+const usTicker = s => { const [ex, t] = s.split(":"); return /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(ex) && t ? t.replace(/_/g, ".") : null; };
+const T = usTicker(S);
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 90 ? m + " min ago" : m < 2880 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
+const day = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "—";
+const daysBetween = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+document.addEventListener("click", e => { const tr = e.target.closest("[data-go]"); if (tr) runInTerminal(tr.dataset.go); });
+const tools = (btns) => { $("tools").innerHTML = btns; };
+const RAWPOS = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data-pos/";
+const posFile = async (name, minutes = 30) => {
+  const r = await fetch(RAWPOS + name + "?t=" + Math.floor(Date.now() / (minutes * 60000)));
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error("POSITIONING DATA ERROR " + r.status);
+  return r.json();
+};
+const FINRA = A("https://www.finra.org/finra-data/browse-catalog/equity-short-interest", "FINRA");
+
+// Risk-free rate: FRED 3-month Treasury (continuous); 4% if the file is unavailable
+async function rate() {
+  try { const d = await SandyData.json("rates.json", 60); const v = d && d.series && d.series.DGS3MO && d.series.DGS3MO[0]; if (v && ok(v.v)) return Math.log(1 + v.v / 100); } catch (e) {}
+  return 0.04;
+}
+const failMsg = e => e instanceof M.NotSetUp ? "Option data is not set up in Sandy's relay (Alpaca key)." : esc(e.message || e);
+
+// =========================================================================================== GEX
+const G = { sign: store.get("sandy-gex-sign", "classic"), win: store.get("sandy-gex-win", "all"), b: null };
+const WINS = { all: [0, 1e9, "ALL EXPIRIES"], m: [0, 31, "≤ 30 DAYS"], w: [0, 8, "≤ 7 DAYS"] };
+function gexTools() {
+  tools(Object.entries(WINS).map(([k, w]) => '<button data-win="' + k + '" class="' + (G.win === k ? "on" : "") + '">' + w[2] + "</button>").join("") +
+    '<span class="sep"></span><button data-sign="classic" class="' + (G.sign === "classic" ? "on" : "") + '" data-tip="Usual public convention: dealers long the calls and short the puts customers hold">SIGNED</button>' +
+    '<button data-sign="unsigned" class="' + (G.sign === "unsigned" ? "on" : "") + '" data-tip="No assumption on who holds what: where gamma sits">UNSIGNED</button>' +
+    '<button data-reload>⟳</button>');
+  $("tools").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.win) { G.win = b.dataset.win; store.set("sandy-gex-win", G.win); }
+    if (b.dataset.sign) { G.sign = b.dataset.sign; store.set("sandy-gex-sign", G.sign); }
+    if (b.dataset.reload != null) { try { Object.keys(sessionStorage).filter(k => k.startsWith("sandy-pos:")).forEach(k => sessionStorage.removeItem(k)); } catch (x) {} return loadGEX(); }
+    gexTools(); drawGEX();
+  };
+}
+async function loadGEX() {
+  if (!T) return note("GEX covers US stocks and ETFs with listed options. Type one in the command line, e.g. <b>SPY US EQUITY GEX</b>.");
+  setStatus("LOADING CHAIN…");
+  try { G.b = await P.load(T, { r: await rate() }); drawGEX(); }
+  catch (e) { setStatus("ERROR"); note(failMsg(e)); }
+}
+function drawGEX() {
+  const b0 = G.b; if (!b0) return;
+  const [lo, hi] = WINS[G.win];
+  const b = Object.assign({}, b0, { exps: b0.exps.filter(x => x.T * 365 >= lo && x.T * 365 < hi) });
+  if (!b.exps.length) return note("No expiries in this window.");
+  const g = P.gex(b, { sign: G.sign }), Sx = g.spot, signed = G.sign !== "unsigned";
+  const longG = g.net > 0, dFlip = ok(g.flip) ? g.flip / Sx - 1 : null;
+  // flip strength: how far the profile leaves zero within 2% either side of the flip, against total gamma
+  let weakFlip = false;
+  if (ok(g.flip)) { const near = g.profile.filter(([x]) => Math.abs(x / g.flip - 1) <= .02).map(([, y]) => Math.abs(y)); weakFlip = !near.length || Math.max(...near) < .05 * g.abs; }
+  const stale = b.session && b.oiDate ? daysBetween(b.oiDate, b.session) : null;
+  let h = "";
+  // Quality warnings first
+  const warns = [];
+  if (stale != null && stale > 4) warns.push("Open interest is from " + day(b.oiDate) + ", " + stale + " days before the last session: positions may have changed a lot.");
+  if (ok(g.coverage.windowShare) && g.coverage.windowShare < .7 && G.win === "all") warns.push("Only " + pc(g.coverage.windowShare, 0) + " of listed open interest falls in the chain window used (strikes 0 to 2× spot): GEX is understated.");
+  if (ok(g.coverage.ownShare) && g.coverage.ownShare < .8) warns.push(pc(1 - g.coverage.ownShare, 0) + " of open interest has no usable quote: its IV is borrowed from neighbouring strikes.");
+  if (b.spotSrc !== "parity") warns.push("No two-sided call and put quotes near the money: spot is the IEX last trade, which can be stale.");
+  if (warns.length) h += '<div class="warnbox">' + warns.map(esc).join("<br>") + "</div>";
+  const tile = (lab, val, tipTxt, hero, c) => '<div class="tile' + (hero ? " hero" : "") + '"' + (tipTxt ? ' data-tip="' + esc(tipTxt) + '"' : "") + "><i>" + lab + '</i><b class="' + (c || "") + '">' + val + "</b></div>";
+  h += '<div class="tiles">' +
+    tile("SPOT", "$" + num(Sx), b.spotSrc === "parity" ? "From the nearest expiries' put-call-parity forwards (IEX last $" + num(b.px) + ")" : "IEX last trade", true) +
+    tile(signed ? "NET GEX / 1% MOVE" : "TOTAL GAMMA / 1%", signed ? sbig(g.net) : big(g.abs), "Dollars of underlying dealers would trade for a 1% move in spot (Γ·OI·100·S²·1%)", false, signed ? cls(g.net) : "") +
+    (signed ? tile("DEALERS", longG ? "LONG GAMMA" : "SHORT GAMMA", longG ? "Hedging sells rallies and buys dips: tends to damp moves" : "Hedging buys rallies and sells dips: tends to amplify moves", false, longG ? "up" : "dn") : "") +
+    (signed ? tile("GAMMA FLIP", ok(g.flip) ? "$" + num(g.flip) + ' <small>' + spc(dFlip) + "</small>" : "none in ±15%", "Spot level where net GEX changes sign (sticky-strike re-pricing)" + (weakFlip ? ". WEAK: the profile is nearly flat around it" : ""), false, weakFlip ? "dim" : "") : "") +
+    tile("CALL WALL", g.callWall ? "$" + num(g.callWall.k, g.callWall.k % 1 ? 1 : 0) + " <small>" + spc(g.callWall.k / Sx - 1) + "</small>" : "—", "Strike at or above spot with the most call gamma: often resistance") +
+    tile("PUT WALL", g.putWall ? "$" + num(g.putWall.k, g.putWall.k % 1 ? 1 : 0) + " <small>" + spc(g.putWall.k / Sx - 1) + "</small>" : "—", "Strike at or below spot with the most put gamma: often support") +
+    tile("BIGGEST STRIKE", g.magnet ? "$" + num(g.magnet.k, g.magnet.k % 1 ? 1 : 0) : "—", "Strike with the most gamma, calls and puts together: pin candidate into expiry") +
+    tile("NEXT EXPIRY", g.nextExp ? day(g.nextExp.exp).slice(0, 6) + " <small>" + pc(g.nextExp.share, 0) + " of γ</small>" : "—", "Share of total gamma that expires at the next expiry and stops supporting or pushing price") +
+    "</div>";
+  // Plain-language read
+  if (signed) {
+    const parts = [];
+    parts.push(longG ? "<b>Dealers net long gamma</b> at $" + num(Sx) + ": their hedging leans against moves, so ranges and pinning are more likely."
+                     : "<b>Dealers net short gamma</b> at $" + num(Sx) + ": their hedging follows moves, so breaks can run further and faster.");
+    if (ok(g.flip)) parts.push((weakFlip ? "The flip at $" + num(g.flip) + " is weak (flat profile), treat it as a zone. " : "") +
+      (g.flip > Sx ? "Above $" + num(g.flip) + " (" + spc(dFlip) + ") the book turns long gamma." : "Below $" + num(g.flip) + " (" + spc(dFlip) + ") the book turns short gamma."));
+    if (g.callWall && g.putWall) parts.push("Walls: $" + num(g.putWall.k, 0) + " put support, $" + num(g.callWall.k, 0) + " call resistance.");
+    if (g.nextExp && g.nextExp.share > .25) parts.push(pc(g.nextExp.share, 0) + " of gamma expires " + day(g.nextExp.exp) + ": these levels weaken after it.");
+    h += '<div class="read">' + parts.join(" ") + "</div>";
+  }
+  h += '<div class="grp">NET GEX vs SPOT · ±15% (each contract keeps its IV)</div>' + profileSVG(g, signed);
+  h += '<div class="grp">GAMMA BY STRIKE · ±15% · <span class="up">calls</span> · <span class="dn">puts</span>' + (signed ? " · amber = net" : "") + "</div>" + strikeSVG(g, Sx, signed);
+  h += '<div class="grp">BY EXPIRY</div><table><tr><th class="l">EXPIRY</th><th>DAYS</th><th>FORWARD</th><th>' + (signed ? "NET GEX" : "GAMMA") + "</th><th>TOTAL γ</th><th>SHARE</th></tr>" +
+    g.byExp.filter(x => x.abs > 0).sort((a, b) => a.exp < b.exp ? -1 : 1).slice(0, 40).map(x => "<tr><td class=\"l\">" + x.exp + (x.parity ? "" : ' <span class="tag" data-tip="No parity pair: forward from the stock price">NO PARITY</span>') +
+      "</td><td>" + num(x.dte, 1) + "</td><td>" + num(x.F) + '</td><td class="' + (signed ? cls(x.net) : "") + '">' + (signed ? sbig(x.net) : big(x.abs)) + "</td><td>" + big(x.abs) + "</td><td>" + pc(x.abs / g.abs, 1) + "</td></tr>").join("") + "</table>";
+  h += '<div class="note"><b>How to read it.</b> GEX estimates how much stock option dealers must trade to stay hedged when the price moves 1%. ' +
+    "Positive (long gamma): they sell into rallies and buy dips. Negative (short gamma): they chase the move. " +
+    "<b>The sign is an assumption</b>, the usual public one: customers are net sellers of calls (covered calls, overwriting) and net buyers of puts (protection), so dealers hold the other side. " +
+    "Free data does not show who holds what; the UNSIGNED view shows where gamma sits without that assumption. Index options (SPX, NDX) are not in this feed: use SPY and QQQ as the proxy.<br>" +
+    "<b>Method.</b> Open interest " + (b.oiDate ? "as of " + day(b.oiDate) + " close (OCC, published the next morning)" : "from the contracts list") + "; it does not see today's opening or closing trades. " +
+    "IV per strike solved by Sandy from out-of-the-money mids on each expiry's put-call-parity forward (Black-76); strikes without a quote borrow their neighbours' IV. " +
+    "Γ = e^(−rT)·(F/S)·φ(d1)/(S·σ·√T); GEX = Γ × OI × 100 × S² × 1%. Profile: every contract re-priced at each spot level with its IV held.<br>" +
+    "<b>Coverage.</b> " + int(g.coverage.oiUsed) + " contracts of open interest in " + b.exps.length + " expiries" +
+    (ok(g.coverage.windowShare) && G.win === "all" ? " (" + pc(g.coverage.windowShare, 1) + " of all listed)" : "") + "; " + pc(g.coverage.ownShare, 1) + " priced from their own quote.</div>";
+  view(h);
+  setStatus((b.session ? "SESSION " + b.session + " · " : "") + "LOADED " + ago(b.fetched).toUpperCase());
+  $("src").innerHTML = "Option chain and open interest: " + A(M.SOURCE.url, "Alpaca") + " indicative feed (OPRA-derived, 15-minute delayed, quotes modified) via Sandy's relay · open interest from OCC via Alpaca · " +
+    "rate: FRED 3-month Treasury · quotes as of " + (b.quoteT ? new Date(b.quoteT).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "—") + " · cached 5 min";
+}
+function profileSVG(g, signed) {
+  const W = Math.max(320, $("view").clientWidth - 10), Hh = 150, L = 52, R = 10, Tp = 8, B = 18;
+  const pts = g.profile, xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = xs[0], x1 = xs[xs.length - 1], ymx = Math.max(...ys, 0), ymn = Math.min(...ys, 0), pad = (ymx - ymn) * .08 || 1;
+  const X = x => L + (x - x0) / (x1 - x0) * (W - L - R), Y = y => Tp + (ymx + pad - y) / (ymx - ymn + 2 * pad) * (Hh - Tp - B);
+  let s = '<svg width="' + W + '" height="' + Hh + '">';
+  [ymx, 0, ymn].forEach(v => s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + (v === 0 ? "#444" : "#1a1a1a") + '"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" text-anchor="end">' + esc(sbig(v)) + "</text>");
+  const path = pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("");
+  // fill above / below zero
+  s += '<clipPath id="pos"><rect x="0" y="0" width="' + W + '" height="' + Y(0) + '"/></clipPath><clipPath id="neg"><rect x="0" y="' + Y(0) + '" width="' + W + '" height="' + Hh + '"/></clipPath>';
+  const area = path + "L" + X(x1) + "," + Y(0) + "L" + X(x0) + "," + Y(0) + "Z";
+  if (signed) s += '<path d="' + area + '" fill="#2ebd85" fill-opacity=".18" clip-path="url(#pos)"/><path d="' + area + '" fill="#f23645" fill-opacity=".18" clip-path="url(#neg)"/>';
+  s += '<path d="' + path + '" fill="none" stroke="#ff9f1c" stroke-width="1.5"/>';
+  const vline = (x, col, lab, dy) => { if (!ok(x) || x < x0 || x > x1) return ""; return '<line x1="' + X(x) + '" x2="' + X(x) + '" y1="' + Tp + '" y2="' + (Hh - B) + '" stroke="' + col + '" stroke-dasharray="3 3"/><text x="' + (X(x) + 3) + '" y="' + (Tp + 8 + dy) + '" style="fill:' + col + '">' + lab + "</text>"; };
+  s += vline(g.spot, "#e6e6e6", "SPOT " + num(g.spot), 0);
+  if (signed) s += vline(g.flip, "#ff9f1c", "FLIP " + num(g.flip), 11);
+  if (g.callWall) s += vline(g.callWall.k, "#2ebd85", "CALL WALL " + g.callWall.k, 22);
+  if (g.putWall) s += vline(g.putWall.k, "#f23645", "PUT WALL " + g.putWall.k, 22);
+  for (let i = 0; i <= 6; i++) { const x = x0 + (x1 - x0) * i / 6; s += '<text x="' + X(x) + '" y="' + (Hh - 5) + '" text-anchor="middle">' + num(x, x > 200 ? 0 : 1) + "</text>"; }
+  const bw = (W - L - R) / pts.length;
+  pts.forEach(p => s += '<rect x="' + (X(p[0]) - bw / 2) + '" y="0" width="' + bw + '" height="' + Hh + '" fill="transparent" data-tip="<b>Spot $' + num(p[0]) + "</b> (" + spc(p[0] / g.spot - 1) + ")<br>" + (signed ? "Net GEX " : "Gamma ") + esc(sbig(p[1])) + ' per 1%"/>');
+  return s + "</svg>";
+}
+function strikeSVG(g, Sx, signed) {
+  const rows = g.byStrike.filter(s => s.k >= Sx * .85 && s.k <= Sx * 1.15 && s.abs > 0);
+  if (!rows.length) return '<div class="note">No open interest within ±15% of spot.</div>';
+  const W = Math.max(320, $("view").clientWidth - 10), Hh = 170, L = 52, R = 10, Tp = 8, B = 18;
+  const mx = Math.max(...rows.map(s => Math.max(s.call, s.put))) || 1, k0 = Sx * .85, k1 = Sx * 1.15;
+  const X = k => L + (k - k0) / (k1 - k0) * (W - L - R), mid = Tp + (Hh - Tp - B) / 2, Y = v => mid - v / mx * ((Hh - Tp - B) / 2);
+  const gaps = rows.slice(1).map((s, i) => s.k - rows[i].k).filter(d => d > 0), step = gaps.length ? Math.min(...gaps) : 1;
+  const bw = Math.max(1, Math.min(14, (W - L - R) * step / (k1 - k0) * .8));
+  let s = '<svg width="' + W + '" height="' + Hh + '"><line x1="' + L + '" x2="' + (W - R) + '" y1="' + mid + '" y2="' + mid + '" stroke="#444"/>';
+  s += '<text x="' + (L - 4) + '" y="' + (Y(mx) + 6) + '" text-anchor="end">' + esc(big(mx)) + '</text><text x="' + (L - 4) + '" y="' + (Y(-mx)) + '" text-anchor="end">−' + esc(big(mx)) + "</text>";
+  rows.forEach(r => {
+    const x = X(r.k) - bw / 2;
+    s += '<rect x="' + x + '" y="' + Y(r.call) + '" width="' + bw + '" height="' + (mid - Y(r.call)) + '" fill="#2ebd85" fill-opacity=".8"/>';
+    s += '<rect x="' + x + '" y="' + mid + '" width="' + bw + '" height="' + (Y(-r.put) - mid) + '" fill="#f23645" fill-opacity=".8"/>';
+    if (signed) s += '<rect x="' + (X(r.k) - 1) + '" y="' + Math.min(Y(r.net), mid) + '" width="2" height="' + Math.abs(Y(r.net) - mid) + '" fill="#ff9f1c"/>';
+    s += '<rect x="' + x + '" y="0" width="' + Math.max(bw, 3) + '" height="' + Hh + '" fill="transparent" data-tip="<b>Strike ' + r.k + "</b> (" + spc(r.k / Sx - 1) + ")<br>Call γ " + esc(big(r.call)) + " · OI " + int(r.oiC) + "<br>Put γ " + esc(big(r.put)) + " · OI " + int(r.oiP) + (signed ? "<br>Net " + esc(sbig(r.net)) : "") + '"/>';
+  });
+  s += '<line x1="' + X(Sx) + '" x2="' + X(Sx) + '" y1="' + Tp + '" y2="' + (Hh - B) + '" stroke="#e6e6e6" stroke-dasharray="3 3"/>';
+  for (let i = 0; i <= 6; i++) { const k = k0 + (k1 - k0) * i / 6; s += '<text x="' + X(k) + '" y="' + (Hh - 5) + '" text-anchor="middle">' + num(k, k > 200 ? 0 : 1) + "</text>"; }
+  return s + "</svg>";
+}
+
+// =========================================================================================== FLOW
+const FL = { min: store.get("sandy-flow-min", 250), itm: store.get("sandy-flow-itm", false), all: store.get("sandy-flow-all", false), b: null, normal: null };
+function flowTools() {
+  tools([100, 250, 1000, 5000].map(v => '<button data-min="' + v + '" class="' + (FL.min === v ? "on" : "") + '" data-tip="Minimum contracts traded in the session">≥' + (v >= 1000 ? v / 1000 + "K" : v) + "</button>").join("") +
+    '<span class="sep"></span><button data-all class="' + (FL.all ? "on" : "") + '" data-tip="Show every contract above the size, not only the unusual ones">ALL</button>' +
+    '<button data-itm class="' + (FL.itm ? "on" : "") + '" data-tip="Include deep in-the-money contracts (|delta| ≥ 0.9): usually stock replacement, dividend or financing trades, not a view">DEEP ITM</button><button data-reload>⟳</button>');
+  $("tools").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.min) { FL.min = +b.dataset.min; store.set("sandy-flow-min", FL.min); }
+    if (b.dataset.all != null) { FL.all = !FL.all; store.set("sandy-flow-all", FL.all); }
+    if (b.dataset.itm != null) { FL.itm = !FL.itm; store.set("sandy-flow-itm", FL.itm); }
+    if (b.dataset.reload != null) { try { Object.keys(sessionStorage).filter(k => k.startsWith("sandy-pos:")).forEach(k => sessionStorage.removeItem(k)); } catch (x) {} return loadFLOW(); }
+    flowTools(); drawFLOW();
+  };
+}
+async function loadFLOW() {
+  if (!T) return note("FLOW covers US stocks and ETFs with listed options. Type one in the command line, e.g. <b>NVDA US EQUITY FLOW</b>.");
+  setStatus("LOADING CHAIN…");
+  try {
+    FL.b = await P.load(T, { r: await rate() }); FL.normal = null; drawFLOW();
+    // 20-session normal volume of the 100 biggest contracts by premium (historical option bars, one call)
+    const f = P.flow(FL.b, { minVol: 100 });
+    FL.normal = await P.normalVol(FL.b, f.list.slice(0, 100)).catch(() => null);
+    drawFLOW();
+  } catch (e) { setStatus("ERROR"); note(failMsg(e)); }
+}
+function drawFLOW() {
+  const b = FL.b; if (!b) return;
+  const f = P.flow(b, { minVol: FL.min }), N = FL.normal;
+  f.list.forEach(x => { const n = N && N.get(x.sym); x.norm = n ? n.avg : null; x.xNorm = n && n.avg > 0 ? x.vol / n.avg : n && n.avg === 0 ? Infinity : null; x.deep = x.delta != null && Math.abs(x.delta) >= .9;
+    x.unusual = x.newMoney && !x.deep && (x.xNorm == null || x.xNorm >= 3); });
+  const rows = f.list.filter(x => (FL.itm || !x.deep) && (FL.all || x.unusual));
+  const unusual = f.list.filter(x => x.unusual), ut = { c: 0, p: 0 };
+  unusual.forEach(x => ut[x.cp === "C" ? "c" : "p"] += x.prem);
+  const tot = f.totals;
+  const tile = (lab, val, t, hero, c) => '<div class="tile' + (hero ? " hero" : "") + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + "><i>" + lab + '</i><b class="' + (c || "") + '">' + val + "</b></div>";
+  let h = "";
+  const stale = b.session && b.oiDate ? daysBetween(b.oiDate, b.session) : null;
+  if (stale != null && stale > 4) h += '<div class="warnbox">Open interest is from ' + day(b.oiDate) + ", " + stale + " days before the session: volume against OI is less meaningful.</div>";
+  h += '<div class="tiles">' +
+    tile("SESSION", day(b.session), "Latest daily bar across the chain. Volume counts only contracts whose bar is from this session", true) +
+    tile("CALL PREMIUM", big(tot.cPrem), "Volume × volume-weighted price × 100, every call traded in the session") +
+    tile("PUT PREMIUM", big(tot.pPrem)) +
+    tile("PUT/CALL PREMIUM", num(tot.pcPrem), "", false, tot.pcPrem > 1.2 ? "dn" : tot.pcPrem < .8 ? "up" : "") +
+    tile("PUT/CALL VOLUME", num(tot.pcVol)) +
+    tile("UNUSUAL", unusual.length + " <small>contracts</small>", "Volume above open interest, ≥ 3× the contract's 20-session average when known, not deep in the money") +
+    tile("UNUSUAL CALLS $", big(ut.c), "", false, "up") + tile("UNUSUAL PUTS $", big(ut.p), "", false, "dn") + "</div>";
+  // Read
+  if (unusual.length) {
+    const lead = unusual[0], skew = ut.c + ut.p > 0 ? ut.c / (ut.c + ut.p) : null;
+    h += '<div class="read"><b>' + unusual.length + " unusual contract" + (unusual.length > 1 ? "s" : "") + "</b>, " + big(ut.c + ut.p) + " premium, " +
+      (skew >= .65 ? "mostly calls (" + pc(skew, 0) + ")" : skew <= .35 ? "mostly puts (" + pc(1 - skew, 0) + ")" : "mixed calls and puts") +
+      ". Largest: " + esc(lead.exp) + " " + lead.k + " " + (lead.cp === "C" ? "call" : "put") + ", " + int(lead.vol) + " contracts vs " + int(lead.oi) + " open, " + big(lead.prem) +
+      (ok(lead.xNorm) && isFinite(lead.xNorm) ? ", " + num(lead.xNorm, 0) + "× its normal volume" : "") + ". Buyer or seller is not known from this data: check tomorrow's open-interest change below.</div>";
+  } else h += '<div class="read">No unusual contracts at this size in the session.</div>';
+  h += '<table><tr><th class="l">CONTRACT</th><th>DAYS</th><th>VOLUME</th><th>OPEN INT</th><th data-tip="Volume / open interest at the previous close">VOL/OI</th><th data-tip="Volume / 20-session average volume of this contract">× NORMAL</th>' +
+    '<th>PREMIUM</th><th data-tip="Volume-weighted average trade price">VWAP</th><th data-tip="Average contracts per trade: big = block or institutional">SIZE/TRADE</th><th>IV</th><th>DELTA</th><th data-tip="Distance out of the money (− = in the money)">OTM</th><th data-tip="Delta × volume × 100 × spot: share-equivalent dollars">Δ $</th></tr>';
+  if (!rows.length) h += '<tr><td class="l dim" colspan="13">Nothing at this size' + (FL.all ? "" : " that is unusual") + ".</td></tr>";
+  rows.slice(0, 120).forEach(x => {
+    const tags = (x.unusual ? '<span class="tag hot">UNUSUAL</span>' : "") + (x.deep ? '<span class="tag" data-tip="Deep in the money: likely stock replacement or financing">ITM</span>' : "") + (x.dte < 1.5 ? '<span class="tag">0-1DTE</span>' : "");
+    h += '<tr><td class="l ' + (x.cp === "C" ? "up" : "dn") + '">' + x.exp + " " + num(x.k, x.k % 1 ? 1 : 0) + " " + (x.cp === "C" ? "CALL" : "PUT") + tags + "</td><td>" + num(x.dte, 0) + "</td><td>" + int(x.vol) + "</td><td>" + int(x.oi) +
+      '</td><td class="' + (x.newMoney ? "am" : "") + '">' + (x.ratio == null ? "NEW" : num(x.ratio, 1)) + "</td><td>" + (x.xNorm == null ? '<span class="dim">' + (N ? "—" : "…") + "</span>" : isFinite(x.xNorm) ? num(x.xNorm, 1) : '<span class="am" data-tip="No trades in the 20 sessions before">FIRST</span>') +
+      "</td><td>" + big(x.prem) + "</td><td>" + num(x.vw) + "</td><td>" + num(x.avgSize, 0) + "</td><td>" + (x.iv ? pc(x.iv, 0) : "—") + "</td><td>" + num(x.delta, 2) + "</td><td>" + spc(x.otm, 0) + "</td><td>" + big(x.dNotional) + "</td></tr>";
+  });
+  h += "</table>";
+  // Next-day confirmation of earlier flags
+  const conf = P.confirm(T, b, unusual);
+  if (conf.length) {
+    h += '<div class="grp">OPEN-INTEREST CHANGE AFTER EARLIER FLAGS · kept in this browser</div><table><tr><th class="l">CONTRACT</th><th class="l">FLAGGED</th><th>VOLUME</th><th>OI BEFORE</th><th>OI NOW</th><th>CHANGE</th><th data-tip="OI change / session volume: near 100% = opened and held; near 0 = day trades or closing">KEPT</th></tr>' +
+      conf.slice(0, 40).map(c => { const o = M.occ(c.sym) || {}; return '<tr><td class="l">' + o.exp + " " + o.k + " " + (o.cp === "C" ? "CALL" : "PUT") + '</td><td class="l">' + c.session + "</td><td>" + int(c.vol) + "</td><td>" + int(c.oi0) + "</td><td>" + int(c.oi1) +
+        '</td><td class="' + cls(c.chg) + '">' + (c.chg > 0 ? "+" : "") + int(c.chg) + "</td><td>" + pc(c.chg / c.vol, 0) + "</td></tr>"; }).join("") + "</table>";
+  }
+  h += '<div class="note"><b>What counts as unusual.</b> More contracts traded than were open at the previous close (so it cannot all be holders closing), at least 3× the contract\'s own 20-session average volume when that history is loaded, ' +
+    "and not deep in the money (|delta| ≥ 0.9 trades are mostly stock replacement, dividend or financing). Premium = volume × volume-weighted price × 100. " +
+    "<b>Limits.</b> Free data has no trade-by-trade side, so a large call print can be a buyer or a seller (or one leg of a spread); open interest the next morning tells whether it stayed open (table above, from the second day you load the ticker). " +
+    "Volume and open interest match a second public source (checked on NVDA, 5 Dec 2026: OI identical, volume within 0.02%). Option trades are 15 minutes delayed; open interest is " + (b.oiDate ? "as of " + day(b.oiDate) + " close" : "the latest published") + ".</div>";
+  view(h);
+  setStatus("SESSION " + (b.session || "—") + (N ? "" : " · LOADING NORMAL VOLUME…") + " · LOADED " + ago(b.fetched).toUpperCase());
+  $("src").innerHTML = "Option trades, quotes and open interest: " + A(M.SOURCE.url, "Alpaca") + " indicative feed (OPRA-derived, 15-minute delayed) via Sandy's relay · open interest from OCC · normal volume from historical option bars";
+}
+
+// =========================================================================================== SI
+const SIX = { sort: store.get("sandy-si-sort", "pct"), d: null };
+async function loadSI() {
+  setStatus("LOADING…");
+  try { SIX.d = await posFile("short.json"); }
+  catch (e) { setStatus("ERROR"); return note(esc(e.message)); }
+  if (!SIX.d) return note("The positioning job has not published short-interest data yet (data-pos branch). It runs every few hours.");
+  tools('<button data-reload>⟳</button>'); $("tools").onclick = () => loadSI();
+  drawSI();
+}
+function siStats(x) {
+  const si = x.si || [], last = si[si.length - 1], prev = si[si.length - 2], so = x.so;
+  if (!last) return null;
+  const pct = so ? last[1] / so : null, chg = prev && prev[1] ? last[1] / prev[1] - 1 : null;
+  const vals = si.map(r => r[1]), rank = vals.length > 4 ? vals.filter(v => v < last[1]).length / (vals.length - 1) : null;
+  const sv = x.sv || [], sum = a => a.reduce((s, r) => [s[0] + r[1], s[1] + r[2]], [0, 0]);
+  const r5 = sv.length >= 5 ? sum(sv.slice(-5)) : null, rAll = sv.length >= 20 ? sum(sv) : null;
+  const ftd = x.ftd || [], fl = ftd[ftd.length - 1], fmax = ftd.reduce((m, r) => r[1] > (m ? m[1] : 0) ? r : m, null);
+  // Days in a row (latest run) meeting the Reg SHO threshold size test: fails ≥ 10,000 shares and ≥ 0.5% of shares outstanding
+  let run = 0; if (so) for (let i = ftd.length - 1; i >= 0 && ftd[i][1] >= 1e4 && ftd[i][1] >= .005 * so; i--) run++;
+  return { last, prev, pct, chg, rank, dtc: last[3], adv: last[2], sv5: r5 ? r5[0] / r5[1] : null, svAll: rAll ? rAll[0] / rAll[1] : null, sv,
+    fl, fmax, run, so, ftd };
+}
+function drawSI() {
+  if (!SIX.d) return;
+  const d = SIX.d, all = d.t || {}, x = T ? all[T] : null, st = x ? siStats(x) : null;
+  let h = "";
+  if (T && !x) h += '<div class="warnbox">' + esc(T) + " is not in the covered universe (S&P 500, Nasdaq-100 and the screens' stocks). The ranking below covers the universe.</div>";
+  if (st) {
+    const L = st.last, tile = (lab, val, t, hero, c) => '<div class="tile' + (hero ? " hero" : "") + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + "><i>" + lab + '</i><b class="' + (c || "") + '">' + val + "</b></div>";
+    h += '<div class="tiles">' +
+      tile("SHORT INTEREST", shr(L[1]) + " <small>sh</small>", "Shares sold short and not yet covered, settlement " + L[0] + (L[4] ? " (revised)" : ""), true) +
+      tile("% OF SHARES OUT", pc(st.pct, 2), "Short interest / shares outstanding (SEC cover page, " + (x.so_d || "—") + "). Float is smaller, so % of float is higher", false, st.pct > .1 ? "dn" : "") +
+      tile("DAYS TO COVER", num(st.dtc, 1), "Short interest / average daily volume (FINRA)", false, st.dtc > 5 ? "dn" : "") +
+      tile("CHANGE", spc(st.chg), "Against the previous settlement (" + (st.prev ? st.prev[0] : "—") + ")", false, cls(-st.chg)) +
+      tile("1Y RANK", ok(st.rank) ? num(st.rank * 100, 0) + "<small> / 100</small>" : "—", "Where this short interest sits among the last year's readings") +
+      tile("SETTLEMENT", day(L[0]), "FINRA publishes about 7 business days after settlement") +
+      tile("SHORT VOL 5D", pc(st.sv5, 1), "Off-exchange short-sale volume share, last 5 days (FINRA Reg SHO). Not short interest: mostly market makers") +
+      tile("SHORT VOL 60D", pc(st.svAll, 1), "", false, ok(st.sv5) && ok(st.svAll) ? (st.sv5 > st.svAll + .05 ? "dn" : st.sv5 < st.svAll - .05 ? "up" : "") : "") +
+      tile("LAST FAILS", st.fl ? shr(st.fl[1]) + " <small>" + st.fl[0].slice(5) + "</small>" : "—", "Fails-to-deliver at that settlement date (SEC)") +
+      tile("MAX FAILS", st.fmax ? big(st.fmax[1] * (st.fmax[2] || 0)) + " <small>" + st.fmax[0].slice(5) + "</small>" : "—", st.fmax ? shr(st.fmax[1]) + " shares × $" + num(st.fmax[2]) : "") + "</div>";
+    const parts = [];
+    parts.push("<b>" + pc(st.pct, 1) + " of shares outstanding</b> short, " + num(st.dtc, 1) + " days to cover, " + (ok(st.chg) ? (st.chg >= 0 ? "up " : "down ") + pc(Math.abs(st.chg), 1) + " since the last count." : "."));
+    if (st.pct > .15 && st.dtc > 5) parts.push("Crowded short: a positive surprise can force covering (squeeze risk).");
+    else if (st.pct < .02) parts.push("Small short base: little covering fuel.");
+    if (st.run >= 5) parts.push('<span class="dn">Fails have met the Reg SHO threshold size test for ' + st.run + " settlement days in a row (≥10,000 shares and ≥0.5% of shares outstanding).</span>");
+    h += '<div class="read">' + parts.join(" ") + "</div>";
+    h += '<div class="grp">SHORT INTEREST · ONE YEAR · bars = % of shares outstanding · line = days to cover</div>' + siSVG(x.si, st.so);
+    if (st.sv.length) h += '<div class="grp">OFF-EXCHANGE SHORT-SALE VOLUME SHARE · DAILY</div>' + svSVG(st.sv);
+    if (st.ftd.length) h += '<div class="grp">FAILS-TO-DELIVER · LARGEST</div><table><tr><th class="l">SETTLEMENT</th><th>FAILS</th><th>PRICE</th><th>VALUE</th><th>% SHARES OUT</th></tr>' +
+      st.ftd.slice().sort((a, b) => b[1] - a[1]).slice(0, 8).map(r => '<tr><td class="l">' + r[0] + "</td><td>" + int(r[1]) + "</td><td>" + num(r[2]) + "</td><td>" + big(r[1] * (r[2] || 0)) + "</td><td>" + (st.so ? pc(r[1] / st.so, 3) : "—") + "</td></tr>").join("") + "</table>";
+  }
+  // Universe ranking
+  const rows = Object.entries(all).map(([t, v]) => { const s = siStats(v); return s ? { t, ...s } : null; }).filter(r => r && ok(r.pct));
+  const keys = { pct: r => r.pct, dtc: r => r.dtc || 0, chg: r => r.chg || 0, ftd: r => r.fmax && r.so ? r.fmax[1] / r.so : 0 };
+  rows.sort((a, b) => keys[SIX.sort](b) - keys[SIX.sort](a));
+  const th = (k, lab, t) => '<th class="s' + (SIX.sort === k ? " on" : "") + '" data-sort="' + k + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + ">" + lab + "</th>";
+  h += '<div class="grp">COVERED UNIVERSE · ' + rows.length + " STOCKS · click a column to rank, a row to open it</div><table><tr><th class=\"l\">TICKER</th>" + th("pct", "SI % SHARES OUT") + th("dtc", "DAYS TO COVER") + th("chg", "CHANGE") +
+    "<th>SHORT VOL 5D</th>" + th("ftd", "MAX FAILS % SO", "Largest fails-to-deliver in the window as % of shares outstanding") + '<th class="l">SETTLEMENT</th></tr>' +
+    rows.slice(0, 40).map(r => '<tr class="go" data-go="' + esc(r.t) + ' US EQUITY SI"><td class="l am">' + esc(r.t) + "</td><td>" + pc(r.pct, 2) + "</td><td>" + num(r.dtc, 1) + '</td><td class="' + cls(-r.chg) + '">' + spc(r.chg) + "</td><td>" + pc(r.sv5, 0) +
+      "</td><td>" + (r.fmax && r.so ? pc(r.fmax[1] / r.so, 3) : "—") + '</td><td class="l dim">' + r.last[0] + "</td></tr>").join("") + "</table>";
+  h += '<div class="note"><b>Short interest</b> (FINRA Rule 4560): shares short at broker-dealers on each settlement date, twice a month, published about a week later. ' +
+    "% of shares outstanding uses the SEC cover-page count; free float is not in free data, so % of float is higher than shown. " +
+    "<b>Short-sale volume</b> (FINRA Reg SHO daily file) covers trades reported off-exchange only (dark pools, wholesalers) and is dominated by market-maker hedging: around 40–50% is normal. Watch changes against its own average, not the level. " +
+    "<b>Fails-to-deliver</b> (SEC): shares not delivered on settlement date, published with about a two-week lag. Borrow fees and utilisation are not in free data and are not shown.</div>";
+  view(h);
+  const m = d.meta || {};
+  setStatus("UPDATED " + ago(Date.parse(d.fetched_at)).toUpperCase());
+  $("src").innerHTML = "Short interest and short-sale volume: " + FINRA + " (FINRA is the owner and source of this data; non-commercial use) · fails-to-deliver: " +
+    A("https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data", "SEC") + " · shares outstanding: SEC XBRL · latest short-interest file " + ((m.si_files || []).slice(-1)[0] || "—") + ", short volume to " + ((m.sv_days || []).slice(-1)[0] || "—") + ", fails file " + ((m.ftd_files || []).slice(-1)[0] || "—");
+  $("view").querySelectorAll("th[data-sort]").forEach(th => th.onclick = () => { SIX.sort = th.dataset.sort; store.set("sandy-si-sort", SIX.sort); drawSI(); });
+}
+function siSVG(si, so) {
+  if (!si.length) return "";
+  const W = Math.max(320, $("view").clientWidth - 10), Hh = 120, L = 46, R = 36, Tp = 8, B = 16;
+  const v = si.map(r => so ? r[1] / so : r[1]), mx = Math.max(...v) * 1.1 || 1, dmx = Math.max(...si.map(r => r[3] || 0)) * 1.15 || 1;
+  const bw = (W - L - R) / si.length, X = i => L + i * bw, Y = x => Tp + (1 - x / mx) * (Hh - Tp - B), Yd = x => Tp + (1 - x / dmx) * (Hh - Tp - B);
+  let s = '<svg width="' + W + '" height="' + Hh + '"><text x="' + (L - 4) + '" y="' + (Tp + 6) + '" text-anchor="end">' + (so ? pc(mx, 1) : shr(mx)) + '</text><text x="' + (W - R + 4) + '" y="' + (Tp + 6) + '">' + num(dmx, 1) + "d</text>";
+  si.forEach((r, i) => { s += '<rect x="' + (X(i) + 1) + '" y="' + Y(v[i]) + '" width="' + Math.max(1, bw - 2) + '" height="' + (Hh - B - Y(v[i])) + '" fill="#ff9f1c" fill-opacity=".7"/>';
+    s += '<rect x="' + X(i) + '" y="0" width="' + bw + '" height="' + Hh + '" fill="transparent" data-tip="<b>' + r[0] + "</b><br>Short " + int(r[1]) + (so ? " (" + pc(v[i], 2) + ")" : "") + "<br>Days to cover " + num(r[3], 1) + (r[4] ? "<br>revised" : "") + '"/>';
+    if (i % Math.ceil(si.length / 6) === 0) s += '<text x="' + (X(i) + bw / 2) + '" y="' + (Hh - 4) + '" text-anchor="middle">' + r[0].slice(2, 7) + "</text>"; });
+  s += '<path d="' + si.map((r, i) => (i ? "L" : "M") + (X(i) + bw / 2).toFixed(1) + "," + Yd(r[3] || 0).toFixed(1)).join("") + '" fill="none" stroke="#e6e6e6" stroke-width="1"/>';
+  return s + "</svg>";
+}
+function svSVG(sv) {
+  const W = Math.max(320, $("view").clientWidth - 10), Hh = 90, L = 46, R = 10, Tp = 8, B = 16;
+  const v = sv.map(r => r[1] / r[2]), mn = Math.min(...v, .3), mx = Math.max(...v, .6), avg = sv.reduce((s, r) => s + r[1], 0) / sv.reduce((s, r) => s + r[2], 0);
+  const X = i => L + i * (W - L - R) / Math.max(1, v.length - 1), Y = x => Tp + (mx - x) / (mx - mn) * (Hh - Tp - B);
+  let s = '<svg width="' + W + '" height="' + Hh + '"><line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(avg) + '" y2="' + Y(avg) + '" stroke="#444" stroke-dasharray="3 3"/><text x="' + (L - 4) + '" y="' + (Y(avg) + 3) + '" text-anchor="end">' + pc(avg, 0) + "</text>";
+  s += '<path d="' + v.map((x, i) => (i ? "L" : "M") + X(i).toFixed(1) + "," + Y(x).toFixed(1)).join("") + '" fill="none" stroke="#ff9f1c" stroke-width="1.2"/>';
+  const bw = (W - L - R) / v.length;
+  sv.forEach((r, i) => { s += '<rect x="' + (X(i) - bw / 2) + '" y="0" width="' + bw + '" height="' + Hh + '" fill="transparent" data-tip="<b>' + r[0] + "</b><br>" + pc(v[i], 1) + " of " + shr(r[2]) + ' off-exchange shares"/>';
+    if (i % Math.ceil(v.length / 6) === 0) s += '<text x="' + X(i) + '" y="' + (Hh - 4) + '" text-anchor="middle">' + r[0].slice(5) + "</text>"; });
+  return s + "</svg>";
+}
+
+// =========================================================================================== OWN
+const OW = { sort: store.get("sandy-own-sort", "dh"), d: null };
+async function loadOWN() {
+  setStatus("LOADING…");
+  try { OW.d = await posFile("own13f.json"); }
+  catch (e) { setStatus("ERROR"); return note(esc(e.message)); }
+  if (!OW.d) return note("The positioning job has not published 13F data yet (data-pos branch). The first two quarters take a few runs to read.");
+  tools('<button data-reload>⟳</button>'); $("tools").onclick = () => loadOWN();
+  drawOWN();
+}
+const qLab = d => d ? "Q" + Math.ceil(+d.slice(5, 7) / 3) + " " + d.slice(0, 4) : "—";
+function ownStats(x) {
+  const s = x.same || [], dh = s[1] ? s[0] / s[1] - 1 : null, ds = s[3] ? s[2] / s[3] - 1 : null;
+  return { holders: x.q[0], shares: x.q[1], value: x.q[2], held: x.so ? x.q[1] / x.so : null, dh, ds, nw: s[4], closed: s[5], same: s };
+}
+function drawOWN() {
+  if (!OW.d) return;
+  const d = OW.d, m = d.meta || {}, all = d.t || {}, x = T ? all[T] : null;
+  let h = "";
+  const covered = ok(m.filers_prev) && m.filers_prev ? m.filers / m.filers_prev : null;
+  if (!m.complete || !m.complete_prev) h += '<div class="warnbox">Reading of 13F filings is still in progress (' + qLab(m.period) + ": " + int(m.filers) + " managers read" + (m.left ? ", " + int(m.left) + " filings left" : "") + "; " + qLab(m.prev) + ": " + int(m.filers_prev) +
+    (m.left_prev ? ", " + int(m.left_prev) + " left" : "") + "). Changes below compare only managers read in both quarters, so they stay like-for-like, but totals are incomplete.</div>";
+  if (T && !x) h += '<div class="warnbox">' + esc(T) + " is not covered (13F coverage needs the stock's CUSIP from the S&P 500 or Nasdaq-100 holdings files).</div>";
+  if (x) {
+    const st = ownStats(x), tile = (lab, val, t, hero, c) => '<div class="tile' + (hero ? " hero" : "") + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + "><i>" + lab + '</i><b class="' + (c || "") + '">' + val + "</b></div>";
+    h += '<div class="tiles">' +
+      tile("13F HOLDERS", int(st.holders), "Managers reporting a long share position at " + m.period, true) +
+      tile("HOLDERS CHANGE", spc(st.dh), "Same managers in both quarters: holders now vs " + qLab(m.prev), false, cls(st.dh)) +
+      tile("SHARES CHANGE", spc(st.ds), "Same managers: total shares now vs " + qLab(m.prev), false, cls(st.ds)) +
+      tile("NEW POSITIONS", int(st.nw), "Managers that did not hold it last quarter", false, "up") +
+      tile("CLOSED", int(st.closed), "Managers that sold out", false, "dn") +
+      tile("13F SHARE OF STOCK", pc(st.held, 1), "Shares reported by 13F managers / shares outstanding. Over 100% can happen: double counting between parents and subsidiaries, lent shares") +
+      tile("VALUE", big(st.value), "Market value reported at quarter end") + tile("QUARTER", qLab(m.period), "Holdings as of " + m.period + ", filed up to 45 days later") + "</div>";
+    const parts = ["<b>" + int(st.holders) + " managers</b> held it at " + qLab(m.period) + "."];
+    if (ok(st.dh)) parts.push("Like-for-like holders " + (st.dh >= 0 ? "up " : "down ") + pc(Math.abs(st.dh), 1) + " and shares " + (st.ds >= 0 ? "up " : "down ") + pc(Math.abs(st.ds), 1) + ": " +
+      (st.dh > .05 && st.ds > .03 ? "institutions are crowding in." : st.dh < -.05 && st.ds < -.03 ? "institutions are leaving." : "no strong institutional move."));
+    h += '<div class="read">' + parts.join(" ") + "</div>";
+    const tbl = (title, rows, chgCol) => '<div class="grp">' + title + '</div><table><tr><th class="l">MANAGER</th><th>SHARES</th><th>' + (chgCol || "CHANGE") + "</th><th>CHANGE %</th></tr>" +
+      rows.map(r => { const prev = r[3] == null ? null : r[2] - r[3]; return '<tr><td class="l">' + esc(r[0]) + "</td><td>" + int(r[2]) + '</td><td class="' + cls(r[3]) + '">' + (r[3] == null ? '<span class="dim">not read last quarter</span>' : (r[3] > 0 ? "+" : "") + int(r[3])) +
+        "</td><td>" + (r[3] == null ? "" : prev > 0 ? spc(r[3] / prev) : r[3] > 0 ? '<span class="am">NEW</span>' : "") + "</td></tr>"; }).join("") + "</table>";
+    h += tbl("TOP HOLDERS · " + qLab(m.period), x.top);
+    if (x.buy.length) h += tbl("BIGGEST BUYERS · same managers vs " + qLab(m.prev), x.buy);
+    if (x.sell.length) h += tbl("BIGGEST SELLERS", x.sell);
+  }
+  const rows = Object.entries(all).map(([t, v]) => ({ t, ...ownStats(v) })).filter(r => ok(r.dh) && r.same[1] >= 50);
+  const keys = { dh: r => r.dh, ds: r => r.ds, ndh: r => -r.dh, nds: r => -r.ds, held: r => r.held || 0 };
+  rows.sort((a, b) => keys[OW.sort](b) - keys[OW.sort](a));
+  const th = (k, lab) => '<th class="s' + (OW.sort === k ? " on" : "") + '" data-sort="' + k + '">' + lab + "</th>";
+  h += '<div class="grp">COVERED UNIVERSE · crowding in and out · same managers ' + qLab(m.prev) + " → " + qLab(m.period) + " · at least 50 holders</div>" +
+    '<table><tr><th class="l">TICKER</th><th>HOLDERS</th>' + th("dh", "HOLDERS +") + th("ndh", "HOLDERS −") + th("ds", "SHARES +") + th("nds", "SHARES −") + "<th>NEW</th><th>CLOSED</th>" + th("held", "13F % OF STOCK") + "</tr>" +
+    rows.slice(0, 40).map(r => '<tr class="go" data-go="' + esc(r.t) + ' US EQUITY HDS"><td class="l am">' + esc(r.t) + "</td><td>" + int(r.holders) + '</td><td class="' + cls(r.dh) + '" colspan="2">' + spc(r.dh) + '</td><td class="' + cls(r.ds) + '" colspan="2">' + spc(r.ds) +
+      "</td><td>" + int(r.nw) + "</td><td>" + int(r.closed) + "</td><td>" + pc(r.held, 0) + "</td></tr>").join("") + "</table>";
+  h += '<div class="note"><b>13F</b>: every manager with over $100M in US equities reports its long positions each quarter, up to 45 days after the quarter ends, so this is a lagged picture. ' +
+    "Shares only: options, short positions and non-US holdings are not reported. Changes compare the <b>same managers</b> in both quarters, so late or missing filings do not show up as selling. " +
+    "Parents and subsidiaries can both report the same shares, and amendments that only add holdings are merged in.</div>";
+  view(h);
+  setStatus("UPDATED " + ago(Date.parse(d.fetched_at)).toUpperCase());
+  $("src").innerHTML = "13F holdings: " + A("https://www.sec.gov/search-filings/edgar-search-tools", "SEC EDGAR") + " Form 13F-HR information tables (public domain), " + int(m.filers) + " managers for " + qLab(m.period) + ", " + int(m.filers_prev) + " for " + qLab(m.prev) + " · shares outstanding: SEC XBRL";
+  $("view").querySelectorAll("th[data-sort]").forEach(th => th.onclick = () => { OW.sort = th.dataset.sort; store.set("sandy-own-sort", OW.sort); drawOWN(); });
+}
+
+// =========================================================================================== start
+const LOADERS = { GEX: [gexTools, loadGEX, drawGEX, 5], FLOW: [flowTools, loadFLOW, drawFLOW, 5], SI: [null, loadSI, drawSI, 60], HDS: [null, loadOWN, drawOWN, 360] };
+const Lx = LOADERS[F] || LOADERS.GEX;
+if (Lx[0]) Lx[0]();
+Lx[1]();
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(Lx[2], 150); });
+setInterval(() => { if (!document.hidden) Lx[1](); }, Lx[3] * 60e3);
+</script>
+</body>
+</html>
