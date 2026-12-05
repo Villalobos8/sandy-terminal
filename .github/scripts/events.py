@@ -81,6 +81,15 @@ LEN2 = re.compile(NUM + r"[\s-]+day\s+(?:lock-?\s?up|restricted|market\s+stand-?
 INSIDERS = re.compile(r"officers|directors|holders|stockholders|shareholders|equityholders|security ?holders", re.I)
 
 
+def said_of_insiders(t, m):
+    """Does this length apply to directors, officers or holders? A parenthesis right after "N days" decides alone
+    ("90 days (for us) or 180 days (for our directors…)"); otherwise the sentence up to the number."""
+    pm = re.match(r"\s*\(([^)]{1,100})\)", t[m.end():m.end() + 110])
+    if pm and not re.fullmatch(r"\s*\d{2,3}\s*", pm.group(1)): return bool(INSIDERS.search(pm.group(1)))
+    start = max(t.rfind(". ", 0, m.start()), m.start() - 500)
+    return bool(INSIDERS.search(t[start:m.end() + 40]))
+
+
 def parse_prospectus(t):
     """Text of a 424B4 → (dict, None), or (None, reason) when it is not a usable IPO lock-up."""
     low = t.lower()
@@ -99,7 +108,7 @@ def parse_prospectus(t):
             if not d or d < 60 or d > 730: continue      # 25-30 days: prospectus delivery and the underwriters' option, not lock-ups
             found[d] = found.get(d, 0) + 1
             quote.setdefault(d, t[max(0, m.start() - 220):m.end() + 60].strip())
-            if INSIDERS.search(t[max(0, m.start() - 400):m.end() + 100]): insider.add(d)
+            if said_of_insiders(t, m): insider.add(d)
             if rx is LEN: base.setdefault(d, "prospectus" if re.search("prospectus|pricing", m.group(3), re.I) else "closing")
     if not found: return None, "no lock-up length found"
     # Insiders' lock-ups are the ones that free shares: every length said of directors, officers or holders is a release

@@ -23,6 +23,6 @@ jobs:
         run: |
           mkdir -p out
           python .github/scripts/events.py out
-          jq '{fetched_at, search_hits, n: (.lockups|length), seen: (.seen|to_entries|map(.value[0])|group_by(.)|map({(.[0]): length})|add), lockups: [.lockups[] | {ticker, name, priced, days, others, expiry, early: (.early != null), filed, url}]}' out/events.json
+          jq '{fetched_at, search_hits, n: (.lockups|length), seen: (.seen|to_entries|map(.value[0])|group_by(.)|map({(.[0]): length})|add), lockups: [.lockups[] | {ticker, name, priced, date_how, others, early: (.early != null), stages: [.stages[] | "\(.days)d \(.expiry) from \(.from) | \(.quote[-240:])"]}]}' out/events.json
       - uses: actions/upload-artifact@v4
         with: { name: events, path: out/events.json }
