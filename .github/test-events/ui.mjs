@@ -24,6 +24,7 @@ async function show(hash, page = "panels/evt.html", wait = 90000) {
 }
 for (const t of (process.env.EPB || "NASDAQ:NVDA,NYSE:JPM,NASDAQ:AAPL").split(",")) await show("f=EPB&s=" + t + "&lb=" + t.split(":")[1] + " US");
 await show("s=NASDAQ:NVDA&lb=NVDA US", "panels/ern.html");
+await show("s=NYSE:JPM&lb=JPM US", "panels/ern.html");
 await show("f=XCAL");
 await show("f=ERAD", "panels/evt.html", 240000);
 console.log("\nPAGE ERRORS: " + JSON.stringify(errs));
