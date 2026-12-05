@@ -228,11 +228,23 @@ def amount(s):
     s = (s or "").replace(" ", "")
     n = [int(x.replace(",", "")) for x in re.findall(r"\$([\d,]+)", s)]
     if not n: return None, None
-    return (n[0], None) if s.lower().startswith("over") else (n[0], n[-1])
+    return (n[0], None) if "over" in s.lower() else (n[0], n[-1])
 
 
 HOUSE_REC = re.compile(r"\[(?P<at>[A-Z]{2})\]\s*(?P<tt>P|S \(partial\)|S|E)\s+(?P<td>\d{2}/\d{2}/\d{4})\s+(?P<nd>\d{2}/\d{2}/\d{4})\s+"
-                       r"(?P<amt>Over \$[\d,]+|\$[\d,]+\s*-\s*\$[\d,]+|\$[\d,]+)")
+                       r"(?P<amt>(?:Spouse/DC )?Over\s*\$[\d,]+|\$[\d,]+\s*-\s*\$[\d,]+|\$[\d,]+)")
+# Near a page break the PDF text layer sometimes puts the transaction line before the end of the asset name:
+#   "JT Devon Energy Corporation Common S (partial) 09/02/2026 09/15/2026 $100,001 -\n\n\nStock (DVN) [ST] $250,000"
+# REV finds that order (a blank line, then at most two unlabelled lines ending in the asset-type tag, not followed by a
+# transaction) and house_parse rewrites it into the usual order before reading.
+REV = re.compile(r"(?m)^(?P<pre>[^\n]*?)[ \t]?(?<![A-Za-z])(?P<tt>P|S \(partial\)|S|E)[ \t]+(?P<td>\d{2}/\d{2}/\d{4})[ \t]+(?P<nd>\d{2}/\d{2}/\d{4})[ \t]+"
+                 r"(?P<a1>(?:Spouse/DC )?Over\s*\$[\d,]+|\$[\d,]+[ \t]*-[ \t]*\n?\$[\d,]+|\$[\d,]+[ \t]*-|\$[\d,]+)[ \t]*\n[ \t]*\n\s*"
+                 r"(?P<rest>[^\n\[:]*(?:\n[^\n\[:]*)?)\[(?P<at>[A-Z]{2})\][ \t]*(?P<a2>\$[\d,]+)?(?!\s*(?:P|S \(partial\)|S|E)\s+\d{2}/)")
+
+
+def _unrev(m):
+    amt = re.sub(r"\s+", " ", m.group("a1") + (" " + m.group("a2") if m.group("a2") else "")).strip()
+    return "%s\n%s[%s]\n%s %s %s %s" % (m.group("pre").strip(), m.group("rest").strip(), m.group("at"), m.group("tt"), m.group("td"), m.group("nd"), amt)
 # Line boundaries above an asset name: the form's labels, whose letters the PDF text layer mostly drops ("F      S     : New" is
 # FILING STATUS, "S          O :" SUBHOLDING OF, "D          :" DESCRIPTION, "C :" COMMENTS), garbled headings ("F     I", "T")
 # and the filer block.
@@ -247,6 +259,7 @@ def house_parse(text):
     """Rows from an electronically filed House PTR. Returns (rows, markers): markers = asset-type tags seen, to check nothing was missed."""
     t = HDR.sub("\n", text.replace("\x00", " "))
     t = re.sub(r"Filing ID #\d+", "\n", t)
+    t = REV.sub(_unrev, t)
     rows, last = [], 0
     for m in HOUSE_REC.finditer(t):
         seg = t[last:m.start()]
@@ -379,10 +392,17 @@ def senate(cache, budget):
     return {"filings": len(reports), "fetched_now": n, "pending": sum(1 for f in reports if f["id"] not in docs and not f["paper"])}
 
 
+PARSER = 2   # 2: Spouse/DC Over amounts, transaction line printed before the asset name near page breaks
+
+
 def congress():
     old = load("congress.json") or {}
     if age_h(old) < 1: return
     cache = load("congress-docs.json") or {"house": {}, "senate": {}}
+    if cache.get("parser") != PARSER:   # a better parser: read again the reports the old one couldn't fully read
+        for ch in ("house", "senate"):
+            cache[ch] = {k: v for k, v in cache.get(ch, {}).items() if v.get("s") in ("ok", "paper", "missing")}
+        cache["parser"] = PARSER
     first = not cache.get("house")
     st = {}
     st["house"] = house(cache, 400 if first else 150)

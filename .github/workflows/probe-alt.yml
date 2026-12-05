@@ -16,6 +16,7 @@ jobs:
       - name: Run the alt-data feeds twice (second run = cached round) and publish the sample on alt-data-sample
         run: |
           mkdir -p out
-          mkdir -p out/alt && for f in congress-docs.json congress.json attention.json wikimap.json tsa.json; do curl -fsS "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/alt-data-sample/$f" -o out/alt/$f || true; done
+          python .github/scripts/altdata.py out
+          python .github/scripts/altdata.py out
           python .github/probe/alt_report.py out
           cd out/alt && git init -q && git checkout -q -b alt-data-sample && git add -A && git -c user.name=probe -c user.email=actions@users.noreply.github.com commit -qm sample && git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" alt-data-sample

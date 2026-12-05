@@ -309,8 +309,8 @@ async function congView() {
       if (r[7] === "P") { o.b.add(r[1]); o.bl += r[10] || 0; } else if (r[7] !== "E") { o.s.add(r[1]); o.sl += r[10] || 0; }
       o.n++; if ((r[9] || "") > o.last) o.last = r[9];
     });
-    const rows = Object.values(by).filter(o => o.b.size + o.s.size >= 2).sort((a, b) => (b.b.size - b.s.size) - (a.b.size - a.s.size) || b.b.size - a.b.size || b.bl - a.bl);
-    h += '<div class="read">Stocks that <b>two or more members</b> traded in the last 90 days (by trade date), net buyers first. ' + (noMgd ? "Trades the filer marks as made by a manager or as reinvestments are left out, since the member didn't choose them. " : "") +
+    const rows = Object.values(by).filter(o => o.b.size >= 2 || o.s.size >= 2).sort((a, b) => (b.b.size - b.s.size) - (a.b.size - a.s.size) || b.b.size - a.b.size || b.bl - a.bl);
+    h += '<div class="read">Stocks that <b>two or more members</b> bought, or two or more sold, in the last 90 days (by trade date), net buyers first. ' + (noMgd ? "Trades the filer marks as made by a manager or as reinvestments are left out, since the member didn't choose them. " : "") +
       "Click a row for the trades and the filings.</div>";
     h += '<table><thead><tr><th class="l">TICKER</th><th class="l">ASSET</th><th>MEMBERS BUYING</th><th>MEMBERS SELLING</th><th data-tip="Sum of the lower ends of the disclosed ranges">BOUGHT ≥</th><th>SOLD ≥</th><th>TRADES</th><th class="l">LAST FILED</th><th class="l">BUYERS</th></tr></thead><tbody>';
     rows.slice(0, 150).forEach(o => h += '<tr data-cmd="' + esc(o.t) + ' US EQUITY ALT"><td class="l amb">' + esc(o.t) + '</td><td class="l">' + esc(o.asset.slice(0, 28)) + '</td><td class="up">' + o.b.size + '</td><td class="dn">' + o.s.size + "</td><td>$" + money(o.bl) + "</td><td>$" + money(o.sl) + "</td><td>" + o.n +
