@@ -352,9 +352,12 @@ async function PAIR() {
   const tradeable = !reasons.length, signal = Math.abs(zNow) > set.entry;
   const badge = !tradeable ? ["NO EDGE", "na"] : signal ? [zNow > 0 ? "SHORT SPREAD" : "LONG SPREAD", zNow > 0 ? "off" : "on"] : ["WAIT", ""];
   const gross = 10000, wA = gross / (1 + Math.abs(c.beta)), wB = gross * Math.abs(c.beta) / (1 + Math.abs(c.beta));
-  const legs = (zNow > 0 ? "sell " : "buy ") + num(wA / PA[n - 1], 0) + " " + TS[0] + ", " + (zNow > 0 ? "buy " : "sell ") + num(wB / PB[n - 1], 0) + " " + TS[1];
-  let why = "Spread = log " + TS[0] + " − " + num(c.beta, 3) + " × log " + TS[1] + ". z-score now <b>" + (zNow >= 0 ? "+" : "−") + num(Math.abs(zNow), 2) + "</b>. ";
-  why += tradeable ? (signal ? "Rule: " + (zNow > 0 ? "spread rich: short " + TS[0] + ", long " + TS[1] : "spread cheap: long " + TS[0] + ", short " + TS[1]) + ". For $10,000 gross: <b>" + legs + "</b>; exit inside ±0.5, stop beyond ±4." : "Cointegrated, but |z| is below " + set.entry + ": no trade until it widens.")
+  // short the spread = sell A and trade −β of B (buy B when β > 0, sell it when β < 0); long the spread is the opposite
+  const sellA = zNow > 0, buyB = sellA === (c.beta > 0);
+  const legs = (sellA ? "sell " : "buy ") + num(wA / PA[n - 1], 0) + " " + TS[0] + ", " + (buyB ? "buy " : "sell ") + num(wB / PB[n - 1], 0) + " " + TS[1];
+  let why = "Spread = log " + TS[0] + (c.beta >= 0 ? " − " : " + ") + num(Math.abs(c.beta), 3) + " × log " + TS[1] + ". z-score now <b>" + (zNow >= 0 ? "+" : "−") + num(Math.abs(zNow), 2) + "</b>. ";
+  if (c.beta < 0) why += "The hedge ratio is negative: the two move in opposite directions over the window, so this is not a classic pair. ";
+  why += tradeable ? (signal ? "Rule: spread " + (sellA ? "rich" : "cheap") + ". For $10,000 gross: <b>" + legs + "</b>; exit inside ±0.5, stop beyond ±4." : "Cointegrated, but |z| is below " + set.entry + ": no trade until it widens.")
     : "No trade: " + reasons.join("; ") + ".";
   let h = '<div class="verdict"><span class="badge ' + badge[1] + '">' + badge[0] + '</span><span class="why">' + why + "</span></div>" + qualityNote(qs);
   h += '<div class="tiles">' +
@@ -449,14 +452,16 @@ async function FACT() {
       SIZE: pos ? "behaves like small caps" : "behaves like large caps", VALUE: pos ? "value tilt" : "growth tilt", MOM: pos ? "rides momentum" : "anti-momentum (laggards)",
       QUAL: pos ? "quality tilt" : "low-quality / junk tilt", LOWVOL: pos ? "defensive, low-vol tilt" : "high-beta, volatile tilt", SECTOR: pos ? "moves with its sector beyond the market" : "moves against its sector" };
     return M[r.k] || ""; };
-  const mkt = fit.rows.find(r => r.k === "MKT");
-  const hedge = mkt && ok(mkt.b) ? (set.mode === "port" ? "To neutralise market beta: sell about <b>$" + num(mkt.b * wts.gross, 0) + "</b> of SPY (β " + num(mkt.b, 2) + " × $" + num(wts.gross, 0) + " gross)." : "Per $10,000 of " + esc(T) + ", sell about <b>$" + num(mkt.b * 10000, 0) + "</b> of SPY to neutralise market beta.") : "";
+  // Hedge with the beta to SPY alone: the style and sector factors are themselves measured against SPY, so the multi-factor
+  // MKT coefficient is not the stock's total SPY exposure.
+  const one = Q.ols(cut(y), cut(Fx.MKT).map(v => [1, v]), { hac: 5 }), mkt = { b: one.b[1], t: one.t[1] };
+  const hedge = ok(mkt.b) ? (set.mode === "port" ? "To neutralise market beta: sell about <b>$" + num(mkt.b * wts.gross, 0) + "</b> of SPY (β " + num(mkt.b, 2) + " × $" + num(wts.gross, 0) + " gross)." : "Per $10,000 of " + esc(T) + ", " + (mkt.b >= 0 ? "sell" : "buy") + " about <b>$" + num(Math.abs(mkt.b) * 10000, 0) + "</b> of SPY to neutralise market beta (β " + num(mkt.b, 2) + " to SPY alone).") : "";
   const hiVif = fit.rows.filter(r => r.vif > 5).map(r => r.k);
   let h = '<div class="verdict"><span class="badge">R² ' + num(fit.r2 * 100, 0) + '%</span><span class="why">Over the last ' + fit.n + " trading days the factors explain <b>" + pct(fit.r2, 0) + "</b> of the daily return variance; the rest is specific to " + (set.mode === "sec" ? esc(T) : "the portfolio") + ". " + hedge +
     (fit.alphaP < 0.05 ? " Alpha is significant (" + sgp(fit.alpha * 252, 1) + " a year, t = " + num(fit.alphaT, 1) + "), but past alpha rarely persists." : "") + "</span></div>" + qualityNote(qs);
   if (skipped.length) h += '<div class="flag">Left out (not US-listed or no prices): ' + esc(skipped.join(", ")) + "</div>";
   if (hiVif.length) h += '<div class="flag">Overlapping factors (variance inflation above 5): ' + esc(hiVif.join(", ")) + ". Their separate betas are imprecise; read them together.</div>";
-  h += '<div class="tiles">' + tile("MARKET BETA", mkt ? num(mkt.b, 2) : "—", mkt ? "t " + num(mkt.t, 1) : "", "", true) + tile("R²", pct(fit.r2, 0), "adj. " + pct(fit.adjR2, 0)) +
+  h += '<div class="tiles">' + tile("BETA TO SPY", num(mkt.b, 2), "t " + num(mkt.t, 1), "Regression on SPY alone (Newey-West t): the total market exposure, used for the hedge. The MKT row below is the market coefficient with the other factors held fixed.", true) + tile("R²", pct(fit.r2, 0), "adj. " + pct(fit.adjR2, 0)) +
     tile("ALPHA (A YEAR)", sgp(fit.alpha * 252, 1), "t " + num(fit.alphaT, 1) + ", p " + pv(fit.alphaP), "Intercept × 252. Measured against zero, not the risk-free rate (about 4% a year), so it reads a little high.") +
     tile("SPECIFIC VOL", pct(fit.idio * Math.sqrt(252), 1), "a year", "Volatility left after the factors: the diversifiable part.") +
     tile("WINDOW", fit.n + " days", dates[dates.length - W] + " → " + dates[dates.length - 1]) + "</div>";
