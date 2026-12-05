@@ -84,16 +84,22 @@ document.addEventListener("mousemove", e => {
 
 // ATM straddle on one date from a list of contracts of one expiry: strike nearest spot, call + put closes from bars
 const nearestK = (cons, spot) => { const ks = [...new Set(cons.map(c => +c.strike_price))].sort((a, b) => Math.abs(a - spot) - Math.abs(b - spot)); return ks[0]; };
-const barOn = (bars, d) => { const b = (bars || []).filter(x => x.d <= d && x.d >= addD(d, -4)); return b.length ? b[b.length - 1].c : null; };
+// The option's last trade on that exact day (an older one would price the option against a different stock price)
+const barOn = (bars, d) => { const b = (bars || []).find(x => x.d === d); return b ? b.c : null; };
 
 async function load() {
   if (!T) { $("view").innerHTML = '<div class="note">ERN covers US-listed stocks. Type one in the command line, e.g. <b>AAPL US EQUITY</b>.</div>'; return; }
   $("status").textContent = "LOADING…";
-  const [fil, eps, cal, px, spy] = await Promise.all([
+  // Prices: consolidated-tape (SIP) closes, the official ones. Split-adjusted for moves; as traded (raw) for strikes and
+  // implied moves, since adjusted closes sit below the traded price before dividends and splits (NVDA before its June 2024
+  // split: 82 adjusted vs 823 traded). SandyEvt.sip, shared with EPB.
+  const from = iso(new Date(Date.now() - 1150 * 864e5));
+  const [fil, eps, cal, px, spy, raw] = await Promise.all([
     SandyData.edgar(T).catch(() => null),
     SandyFund.raw("stock/earnings?symbol=" + T).catch(() => []),
     SandyFund.raw("calendar/earnings?symbol=" + T + "&from=" + iso(new Date(Date.now() - 1100 * 864e5)) + "&to=" + iso(new Date(Date.now() + 120 * 864e5)), 6).catch(() => null),
-    SandyMkt.history(T, 1150).catch(() => []), SandyMkt.history("SPY", 1150).catch(() => [])]);
+    SandyEvt.sip(T, from, "split").catch(() => []), SandyEvt.sip("SPY", from, "split").catch(() => []), SandyEvt.sip(T, "2024-01-01", "raw").catch(() => [])]);
+  const rawAt = d => { const b = raw.find(x => x.d === d); return b ? b.c : null; };
   // Report dates: SEC 8-K Item 2.02 (data job) first, Finnhub's calendar adds the ones it has (and the next one)
   const calRows = ((cal && cal.earningsCalendar) || []).filter(r => r.date);
   const by = {};
@@ -127,15 +133,17 @@ async function load() {
     withPx.forEach((r, i) => {
       const c = cons[i]; if (!c.length) return;
       const exp = c.map(x => x.expiration_date).filter(e => e >= r.b.d).sort()[0]; if (!exp) return;
-      const ce = c.filter(x => x.expiration_date === exp), k = nearestK(ce, r.a.c);
+      const S0 = rawAt(r.a.d); if (!ok(S0)) return;
+      const ce = c.filter(x => x.expiration_date === exp), k = nearestK(ce, S0);
       const call = ce.find(x => +x.strike_price === k && x.type === "call"), put = ce.find(x => +x.strike_price === k && x.type === "put");
-      if (call && put) { r.opt = { exp, k, c: call.symbol, p: put.symbol }; want.push(call.symbol, put.symbol); }
+      if (call && put) { r.opt = { exp, k, c: call.symbol, p: put.symbol, S0 }; want.push(call.symbol, put.symbol); }
     });
     if (want.length) {
       const start = addD(withPx[withPx.length - 1].a.d, -6), end = withPx[0].a.d;
       const bars = await SandyMkt.optionBars(want, start, end);
       withPx.forEach(r => { if (!r.opt) return; const c = barOn(bars[r.opt.c], r.a.d), p = barOn(bars[r.opt.p], r.a.d);
-        if (ok(c) && ok(p)) { r.imp = (c + p) / r.a.c * 100; r.straddle = c + p; } });
+        const chk = SandyEvt.checkStraddle(c, p, r.opt.S0, r.opt.k, Math.max(1, (new Date(r.opt.exp) - new Date(r.a.d)) / 864e5) / 365);   // stale-print checks (EPB)
+        if (chk.ok) { r.imp = (c + p) / r.opt.S0 * 100; r.straddle = c + p; } else r.opt.drop = chk.why; });
     }
   } catch (e) { relayNote = e instanceof SandyMkt.NotSetUp || /404|SET UP/.test(e.message) ? "relay" : e.message; }
   // Coming report: the move options price for the report alone, split from ordinary volatility with the expiries on each
@@ -180,7 +188,7 @@ function draw(reps, next, nextImp, note) {
   }
   h += '<table><tr><th class="l">REPORTED</th><th class="l">WHEN</th><th class="l">PERIOD</th><th>EPS</th><th>CONSENSUS</th><th>SURPRISE</th><th>IMPLIED</th><th>MOVE</th><th>MOVE / IMPLIED</th><th>vs SPY</th></tr>';
   reps.forEach(r => h += '<tr><td class="l">' + esc(r.date) + '</td><td class="l dim">' + esc((r.hour || "—").toUpperCase()) + '</td><td class="l dim">' + esc(r.period || "") + "</td><td>" + num(r.act) +
-    "</td><td>" + num(r.est) + "</td><td>" + sp(r.sur) + '</td><td class="amb"' + (r.opt ? ' title="' + esc(r.opt.k + " straddle, expiry " + r.opt.exp + (ok(r.straddle) ? ", $" + num(r.straddle) : "")) + '"' : "") + ">" + (ok(r.imp) ? "±" + pc(r.imp) : "—") +
+    "</td><td>" + num(r.est) + "</td><td>" + sp(r.sur) + '</td><td class="amb"' + (r.opt ? ' title="' + esc(r.opt.k + " straddle, expiry " + r.opt.exp + (ok(r.straddle) ? ", $" + num(r.straddle) : "") + (r.opt.drop ? ": not shown, " + r.opt.drop : "")) + '"' : "") + ">" + (ok(r.imp) ? "±" + pc(r.imp) : "—") +
     "</td><td>" + sp(r.move) + "</td><td" + (ok(r.imp) && ok(r.move) && Math.abs(r.move) > r.imp ? ' class="amb"' : "") + ">" + (ok(r.imp) && ok(r.move) ? num(Math.abs(r.move) / r.imp, 2) + "×" : "—") + "</td><td>" + sp(r.vsSpy) + "</td></tr>");
   h += "</table>";
   if (note === "relay") h += '<div class="note">Past implied moves need one more route in Sandy\'s relay (historical option prices). Paste <b>relay/sandy-relay.js</b> into the Cloudflare Worker and Deploy; the coming report\'s implied move works already.</div>';
@@ -189,7 +197,7 @@ function draw(reps, next, nextImp, note) {
   $("view").innerHTML = h;
   $("status").textContent = note && note !== "relay" ? note : "UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   $("src").innerHTML = "Report dates: " + A("https://www.sec.gov/edgar/search/", "SEC 8-K Item 2.02") + " (data job) and " + A(SandyFund.SOURCE.url, "Finnhub") + " calendar. EPS: Finnhub, SEC XBRL. Prices and options: " +
-    A(SandyMkt.SOURCE.url, "Alpaca") + " (IEX stock bars, indicative option quotes and historical option bars).";
+    A(SandyMkt.SOURCE.url, "Alpaca") + " (consolidated-tape daily closes, indicative option quotes and historical option bars).";
 }
 load();
 </script>
