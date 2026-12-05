@@ -109,7 +109,7 @@ async function load() {
   SandyEvt.reports(fil, [], iso(new Date()), eh && eh.er && eh.er[T]).filter(r => !r.excluded && r.date >= cut3).forEach(r => by[r.date] = { date: r.date, hour: r.hour, via: "SEC" });
   calRows.filter(r => r.epsActual != null).forEach(r => { if (!Object.keys(by).some(d => Math.abs(new Date(d) - new Date(r.date)) < 4 * 864e5)) by[r.date] = { date: r.date, hour: r.hour, via: "Finnhub" }; });
   const today = iso(new Date());
-  const next = calRows.filter(r => r.epsActual == null && r.date >= today).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+  let next = calRows.filter(r => r.epsActual == null && r.date >= today).sort((a, b) => a.date < b.date ? -1 : 1)[0];
   // EPS: Finnhub (last quarters, with consensus), else SEC quarterly diluted EPS (no consensus)
   const secEps = fil && fil.f && fil.f.EPSDiluted ? (fil.f.EPSDiluted.q || []) : [];
   const reps = Object.values(by).sort((a, b) => a.date < b.date ? 1 : -1).map(r => {
@@ -126,6 +126,8 @@ async function load() {
   // Finnhub's consensus (last four quarters) matched by order from the calendar's latest actual: its period labels can run
   // ahead of the report date (NVDA: the quarter reported 17 Nov 2026 is labelled 2026-12-31), so dates can't be compared
   SandyEvt.consensus(reps, eps, calRows);
+  // Coming report's time checked against the company's habit (Finnhub listed JPM, a pre-open reporter, after the close)
+  next = SandyEvt.settleNext(next, reps);
   draw(reps, next, null, "LOADING IMPLIED MOVES…");
   // Implied moves: past (historical option bars) and next (live chain)
   let relayNote = null;
@@ -163,7 +165,7 @@ function draw(reps, next, nextImp, note) {
   const over = withImp.filter(r => Math.abs(r.move) > r.imp).length, avgImp = withImp.length ? withImp.reduce((s, r) => s + r.imp, 0) / withImp.length : null;
   const days = next ? Math.round((new Date(next.date + "T12:00:00Z") - new Date(iso(new Date()) + "T12:00:00Z")) / 864e5) : null;
   let h = '<div class="tiles">' +
-    '<div class="tile hero"><i>NEXT REPORT</i><b>' + (next ? esc(next.date) + " " + esc((next.hour || "").toUpperCase()) : "—") + "</b>" + (next ? " <small>in " + days + "d</small>" : "") + "</div>" +
+    '<div class="tile hero"><i>NEXT REPORT</i><b>' + (next ? esc(next.date) + " " + esc((next.hour || "").toUpperCase()) + (next.hourNote ? '<span class="amb" title="' + esc(next.hourNote) + '">?</span>' : "") : "—") + "</b>" + (next ? " <small>in " + days + "d</small>" : "") + "</div>" +
     '<div class="tile" data-tip="' + (!nextImp ? "needs the next report date and listed expiries within 10 days of it (see EPB)" : nextImp.how === "event"
       ? "Earnings-only move from the term structure: ATM IV " + pc(nextImp.ivB * 100) + " to " + nextImp.eb + ", " + pc(nextImp.ivA * 100) + " to " + nextImp.exp + "; range ±" + pc(nextImp.lo) + " to ±" + pc(nextImp.hi) + " for ±0.5 vol pt"
       : "ATM straddle " + num(nextImp.k) + " strike, expiry " + nextImp.exp + " (includes ordinary volatility until then)") + '"><i>IMPLIED MOVE NOW' + (nextImp && nextImp.how === "straddle" ? " (STRADDLE)" : "") + '</i><b class="amb">' +
