@@ -112,6 +112,10 @@ const techs = sym => W("technical-analysis", { interval: "1D", symbol: sym, show
 const fxHeat = cur => W("forex-heat-map", { currencies: cur });
 const short = s => s.split(":").pop();
 
+// Market breadth from TradingView's free index symbols: % of S&P 500 members above their 50- and 200-day averages,
+// NYSE new 52-week highs and lows.
+const BREADTH = quotes([{ name: "BREADTH", syms: [["INDEX:S5FI", "S&P 500 % above 50-day"], ["INDEX:S5TH", "S&P 500 % above 200-day"],
+  ["INDEX:MAHN", "NYSE new highs"], ["INDEX:MALN", "NYSE new lows"]] }]);
 // ---------- Panels that can be added on any screen from + PANEL ----------
 const EXTRAS = [
   { id: "help",     title: "HELP · FUNCTION DIRECTORY",    src: BASE + "panels/help.html",                 s: [5, 16] },
@@ -128,6 +132,8 @@ const EXTRAS = [
   { id: "calendar", title: "ECO CALENDAR",                 src: BASE + "widgets/calendar.html",             s: [4, 10] },
   { id: "regime",   title: "REGIME · RISK-ON / RISK-OFF",  src: BASE + "panels/regime.html",               s: [7, 24] },
   { id: "xasset",   title: "XAST · CROSS-ASSET MONITOR",   src: BASE + "panels/xasset.html",               s: [5, 24] },
+  { id: "rrg",      title: "RRG · SECTOR ROTATION",        src: BASE + "panels/rotation.html",             s: [7, 24] },
+  { id: "breadth",  title: "BREADTH",                      src: BREADTH,                                    s: [3, 9] },
   { id: "screener", title: "EQUITY SCREENER",              src: BASE + "widgets/screener.html",             s: [6, 9] },
   { id: "ecomap",   title: "WORLD ECONOMICS",              src: BASE + "widgets/economic-map.html",         s: [6, 9] },
   { id: "world",    title: "WORLD MARKETS SUMMARY",        src: BASE + "widgets/world-market-summary.html", s: [6, 9] },
@@ -225,6 +231,21 @@ const PRESETS = {
       { id: "mdxy",  title: "DXY", src: mini("CAPITALCOM:DXY", "12M"), d: [9, 31, 3, 7] },
       { id: "chart", title: "CHART <" + x.lb + ">", src: chart(x.s), d: [0, 38, 7, 16] },
       { id: "news",  title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [7, 38, 5, 16] }
+    ]; } },
+
+  // SECTORS: the second level of the top-down chain. Sector rotation against the S&P (RRG), the S&P heatmap by sector,
+  // breadth (members above their 50/200-day averages, new highs against new lows), a chart that follows the tab's security.
+  SECTORS: { label: "SECTORS", lead: "AMEX:SPY", noTop: true, lv: 1, panels: L => {
+    const x = L && L.s ? { s: L.s, lb: L.lb || L.tk } : { s: "AMEX:SPY", lb: "SPY" };
+    return [
+      { id: "rrg",     title: "RRG · SECTOR ROTATION vs S&P 500", src: BASE + "panels/rotation.html", d: [0, 0, 7, 24] },
+      { id: "heatmap", title: "HEATMAP · S&P 500 BY SECTOR", src: BASE + "widgets/heatmap.html", d: [7, 0, 5, 24] },
+      { id: "breadth", title: "BREADTH", src: BREADTH, d: [0, 24, 3, 14] },
+      { id: "b200",    title: "% ABOVE 200-DAY", src: mini("INDEX:S5TH", "12M"), d: [3, 24, 3, 7] },
+      { id: "b50",     title: "% ABOVE 50-DAY", src: mini("INDEX:S5FI", "12M"), d: [3, 31, 3, 7] },
+      { id: "chart",   title: "CHART <" + x.lb + ">", src: chart(x.s), d: [6, 24, 6, 14] },
+      { id: "news",    title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [0, 38, 6, 14] },
+      { id: "screener", title: "EQUITY SCREENER", src: BASE + "widgets/screener.html", d: [6, 38, 6, 14] }
     ]; } },
 
   FX: { label: "FX", lead: "FX_IDC:EURUSD", tech: "FX:EURUSD", side: ["CAPITALCOM:DXY", "DXY"],
@@ -747,7 +768,7 @@ const symFind = (q, f) => SymSearch.search(q, 5, f);
 // Functions that open a panel the terminal already has
 const FN_OPEN = { HELP: "help", FL: "help", WM: "world", EQS: "screener", IMAP: "heatmap", FXC: "fx", TOP: "news", N: "news",
   ECO: "calendar", EVTS: "earn", BTV: "tv", POLY: "poly", PIZZA: "pizza", GLOBE: "globe", WATCH: "watch",
-  REGIME: "regime", XAST: "xasset" };
+  REGIME: "regime", XAST: "xasset", RRG: "rrg", BRDTH: "breadth" };
 // Functions that build their own panel. Their panel id carries everything needed to rebuild them from a saved layout:
 // fn|CODE  or  fn|CODE|TRADINGVIEW-SYMBOL|LABEL
 const WEI_GROUPS = [

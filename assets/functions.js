@@ -26,6 +26,8 @@
     { c: "EMEQ",   n: "Emerging-market equity monitor (country ETFs and indices)", g: "MARKETS", st: "live" },
     { c: "MEMB",   n: "Index members (S&P 500, Nasdaq-100, Euro Stoxx 50, DAX), e.g. NDX INDEX MEMB", g: "MARKETS", st: "live" },
     { c: "REGIME", n: "Macro regime: risk-on / risk-off read from curve, real rates, breakevens, dollar, oil, credit", g: "MARKETS", st: "live" },
+    { c: "RRG",    n: "Sector rotation: 11 S&P sectors against the S&P 500 (relative rotation graph, relative returns)", g: "MARKETS", st: "live" },
+    { c: "BRDTH",  n: "Market breadth: S&P members above 50/200-day averages, NYSE new highs and lows", g: "MARKETS", st: "live" },
     { c: "XAST",   n: "Cross-asset monitor: equities, bonds, FX, commodities, crypto (1D, 1W, 1M, YTD)", g: "MARKETS", st: "live" },
     { c: "ECST",   n: "Economic statistics: US macro (FRED) and world outlook (IMF)", g: "MARKETS", st: "live" },
     { c: "CRP",    n: "Country risk premiums (Damodaran) with IMF growth and inflation", g: "MARKETS", st: "live" },

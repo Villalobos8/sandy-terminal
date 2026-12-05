@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Sector rotation</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  header button { font:inherit; background:#000; color:var(--dim); border:1px solid var(--line); padding:1px 6px; letter-spacing:var(--ls); cursor:pointer; }
+  header button:hover { color:var(--txt); } header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  header label { color:var(--dim); display:flex; align-items:center; gap:4px; }
+  header input[type=range] { width:70px; accent-color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; display:flex; flex-wrap:wrap; align-content:flex-start; }
+  #view::-webkit-scrollbar { width:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  #plot { flex:1 1 340px; min-width:300px; max-width:620px; padding:4px; }
+  #tbl { flex:1 1 360px; min-width:340px; }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 6px; border-bottom:1px solid var(--line); white-space:nowrap; cursor:pointer; }
+  th:hover, th.on { color:var(--amber); }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 6px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  tr.go { cursor:pointer; } tr.go:hover td.l { color:var(--amber); text-decoration:underline; }
+  tr.hl td { background:#1a1206; }
+  .q { font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui);
+    line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg text { font-family:var(--font); }
+  .sec { cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">RRG</span>
+  <span id="name">SECTOR ROTATION vs S&amp;P 500</span>
+  <button data-tf="W" class="on">WEEKLY</button><button data-tf="D">DAILY</button>
+  <label>TAIL <input type="range" id="tail" min="2" max="12" value="6"><span id="tailv">6</span></label>
+  <span id="status">LOADING…</span>
+</header>
+<div id="view"><div id="plot"></div><div id="tbl"></div></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script>
+// RRG: relative rotation of the 11 S&P 500 sectors (Select Sector SPDR ETFs) against SPY.
+//   RS        = 100 × sector / SPY
+//   RS-RATIO  = 100 + z-score of RS over the last 14 periods        (above 100: outperforming its recent trend vs SPY)
+//   RS-MOM    = 100 + z-score of the 1-period change in RS-RATIO over 14 periods   (above 100: relative strength accelerating)
+//   both smoothed with a 3-period EMA. This is Sandy's own open approximation in the spirit of de Kempenaer's
+//   Relative Rotation Graphs, not the licensed JdK formula, so positions differ from commercial RRG charts.
+// Quadrants clockwise: IMPROVING (top-left) → LEADING (top-right) → WEAKENING (bottom-right) → LAGGING (bottom-left).
+// Prices: Alpaca IEX daily bars through Sandy's relay (cached 6 hours); last price from the 60-second snapshot.
+// Re-reads every 5 minutes.
+const $ = id => document.getElementById(id);
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const sgn = (n, d = 2, u = "") => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(d) + u : "—";
+const cls = n => !ok(n) || n === 0 ? "" : n > 0 ? "up" : "dn";
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+const SECTORS = [["XLK", "Technology", "#4ea1ff"], ["XLC", "Communication", "#b07cff"], ["XLY", "Cons. discretionary", "#ff7ab6"],
+  ["XLF", "Financials", "#ffd166"], ["XLI", "Industrials", "#9aa5b1"], ["XLB", "Materials", "#c8a27a"], ["XLE", "Energy", "#ff8c42"],
+  ["XLV", "Health care", "#2ec4b6"], ["XLP", "Cons. staples", "#8bd17c"], ["XLU", "Utilities", "#e9e46b"], ["XLRE", "Real estate", "#f28482"]];
+const BENCH = "SPY", N = 14, SM = 3;
+const Q = { LEADING: ["LEADING", "var(--up)"], WEAKENING: ["WEAKENING", "#e9c46a"], LAGGING: ["LAGGING", "var(--dn)"], IMPROVING: ["IMPROVING", "#4ea1ff"] };
+const quad = (x, y) => x >= 100 ? (y >= 100 ? Q.LEADING : Q.WEAKENING) : (y >= 100 ? Q.IMPROVING : Q.LAGGING);
+
+let TF = store.get("sandy-rrg-tf", "W"), TAIL = store.get("sandy-rrg-tail", 6), SORT = store.get("sandy-rrg-sort", ["m1", -1]), HL = null, DATA = null;
+document.querySelectorAll("[data-tf]").forEach(b => { b.classList.toggle("on", b.dataset.tf === TF); b.onclick = () => { TF = b.dataset.tf; store.set("sandy-rrg-tf", TF);
+  document.querySelectorAll("[data-tf]").forEach(x => x.classList.toggle("on", x === b)); draw(); }; });
+$("tail").value = TAIL; $("tailv").textContent = TAIL;
+$("tail").oninput = e => { TAIL = +e.target.value; $("tailv").textContent = TAIL; store.set("sandy-rrg-tail", TAIL); draw(); };
+
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+$("view").addEventListener("click", e => { const g = e.target.closest("[data-cmd]"); if (g) runInTerminal(g.dataset.cmd); });
+$("view").addEventListener("mouseover", e => { const g = e.target.closest("[data-tk]"); const tk = g ? g.dataset.tk : null; if (tk !== HL) { HL = tk; hilite(); } });
+
+// ---------- maths ----------
+const sma = (a, i, n) => { let s = 0; for (let k = i - n + 1; k <= i; k++) s += a[k]; return s / n; };
+const sdv = (a, i, n) => { const m = sma(a, i, n); let s = 0; for (let k = i - n + 1; k <= i; k++) s += (a[k] - m) ** 2; return Math.sqrt(s / (n - 1)); };
+const z = (a, n) => a.map((x, i) => { if (i < n - 1 || a.slice(i - n + 1, i + 1).some(v => !ok(v))) return null; const s = sdv(a, i, n); return s > 0 ? 100 + (x - sma(a, i, n)) / s : 100; });
+const ema = (a, n) => { const k = 2 / (n + 1); let p = null; return a.map(x => { if (!ok(x)) return p = null; p = p == null ? x : p + k * (x - p); return p; }); };
+const weekly = bars => { const out = []; let key = null;
+  for (const b of bars) { const d = new Date(b.d + "T12:00:00Z"), mon = new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 864e5).toISOString().slice(0, 10);
+    if (mon === key) out[out.length - 1] = b; else { out.push(b); key = mon; } } return out; };
+function rrg(sec, ben) {
+  const bm = Object.fromEntries(ben.map(b => [b.d, b.c]));
+  const rows = sec.filter(b => bm[b.d]).map(b => ({ d: b.d, rs: 100 * b.c / bm[b.d] }));
+  const ratio = ema(z(rows.map(r => r.rs), N), SM);
+  const roc = ratio.map((x, i) => i && ok(x) && ok(ratio[i - 1]) ? 100 * (x / ratio[i - 1] - 1) : null);
+  const mom = ema(z(roc, N), SM);
+  return rows.map((r, i) => ({ d: r.d, x: ratio[i], y: mom[i] })).filter(p => ok(p.x) && ok(p.y));
+}
+const at = (bars, cut) => { for (let i = bars.length - 1; i >= 0; i--) if (bars[i].d <= cut) return bars[i].c; return null; };
+const back = (bars, days) => at(bars, new Date(new Date(bars[bars.length - 1].d).getTime() - days * 864e5).toISOString().slice(0, 10));
+
+async function load() {
+  $("status").textContent = "LOADING…";
+  const tks = [BENCH, ...SECTORS.map(s => s[0])], H = {}, errs = [];
+  await Promise.all(tks.map(async t => {
+    try {
+      const [h, q] = await Promise.all([SandyMkt.history(t, 760), SandyMkt.quote(t).catch(() => null)]);
+      if (q && q.px && h.length) { const l = h[h.length - 1]; if (q.t && q.t > l.d) h.push({ d: q.t, c: q.px }); else l.c = q.px; }
+      H[t] = { bars: h, d1: q && q.pct };
+    } catch (e) { errs.push(e.message); }
+  }));
+  if (!H[BENCH] || !H[BENCH].bars.length) { $("status").textContent = errs[0] || "NO PRICE DATA"; return; }
+  DATA = { H, errs, at: new Date() };
+  draw();
+}
+
+function draw() {
+  if (!DATA) return;
+  const { H } = DATA, ben = H[BENCH].bars, benW = weekly(ben);
+  const y0 = (+ben[ben.length - 1].d.slice(0, 4) - 1) + "-12-31";
+  const ret = (b, days) => { const p = days === "ytd" ? at(b, y0) : back(b, days); return ok(p) ? (b[b.length - 1].c / p - 1) * 100 : null; };
+  const rows = SECTORS.filter(s => H[s[0]] && H[s[0]].bars.length > 60).map(([tk, n, col]) => {
+    const b = H[tk].bars, path = rrg(TF === "W" ? weekly(b) : b, TF === "W" ? benW : ben), p = path[path.length - 1];
+    const rel = k => { const a = ret(b, k), r = ret(ben, k); return ok(a) && ok(r) ? a - r : null; };
+    return { tk, n, col, path, x: p && p.x, y: p && p.y, q: p ? quad(p.x, p.y) : null, d1: H[tk].d1, w1: rel(7), m1: rel(30), m3: rel(91), ytd: rel("ytd") };
+  });
+  // ---- plot ----
+  const tails = rows.map(r => r.path.slice(-TAIL - 1));
+  const all = tails.flat();
+  let span = Math.max(1.2, ...all.map(p => Math.max(Math.abs(p.x - 100), Math.abs(p.y - 100)))) * 1.12;
+  const S = 400, P = 26, sc = v => (v - 100) / span * (S / 2 - P), X = v => S / 2 + sc(v), Y = v => S / 2 - sc(v);
+  let g = '<rect x="' + S / 2 + '" y="0" width="' + S / 2 + '" height="' + S / 2 + '" fill="rgba(46,189,133,.07)"/>' +
+          '<rect x="' + S / 2 + '" y="' + S / 2 + '" width="' + S / 2 + '" height="' + S / 2 + '" fill="rgba(233,196,106,.06)"/>' +
+          '<rect x="0" y="' + S / 2 + '" width="' + S / 2 + '" height="' + S / 2 + '" fill="rgba(242,54,69,.07)"/>' +
+          '<rect x="0" y="0" width="' + S / 2 + '" height="' + S / 2 + '" fill="rgba(78,161,255,.07)"/>' +
+          '<line x1="' + S / 2 + '" x2="' + S / 2 + '" y1="0" y2="' + S + '" stroke="#444"/><line y1="' + S / 2 + '" y2="' + S / 2 + '" x1="0" x2="' + S + '" stroke="#444"/>';
+  const lab = (t, x, y, a, c) => '<text x="' + x + '" y="' + y + '" fill="' + c + '" font-size="10" letter-spacing="1" text-anchor="' + a + '">' + t + "</text>";
+  g += lab("IMPROVING", 6, 14, "start", "#4ea1ff") + lab("LEADING", S - 6, 14, "end", "#2ebd85") + lab("LAGGING", 6, S - 6, "start", "#f23645") + lab("WEAKENING", S - 6, S - 6, "end", "#e9c46a");
+  g += lab("RS-RATIO →", S - 6, S / 2 - 4, "end", "#8a8a8a") + '<text x="' + (S / 2 + 4) + '" y="' + (P + 4) + '" fill="#8a8a8a" font-size="9">↑ RS-MOMENTUM</text>';
+  rows.forEach((r, i) => {
+    const t = tails[i]; if (!t.length) return;
+    const h = t[t.length - 1], pts = t.map(p => X(p.x).toFixed(1) + "," + Y(p.y).toFixed(1)).join(" ");
+    g += '<g class="sec" data-tk="' + r.tk + '" data-cmd="' + r.tk + ' US EQUITY GP" data-tip="<b>' + r.tk + "</b> " + esc(r.n) + "<br>" + r.q[0] + " · RS-Ratio " + h.x.toFixed(2) +
+      " · RS-Mom " + h.y.toFixed(2) + "<br>tail: " + t.length + " " + (TF === "W" ? "weeks" : "days") + " from " + t[0].d + '">' +
+      '<polyline points="' + pts + '" fill="none" stroke="' + r.col + '" stroke-width="1.4" stroke-opacity=".75"/>' +
+      t.slice(0, -1).map(p => '<circle cx="' + X(p.x) + '" cy="' + Y(p.y) + '" r="1.6" fill="' + r.col + '" fill-opacity=".6"/>').join("") +
+      '<circle cx="' + X(h.x) + '" cy="' + Y(h.y) + '" r="4.5" fill="' + r.col + '" stroke="#000"/>' +
+      '<text x="' + (X(h.x) + 6) + '" y="' + (Y(h.y) + 3) + '" fill="' + r.col + '" font-size="10">' + r.tk + "</text></g>";
+  });
+  $("plot").innerHTML = '<svg viewBox="0 0 ' + S + " " + S + '" width="100%" style="max-height:calc(100vh - 60px)">' + g + "</svg>";
+  // ---- table ----
+  const cols = [["n", "SECTOR", 1], ["tk", "ETF", 1], ["q", "QUADRANT", 1], ["x", "RS-RAT"], ["y", "RS-MOM"], ["d1", "1D"], ["w1", "REL 1W"], ["m1", "REL 1M"], ["m3", "REL 3M"], ["ytd", "REL YTD"]];
+  const [sk, sd] = SORT, val = (r, k) => k === "q" ? (r.q ? r.q[0] : "") : r[k];
+  rows.sort((a, b) => { const A = val(a, sk), B = val(b, sk); return (typeof A === "string" ? String(A).localeCompare(B) : ((ok(A) ? A : -1e9) - (ok(B) ? B : -1e9))) * sd; });
+  const bm = { d1: H[BENCH].d1, ytd: ret(ben, "ytd") };
+  let t = "<table><tr>" + cols.map(c => '<th data-k="' + c[0] + '" class="' + (c[2] ? "l " : "") + (c[0] === sk ? "on" : "") + '">' + c[1] + (c[0] === sk ? (sd > 0 ? " ▲" : " ▼") : "") + "</th>").join("") + "</tr>";
+  t += rows.map(r => '<tr class="go" data-tk="' + r.tk + '" data-cmd="' + r.tk + ' US EQUITY GP"><td class="l"><span style="color:' + r.col + '">■</span> ' + esc(r.n) + '</td><td class="l dim">' + r.tk +
+    '</td><td class="l q" style="color:' + (r.q ? r.q[1] : "") + '">' + (r.q ? r.q[0] : "—") + "</td><td>" + (ok(r.x) ? r.x.toFixed(2) : "—") + "</td><td>" + (ok(r.y) ? r.y.toFixed(2) : "—") +
+    '</td><td class="' + cls(r.d1) + '">' + sgn(r.d1, 2, "%") + "</td>" + ["w1", "m1", "m3", "ytd"].map(k => '<td class="' + cls(r[k]) + '">' + sgn(r[k], 1) + "</td>").join("") + "</tr>").join("");
+  t += '<tr><td class="l dim">S&amp;P 500</td><td class="l dim">SPY</td><td></td><td></td><td></td><td class="' + cls(bm.d1) + '">' + sgn(bm.d1, 2, "%") +
+    '</td><td colspan="3" class="dim">benchmark</td><td class="' + cls(bm.ytd) + '">' + sgn(bm.ytd, 1, "%") + "</td></tr></table>";
+  t += '<div class="note">REL columns: sector return minus SPY return, in percentage points. Rotation usually runs clockwise: IMPROVING → LEADING → WEAKENING → LAGGING. ' +
+       "Click a sector for its chart. Hover a dot for its reading.</div>";
+  $("tbl").innerHTML = t;
+  $("tbl").querySelectorAll("th").forEach(th => th.onclick = () => { const k = th.dataset.k; SORT = [k, SORT[0] === k ? -SORT[1] : (k === "n" || k === "tk" || k === "q" ? 1 : -1)]; store.set("sandy-rrg-sort", SORT); draw(); });
+  hilite();
+  const tm = DATA.at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  $("status").textContent = (DATA.errs.length ? "PARTIAL: " + DATA.errs[0] + " · " : "") + "UPDATED " + tm + " · EVERY 5 MIN";
+  $("src").innerHTML = "Prices: " + A(SandyMkt.SOURCE.url, "Alpaca") + " IEX daily bars, last price every 5 min. RS-Ratio and RS-Momentum: z-scores over " + N +
+    " periods, " + SM + "-period EMA; Sandy's open approximation of " + A("https://www.relativerotationgraphs.com/", "Relative Rotation Graphs") + " (Julius de Kempenaer), not the licensed formula.";
+}
+function hilite() {
+  document.querySelectorAll("g.sec").forEach(g => g.style.opacity = HL && g.dataset.tk !== HL ? .18 : 1);
+  document.querySelectorAll("#tbl tr[data-tk]").forEach(tr => tr.classList.toggle("hl", tr.dataset.tk === HL));
+}
+load();
+setInterval(load, 5 * 60e3);
+</script>
+</body>
+</html>
