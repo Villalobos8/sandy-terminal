@@ -131,6 +131,8 @@ Everything personal stays in the browser (per site address, per browser; Notion 
 | `mt-layout-v4`, `mt-layout-v4:<TAB ID>` | Live layout per tab (ids and positions); screen tabs use the screen name as id |
 | `mt-saved:<TAB ID>` | Named layouts of that tab |
 | `mt-link:<TAB ID>` | The tab's security |
+| `mt-lock` | LOCK on or off (whole terminal) |
+| `mt-undo` (sessionStorage) | UNDO history: per tab, the last 30 layouts `{ n: nodes, l: link }` as JSON; kept for the browser tab's session, so a reload keeps it |
 | `mt-preset` | Last screen before tabs (read once, to open the right tab) |
 | `mt-watch-v1` | Watchlist and holdings |
 | `mt-finnhub-key` | Optional Finnhub key |
