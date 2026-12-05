@@ -608,7 +608,7 @@ async function DDM(t) {
 // OVME: option valuation, Black-Scholes-Merton with continuous dividend yield, and Greeks
 // =====================================================================================================
 // Implied volatility from the listed chain (SandyMkt: Alpaca indicative, delayed): nearest listed expiry and strike to the ones asked,
-// the contract's own mid IV (solved with BSM when the feed gives none). → { v, exp, k, cp, sym } or null
+// IV solved from the out-of-the-money contract's mid on the parity forward (SandyMkt.ivOf; the feed's own IV is not used). → { v, exp, k, cp, sym } or null
 const EXPS = {};
 async function chainIV(t, cp, K, exp, S_, q) {
   try {
@@ -616,8 +616,13 @@ async function chainIV(t, cp, K, exp, S_, q) {
     if (!exps.length) return null;
     const want = +new Date(iso(exp)), e = exps.slice().sort((a, b) => Math.abs(new Date(a) - want) - Math.abs(new Date(b) - want))[0];
     const rows = await SandyMkt.chain(t, e), T = SandyMkt.yearFrac(e), c = curveAt(Math.max(T, 1 / 12)), r = c ? toCont(c.v) : .04;
-    const side = rows.filter(o => o.cp === cp).sort((a, b) => Math.abs(a.k - K) - Math.abs(b.k - K));
-    for (const o of side.slice(0, 3)) { const v = SandyMkt.ivOf(o, S_, T, r, q || 0); if (v) return { v, exp: e, k: o.k, cp, sym: o.sym }; }
+    // Nearest 3 strikes; at each, the out-of-the-money contract first (no early-exercise premium, tighter quotes), then the side asked.
+    // Same strike, same expiry: in theory the same vol, since IVs are solved on the parity forward (SandyMkt.ivOf).
+    const F = SandyMkt.forward(rows, S_, T, r, q || 0), ks = [...new Set(rows.map(o => o.k))].sort((a, b) => Math.abs(a - K) - Math.abs(b - K)).slice(0, 3);
+    for (const k of ks) for (const side of [k < F ? "P" : "C", cp]) {
+      const o = rows.find(x => x.k === k && x.cp === side), v = o && SandyMkt.ivOf(o, S_, T, r, q || 0);
+      if (v) return { v, exp: e, k: o.k, cp: side, sym: o.sym };
+    }
     return null;
   } catch (x) { return null; }
 }

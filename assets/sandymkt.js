@@ -2,7 +2,8 @@
 //
 //   SandyMkt.history("AAPL", 760)        → [{ d, o, h, l, c, v }…] oldest first (calendar days back)
 //   SandyMkt.expirations("AAPL")         → ["2026-12-18", …]
-//   SandyMkt.chain("AAPL", "2026-12-18") → [{ sym, k, cp: "C"|"P", bid, ask, last, vol, oi, exp, iv, qt (quote time, ms) }…]
+//   SandyMkt.chain("AAPL", "2026-12-18") → [{ sym, k, cp: "C"|"P", bid, ask, last, vol, oi, exp, iv (feed, not used), qt (quote time, ms), par }…]
+//   SandyMkt.forward(chain, S, T, r, q) → the expiry's forward from put-call parity (S·e^((r−q)T) if none)
 //   SandyMkt.quote("AAPL")               → { px, chg, pct, t }
 //
 // Source: Alpaca's market data API on a free paper-only account (open worldwide, sign-up by email): stock bars and
@@ -85,13 +86,19 @@
       pages("data/v1beta1/options/snapshots/" + sym(t) + "?feed=indicative&limit=1000&expiration_date=" + exp, "snapshots", 5 * 60e3),
       contracts(t, exp).catch(() => [])]);
     const oi = new Map(cons.map(c => [c.symbol, +c.open_interest || 0]));
-    return Object.entries(snaps).map(([s, o]) => {
+    const rows = Object.entries(snaps).map(([s, o]) => {
       const p = occ(s); if (!p) return null;
       const q = o.latestQuote || {}, tr = o.latestTrade || {}, db = o.dailyBar, pb = o.prevDailyBar;
       return { sym: s, k: p.k, cp: p.cp, exp: p.exp, bid: +q.bp || 0, ask: +q.ap || 0, last: tr.p > 0 ? +tr.p : null,
         vol: db ? +db.v || 0 : 0, oi: oi.get(s) || 0, chg: db && pb ? db.c - pb.c : null, iv: o.impliedVolatility > 0 ? +o.impliedVolatility : null,
         qt: q.t ? Date.parse(q.t) || null : null };
     }).filter(o => o && o.k > 0 && o.exp === exp).sort((a, b) => a.k - b.k || (a.cp < b.cp ? -1 : 1));
+    // Put-call parity pairs for the forward (see forward()): the 3 strikes with two-sided call and put quotes whose mids are closest
+    const by = {}; rows.forEach(o => { if (o.bid > 0 && o.ask >= o.bid) (by[o.k] = by[o.k] || {})[o.cp] = (o.bid + o.ask) / 2; });
+    const par = Object.entries(by).filter(([, x]) => x.C != null && x.P != null).map(([k, x]) => [+k, x.C - x.P])
+      .sort((a, b) => Math.abs(a[1]) - Math.abs(b[1])).slice(0, 3);
+    rows.forEach(o => o.par = par);
+    return rows;
   }
   async function quote(t) {
     const d = await get("data/v2/stocks/" + sym(t) + "/snapshot?feed=iex", 60e3);
@@ -134,11 +141,24 @@
     return (lo + hi) / 2;
   }
   const mid = o => o.bid > 0 && o.ask > 0 ? (o.bid + o.ask) / 2 : o.last > 0 ? o.last : null;
-  // Implied vol of one contract: the feed's IV when given, else solved from the mid price
-  const ivOf = (o, S, T, r, q) => o.iv || (mid(o) ? iv(o.cp, mid(o), S, o.k, T, r, q) : null);
+  // Forward of an expiry from put-call parity, F = K + e^(rT)(C − P), median over the chain's 3 closest call/put pairs (the method of
+  // Cboe's VIX white paper). The option quotes then set the forward, not the delayed IEX spot print. Falls back to S·e^((r−q)T) when
+  // no strike has two-sided call and put quotes, or the parity value is implausible. x = one chain row or the chain.
+  function forward(x, S, T, r, q) {
+    const par = Array.isArray(x) ? x[0] && x[0].par : x && x.par;
+    if (par && par.length) {
+      const f = par.map(([k, d]) => k + Math.exp(r * T) * d).sort((a, b) => a - b)[Math.floor(par.length / 2)];
+      if (f > 0 && (!(S > 0) || Math.abs(f / S - 1) <= .25 + .1 * T)) return f;
+    }
+    return S * Math.exp((r - (q || 0)) * T);
+  }
+  // Implied vol of one contract, solved from its mid with Black-76 on the parity forward (BSM with S·e^(−qT) = F·e^(−rT)).
+  // The feed's own impliedVolatility is not used: it is computed from a stale underlying price (puts read low, calls high
+  // after a move; audit of 5 Dec 2026 in docs/FUNCTIONS.md). S and q only matter when the chain gives no parity forward.
+  const ivOf = (o, S, T, r, q) => { const m = mid(o); if (!m) return null; const F = forward(o, S, T, r, q); return iv(o.cp, m, F * Math.exp(-r * T), o.k, T, r, 0); };
   // At-the-money implied vol for an expiry: average of the call and put IVs at the two strikes around the forward
   function atmIV(rows, S, T, r, q) {
-    const F = S * Math.exp((r - q) * T), ks = [...new Set(rows.map(o => o.k))].sort((a, b) => a - b);
+    const F = forward(rows, S, T, r, q), ks = [...new Set(rows.map(o => o.k))].sort((a, b) => a - b);
     const hiK = ks.find(k => k >= F), loK = [...ks].reverse().find(k => k <= F);
     const pick = [loK, hiK].filter(k => k != null), vals = [];
     pick.forEach(k => rows.filter(o => o.k === k).forEach(o => { const v = ivOf(o, S, T, r, q); if (v) vals.push([v, 1 / (1 + Math.abs(k - F))]); }));
@@ -151,6 +171,6 @@
   const yearFrac = (exp, now = Date.now()) => { const d = new Date(exp + "T21:00:00Z"); if (nyDST(d)) d.setUTCHours(20);
     return Math.max(1, (d - now) / 864e5) / 365; };
 
-  root.SandyMkt = { SOURCE, NotSetUp, occ, history, expirations, chain, quote, pastContracts, contractsRange, optionBars, logRet, mean, sd, cov, align, weekly, ols, bsPrice, iv, ivOf, mid, atmIV, yearFrac };
+  root.SandyMkt = { SOURCE, NotSetUp, occ, history, expirations, chain, quote, pastContracts, contractsRange, optionBars, logRet, mean, sd, cov, align, weekly, ols, bsPrice, iv, ivOf, mid, atmIV, forward, yearFrac };
   if (typeof module !== "undefined") module.exports = root.SandyMkt;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -154,7 +154,9 @@ async function OMON(t) {
     setStatus("LOADING");
     const rows = await M.chain(t, exp); setStatus("");
     const T = M.yearFrac(exp), r = rAt(T), ks = [...new Set(rows.map(o => o.k))].sort((a, b) => a - b);
-    const i0 = ks.findIndex(k => k >= spot), lo = Math.max(0, i0 - width), hi = Math.min(ks.length, i0 + width);
+    // The forward from put-call parity sets the money line; spot implied by it = F·e^(−(r−q)T) (the IEX print is delayed and sparse)
+    const Fw = M.forward(rows, spot, T, r, QDIV), sImp = Fw * Math.exp(-(r - QDIV) * T), parity = !!(rows[0] && rows[0].par && rows[0].par.length);
+    const i0 = ks.findIndex(k => k >= sImp), lo = Math.max(0, i0 - width), hi = Math.min(ks.length, i0 + width);
     const shown = ks.slice(lo, hi), by = {}; rows.forEach(o => by[o.cp + o.k] = o);
     const atm = M.atmIV(rows, spot, T, r, QDIV);
     const cv = rows.filter(o => o.cp === "C").reduce((s, o) => s + o.vol, 0), pv = rows.filter(o => o.cp === "P").reduce((s, o) => s + o.vol, 0);
@@ -162,21 +164,22 @@ async function OMON(t) {
     // Expected move to expiry from the ATM straddle ≈ ATM IV × √T
     const cell = (o, side) => {
       if (!o) return '<td></td><td></td><td></td><td></td><td></td><td></td>';
-      const v = M.ivOf(o, spot, T, r, QDIV), itm = side === "C" ? o.k < spot : o.k > spot, c = itm ? ' class="itm"' : "";
+      const v = M.ivOf(o, spot, T, r, QDIV), itm = side === "C" ? o.k < sImp : o.k > sImp, c = itm ? ' class="itm"' : "";
       const cells = [num(o.bid), num(o.ask), o.last != null ? num(o.last) : "—", int(o.vol), int(o.oi), v ? pc(v, 1) : "—"];
       return (side === "C" ? cells : cells.slice().reverse()).map((x, j) => "<td" + c + (j === (side === "C" ? 5 : 0) ? ' data-tip="' + esc("<b>" + o.sym + "</b><br>IV from the mid " + (M.mid(o) ? num(M.mid(o)) : "—")) + '"' : "") + ">" + x + "</td>").join("");
     };
-    let h = '<div class="tiles"><div class="tile hero"><i>' + esc(LB) + " SPOT</i><b>" + num(spot) + (q && ok(q.pct) ? ' <span class="' + (q.pct >= 0 ? "up" : "dn") + '">' + num(q.pct, 2) + "%</span>" : "") + "</b></div>" +
-      '<div class="tile"><i>ATM IV ' + exp + "</i><b>" + pc(atm, 1) + '</b></div><div class="tile"><i>EXPECTED MOVE ±1σ</i><b>' + (atm ? "±" + num(spot * atm * Math.sqrt(T)) + " (" + pc(atm * Math.sqrt(T), 1) + ")" : "—") +
+    let h = '<div class="tiles"><div class="tile hero"><i>' + esc(LB) + " SPOT (IEX)</i><b>" + num(spot) + (q && ok(q.pct) ? ' <span class="' + (q.pct >= 0 ? "up" : "dn") + '">' + num(q.pct, 2) + "%</span>" : "") + "</b></div>" +
+      '<div class="tile" data-tip="' + esc(parity ? "Forward from put-call parity on this expiry; implied spot = F·e^(−(r−q)T)" : "No strike with two-sided call and put quotes: spot carried at r − q") + '"><i>FORWARD · IMPLIED SPOT</i><b>' + num(Fw) + " · " + num(sImp) + (parity ? "" : "*") + "</b></div>" +
+      '<div class="tile"><i>ATM IV ' + exp + "</i><b>" + pc(atm, 1) + '</b></div><div class="tile"><i>EXPECTED MOVE ±1σ</i><b>' + (atm ? "±" + num(sImp * atm * Math.sqrt(T)) + " (" + pc(atm * Math.sqrt(T), 1) + ")" : "—") +
       '</b></div><div class="tile"><i>PUT/CALL VOLUME</i><b>' + (cv ? num(pv / cv, 2) : "—") + '</b></div><div class="tile"><i>PUT/CALL OPEN INT.</i><b>' + (coi ? num(poi / coi, 2) : "—") +
       '</b></div><div class="tile"><i>DAYS · RATE</i><b>' + Math.round(T * 365) + " · " + pc(r, 2) + "</b></div></div>";
     h += '<table><tr><th colspan="6" class="c am">CALLS</th><th></th><th colspan="6" class="c am">PUTS</th></tr><tr><th>BID</th><th>ASK</th><th>LAST</th><th>VOLUME</th><th>OPEN INT.</th><th>IV</th><th class="c">STRIKE</th><th>IV</th><th>OPEN INT.</th><th>VOLUME</th><th>LAST</th><th>ASK</th><th>BID</th></tr>' +
-      shown.map((k, j) => '<tr class="' + (shown[j - 1] < spot && k >= spot ? "atm" : "") + '">' + cell(by["C" + k], "C") + '<td class="k">' + num(k, k % 1 ? 2 : 0) + "</td>" + cell(by["P" + k], "P") + "</tr>").join("") + "</table>";
+      shown.map((k, j) => '<tr class="' + (shown[j - 1] < sImp && k >= sImp ? "atm" : "") + '">' + cell(by["C" + k], "C") + '<td class="k">' + num(k, k % 1 ? 2 : 0) + "</td>" + cell(by["P" + k], "P") + "</tr>").join("") + "</table>";
     // Smile: IV by strike for this expiry (OTM side of each strike: puts below the forward, calls above)
-    const Fw = spot * Math.exp((r - QDIV) * T), smile = ks.map(k => { const o = by[(k < Fw ? "P" : "C") + k]; return [k, o ? M.ivOf(o, spot, T, r, QDIV) : null]; }).filter(p => p[1] && p[0] > spot * .6 && p[0] < spot * 1.4);
+    const smile = ks.map(k => { const o = by[(k < Fw ? "P" : "C") + k]; return [k, o ? M.ivOf(o, spot, T, r, QDIV) : null]; }).filter(p => p[1] && p[0] > Fw * .6 && p[0] < Fw * 1.4);
     if (smile.length > 3) h += '<div class="grp">VOLATILITY SMILE · ' + exp + "</div>" + lines([{ name: "OUT-OF-THE-MONEY IV", pts: smile.map(p => [p[0], p[1] * 100]), c: "var(--amber)", dots: true }],
-      { xf: x => num(x, 0), yf: y => num(y, 0) + "%", vline: [spot, "SPOT"] });
-    h += '<div class="note">Shaded = in the money. IV is solved from each contract\'s mid price with Black-Scholes-Merton (European; US equity options are American, so deep in-the-money puts read a little high). Expected move = spot × ATM IV × √T. <b>OVME</b> prices any of these strikes; <b>HVG</b> compares implied with realised volatility.</div>';
+      { xf: x => num(x, 0), yf: y => num(y, 0) + "%", vline: [Fw, "FORWARD"] });
+    h += '<div class="note">Shaded = in the money against the implied spot. The forward comes from put-call parity on this expiry (* = none available, spot carried instead); each IV is solved from the contract\'s mid with Black-76 on that forward (European; US equity options are American, so deep in-the-money puts read a little high: the smile uses the out-of-the-money side). The feed\'s own IV is not used. Expected move = implied spot × ATM IV × √T. <b>OVME</b> prices any of these strikes; <b>HVG</b> compares implied with realised volatility.</div>';
     view(h);
     srcLine(curveNote() + " · Theory: " + BS73 + "; " + CFA("Derivatives, pricing and valuation of options"));
   }
@@ -203,7 +206,7 @@ async function OMST(t) {
     let h = '<div class="tiles"><div class="tile hero"><i>' + esc(LB) + ' SPOT</i><b>' + num(spot) + '</b></div><div class="tile"><i>CALL VOLUME</i><b>' + int(cv) + '</b></div><div class="tile"><i>PUT VOLUME</i><b>' + int(pv) +
       '</b></div><div class="tile"><i>PUT/CALL</i><b>' + (cv ? num(pv / cv, 2) : "—") + '</b></div><div class="tile"><i>EXPIRIES SCANNED</i><b>' + use.length + " (to " + use[use.length - 1] + ")</b></div></div>";
     h += '<table><tr><th class="l">CONTRACT</th><th class="l">EXPIRY</th><th>STRIKE</th><th class="c">TYPE</th><th>MONEYNESS</th><th>LAST</th><th>BID</th><th>ASK</th><th>VOLUME</th><th>OPEN INT.</th><th>VOL/OI</th><th>IV</th></tr>' +
-      top.map(o => { const T = M.yearFrac(o.exp), v = M.ivOf(o, spot, T, rAt(T), QDIV), mny = o.k / spot - 1;
+      top.map(o => { const T = M.yearFrac(o.exp), r = rAt(T), v = M.ivOf(o, spot, T, r, QDIV), mny = o.k / (M.forward(o, spot, T, r, QDIV) * Math.exp(-(r - QDIV) * T)) - 1;
         return '<tr><td class="l dim">' + esc(o.sym) + '</td><td class="l">' + o.exp + "</td><td>" + num(o.k, o.k % 1 ? 2 : 0) + '</td><td class="c ' + (o.cp === "C" ? "up" : "dn") + '">' + (o.cp === "C" ? "CALL" : "PUT") +
           "</td><td>" + (mny >= 0 ? "+" : "") + pc(mny, 1) + "</td><td>" + (o.last != null ? num(o.last) : "—") + "</td><td>" + num(o.bid) + "</td><td>" + num(o.ask) + "</td><td><b>" + int(o.vol) + "</b></td><td>" + int(o.oi) +
           "</td><td" + (o.oi && o.vol / o.oi > 1 ? ' class="am"' : "") + ">" + (o.oi ? num(o.vol / o.oi, 2) : "—") + "</td><td>" + (v ? pc(v, 1) : "—") + "</td></tr>"; }).join("") + "</table>";
