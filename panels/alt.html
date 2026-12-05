@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Alternative data</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  .tabs button { background:none; border:1px solid var(--rule); color:var(--dim); font:inherit; font-size:var(--fs-ui); letter-spacing:var(--ls); padding:0 6px; cursor:pointer; }
+  .tabs button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  label.chk { color:var(--dim); cursor:pointer; } label.chk input { vertical-align:middle; margin:0 3px 0 0; }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile.hero b { color:var(--amber); font-weight:700; } .tile small { color:var(--dim); font-size:var(--fs-ui); }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); border-top:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 7px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  td.wrap { white-space:normal; min-width:160px; }
+  tr[data-cmd] { cursor:pointer; } tr[data-cmd]:hover td { background:#151515; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .amb { color:var(--amber); }
+  .flag { color:var(--dim); font-size:var(--fs-ui); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .read { padding:5px 8px; line-height:1.5; border-bottom:1px solid var(--rule); }
+  .read b { color:var(--amber); font-weight:400; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  a { color:var(--dim); } a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg text { font-family:var(--font); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand" id="brand">ALT</span>
+  <span id="name"></span>
+  <span class="dim" id="sub"></span>
+  <span class="tabs" id="tabs"></span>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script>
+// Alternative data, from the data job's alt/*.json files (.github/scripts/altdata.py). Four views:
+//   alt.html#f=ALT&s=NASDAQ:NVDA&lb=NVDA US   one stock: Wikipedia attention (with what past spikes did to the stock), Congress trades
+//   alt.html#f=ATTN                           every covered stock ranked by abnormal Wikipedia attention
+//   alt.html#f=CONG                           Congress trades: latest disclosures, clusters of members trading the same stock
+//   alt.html#f=TSA                            TSA checkpoint numbers against last year (air-travel demand)
+// Every number says where it comes from and how old it is; anything the job could not verify is flagged, not hidden.
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const F = (H.get("f") || "ALT").toUpperCase();
+const S = H.get("s") || "", LB = H.get("lb") || S.split(":").pop();
+const [EX, TK0] = S.split(":");
+const T = S && /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(EX) ? TK0.replace(/_/g, ".") : null;
+const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/alt/";
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 1) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const pct = (n, d = 1) => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n) * 100, d) + "%" : "—";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + t + "</a>";
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+document.addEventListener("click", e => {
+  const a = e.target.closest("a"); if (a) return;
+  const g = e.target.closest("[data-cmd]"); if (g) runInTerminal(g.dataset.cmd);
+});
+const cache = {};
+async function getJ(name) {
+  if (!cache[name]) cache[name] = fetch(RAW + name + "?t=" + Math.floor(Date.now() / 600e3)).then(r => {
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error("DATA " + r.status);
+    return r.json();
+  });
+  return cache[name];
+}
+const ageTxt = iso => { if (!iso) return "—"; const h = (Date.now() - Date.parse(iso)) / 3600e3; return h < 1 ? Math.round(h * 60) + " min ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " days ago"; };
+const staleCls = (iso, maxH) => iso && (Date.now() - Date.parse(iso)) / 3600e3 > maxH ? "dn" : "dim";
+const amt = (lo, hi) => !ok(lo) ? "—" : !ok(hi) ? "over $" + money(lo) : lo === hi ? "$" + money(lo) : "$" + money(lo) + "–" + money(hi);
+const money = v => v >= 1e6 ? num(v / 1e6, v % 1e6 ? 1 : 0) + "M" : v >= 1e3 ? num(v / 1e3, 0) + "K" : num(v, 0);
+const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const addDays = (iso, k) => new Date(Date.parse(iso) + k * 864e5).toISOString().slice(0, 10);
+const TYPE = { P: ["BUY", "up"], S: ["SELL", "dn"], SP: ["SELL (PART)", "dn"], E: ["EXCHANGE", "dim"] };
+const OWNER = { "": "Self", SP: "Spouse", JT: "Joint", DC: "Child" };
+const AIRLINES = ["DAL", "UAL", "AAL", "LUV", "ALK", "JBLU", "SKYW", "ULCC", "ALGT", "SNCY", "BKNG", "EXPE", "ABNB", "HLT", "MAR", "H", "TSA"];
+
+// Robust z-score, the same rule the job uses: ln(1+views) against the median and MAD of days −60…−8
+function rz(xs, i) {
+  const base = xs.slice(Math.max(0, i - 60), Math.max(0, i - 7)).filter(ok);
+  if (base.length < 40 || !ok(xs[i])) return null;
+  const lb = base.map(Math.log1p).sort((a, b) => a - b), m = lb[lb.length >> 1];
+  const mad = lb.map(x => Math.abs(x - m)).sort((a, b) => a - b)[lb.length >> 1];
+  return { z: (Math.log1p(xs[i]) - m) / (1.4826 * mad + 0.05), base: Math.expm1(m) };
+}
+const median = a => { const s = a.filter(ok).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
+
+// ─────────── views ───────────
+const VIEWS = { ALT: altView, ATTN: attnView, CONG: congView, TSA: tsaView };
+const TITLES = { ALT: "ATTENTION · CONGRESS TRADES", ATTN: "ABNORMAL WIKIPEDIA ATTENTION", CONG: "CONGRESS TRADES (STOCK ACT)", TSA: "AIR TRAVEL · TSA CHECKPOINTS" };
+$("brand").textContent = F; $("sub").textContent = TITLES[F] || "";
+if (F === "ALT") $("name").textContent = LB;
+
+async function load() {
+  $("status").textContent = "LOADING…";
+  try { await (VIEWS[F] || altView)(); }
+  catch (e) { $("status").textContent = "ERROR"; $("view").innerHTML = '<div class="note">' + esc(e.message) + "</div>"; console.error(e); }
+}
+
+// ── ALT: one stock ──
+async function altView() {
+  if (!T) { $("view").innerHTML = '<div class="note">ALT covers US-listed stocks. Type one in the command line, e.g. <b>NVDA US EQUITY ALT</b>.</div>'; $("status").textContent = ""; return; }
+  const [att, wiki, cong] = await Promise.all([getJ("attention.json"), getJ("wiki/" + T + ".json"), getJ("congress.json")]);
+  let h = "", srcs = [], pendingStudy = null;
+  // Attention
+  h += '<div class="grp">WIKIPEDIA ATTENTION' + (wiki ? " · " + A("https://en.wikipedia.org/wiki/" + encodeURIComponent(wiki.title), esc(wiki.title.replace(/_/g, " "))) : "") + "</div>";
+  if (!wiki) {
+    const un = att && att.coverage && att.coverage.unmatched.includes(T);
+    h += '<div class="note">' + (un ? "No English Wikipedia article could be tied to " + esc(T) + " with certainty (by SEC CIK or by its ticker on Wikidata), so none is shown rather than a guess."
+      : esc(T) + " is not in the attention coverage (S&P 500, Nasdaq-100 and the stocks on Sandy's screens).") + "</div>";
+  } else {
+    const n = wiki.all.length, i = n - 1, d0 = wiki.d0, mob = wiki.all.map((a, k) => ok(a) ? a - (wiki.desk[k] || 0) : null);
+    const za = rz(wiki.all, i), zd = rz(wiki.desk, i), zm = rz(mob, i), asof = addDays(d0, i);
+    const conf = za && zd && zm && zd.z >= 2.5 && zm.z >= 2.5;
+    const v7 = wiki.all.slice(-7).filter(ok), v90 = wiki.all.slice(-97, -7).filter(ok);
+    const trend = v7.length && v90.length ? (v7.reduce((a, b) => a + b, 0) / v7.length) / (v90.reduce((a, b) => a + b, 0) / v90.length) : null;
+    const lvl = !za ? "" : za.z >= 3 && conf ? "SPIKE" : za.z >= 3 ? "SPIKE, ONE CHANNEL ONLY" : za.z >= 2 ? "ELEVATED" : za.z <= -2 ? "QUIET" : "NORMAL";
+    h += '<div class="tiles">' +
+      '<div class="tile hero" data-tip="Page views on ' + asof + ' (UTC day), people only (Wikimedia excludes known bots and spiders)"><i>VIEWS ' + asof.slice(5) + "</i><b>" + num(wiki.all[i], 0) + "</b></div>" +
+      '<div class="tile" data-tip="Median daily views over days −60 to −8"><i>NORMAL DAY</i><b>' + (za ? num(za.base, 0) : "—") + "</b></div>" +
+      '<div class="tile"><i>× NORMAL</i><b class="' + (za && za.z >= 3 ? "amb" : "") + '">' + (za ? num(wiki.all[i] / za.base, 1) + "×" : "—") + "</b></div>" +
+      '<div class="tile" data-tip="Robust z-score of ln(1+views): how unusual the day is against this article\'s own last two months"><i>Z-SCORE</i><b class="' + (za && za.z >= 3 ? "amb" : "") + '">' + (za ? num(za.z, 1) : "—") + "</b> <small>" + lvl + "</small></div>" +
+      '<div class="tile" data-tip="A real news-driven spike shows on desktop and on mobile; automated traffic that slips past Wikimedia\'s filters usually shows on one only"><i>DESKTOP · MOBILE z</i><b>' + (zd ? num(zd.z, 1) : "—") + " · " + (zm ? num(zm.z, 1) : "—") + "</b> <small>" + (za && za.z >= 3 ? (conf ? "CONFIRMED" : "NOT CONFIRMED") : "") + "</small></div>" +
+      '<div class="tile" data-tip="Average views of the last 7 days against the 90 days before"><i>7D vs 90D</i><b>' + (ok(trend) ? num(trend, 2) + "×" : "—") + "</b></div></div>";
+    h += '<div id="evs"><div class="note">Checking what this stock did after its past attention spikes…</div></div>';
+    h += attChart(wiki, mob);
+    srcs.push("Page views: " + A("https://wikimedia.org/api/rest_v1/", "Wikimedia pageviews API") + " (CC0), " + esc(wiki.how === "SEC CIK" || wiki.how === "SEC CIK + ticker" ? "article tied to the ticker by its SEC CIK on " : wiki.how + "; ") + A("https://www.wikidata.org/wiki/" + (wiki.qid || ""), "Wikidata") + ". Day " + asof + " (UTC), fetched " + ageTxt(wiki.fetched_at) + ".");
+    pendingStudy = () => eventStudy(wiki, mob);
+  }
+  // Congress
+  h += '<div class="grp">CONGRESS TRADES IN ' + esc(T) + " · LAST 400 DAYS</div>";
+  if (!cong) h += '<div class="note">Congress data not published yet.</div>';
+  else {
+    const rows = cong.trades.filter(r => r[4] === T);
+    if (!rows.length) h += '<div class="note">No House or Senate member disclosed a trade in ' + esc(T) + " in the last 400 days (reports read: " + docsRead(cong) + ").</div>";
+    else {
+      const recent = rows.filter(r => days(r[8], today()) <= 90);
+      const buyers = new Set(recent.filter(r => r[7] === "P").map(r => r[1])), sellers = new Set(recent.filter(r => r[7] !== "P" && r[7] !== "E").map(r => r[1]));
+      const lag = median(rows.map(r => r[9] ? days(r[8], r[9]) : null));
+      h += '<div class="tiles"><div class="tile hero"><i>MEMBERS BUYING · 90D</i><b>' + buyers.size + '</b></div><div class="tile"><i>MEMBERS SELLING · 90D</i><b>' + sellers.size + "</b></div>" +
+        '<div class="tile" data-tip="Days between the trade and its public filing (the law allows up to 45)"><i>MEDIAN DISCLOSURE LAG</i><b>' + num(lag, 0) + " days</b></div>" +
+        '<div class="tile"><i>LAST FILED</i><b>' + esc(rows.map(r => r[9]).sort().pop() || "—") + "</b></div></div>";
+      h += congTable(rows.slice(0, 200), false);
+    }
+    srcs.push(congSrc(cong));
+  }
+  if (AIRLINES.includes(T)) { const tsa = await getJ("tsa.json"); if (tsa) { h += '<div class="grp">AIR-TRAVEL DEMAND · TSA CHECKPOINTS</div>' + tsaTiles(tsa); srcs.push(tsaSrc(tsa)); } }
+  $("view").innerHTML = h;
+  $("src").innerHTML = srcs.join("<br>");
+  $("status").textContent = "UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  if (pendingStudy) pendingStudy();
+}
+const today = () => new Date().toISOString().slice(0, 10);
+
+// Past spikes of this stock (z ≥ 3, confirmed on desktop and mobile, at least 1.5× normal, 10 days apart) and what the
+// stock did next. The day's numbers are published after the UTC day ends, i.e. before the US open of the next session,
+// so the test enters at the next session's open: no look-ahead.
+async function eventStudy(wiki, mob) {
+  const el = $("evs"); if (!el) return;
+  const ev = [];
+  for (let i = 60, last = -99; i < wiki.all.length; i++) {
+    const a = rz(wiki.all, i); if (!a || a.z < 3 || wiki.all[i] < 1.5 * a.base) continue;
+    const d = rz(wiki.desk, i), m = rz(mob, i);
+    if (!d || !m || d.z < 2.5 || m.z < 2.5 || i - last < 10) continue;
+    last = i; ev.push({ d: addDays(wiki.d0, i), z: a.z, x: wiki.all[i] / a.base });
+  }
+  if (!ev.length) { el.innerHTML = '<div class="note">No confirmed attention spike (z ≥ 3 on desktop and mobile) in the last year, so there is no history to test against.</div>'; return; }
+  let px, spy;
+  // Consolidated (SIP) bars when available: official opens and closes, which an entry at the open needs; IEX bars otherwise
+  const bars = t => SandyMkt.sip ? SandyMkt.sip(t, addDays(today(), -430)).then(r => r.bars) : SandyMkt.history(t, 430);
+  try { [px, spy] = await Promise.all([bars(T), bars("SPY")]); }
+  catch (e) { el.innerHTML = '<div class="note">' + ev.length + " confirmed spike(s) in the last year. What the stock did next needs price history: " + esc(e.message) + "</div>"; return; }
+  const spyBy = {}; spy.forEach((b, k) => spyBy[b.d] = k);
+  const rows = ev.map(e => {
+    const k = px.findIndex(b => b.d > e.d); if (k < 0) return Object.assign(e, { pending: true });
+    const intr = px.slice(Math.max(0, k - 60), k).map(b => Math.abs(b.c / b.o - 1)), norm = median(intr);
+    const m1 = px[k].c / px[k].o - 1;
+    const k5 = k + 4 < px.length ? k + 4 : null, s0 = spyBy[px[k].d];
+    const r5 = k5 != null ? px[k5].c / px[k].o - 1 : null;
+    const s5 = k5 != null && s0 != null && spy[s0 + 4] ? spy[s0 + 4].c / spy[s0].o - 1 : null;
+    return Object.assign(e, { entry: px[k].d, m1, mx: norm ? Math.abs(m1) / norm : null, r5, ex5: ok(r5) && ok(s5) ? r5 - s5 : null });
+  });
+  const done = rows.filter(r => ok(r.mx));
+  const avgMx = done.length ? done.reduce((s, r) => s + r.mx, 0) / done.length : null;
+  const ex = done.filter(r => ok(r.ex5)), avgEx = ex.length ? ex.reduce((s, r) => s + r.ex5, 0) / ex.length : null;
+  const hit = ex.length ? ex.filter(r => r.ex5 > 0).length / ex.length : null;
+  let h = '<div class="read">In the last year, <b>' + esc(T) + "</b> had <b>" + rows.length + " confirmed attention spike" + (rows.length > 1 ? "s" : "") + "</b>. " +
+    (done.length ? "The next session's open-to-close move was on average <b>" + num(avgMx, 1) + "×</b> its normal size" +
+      (ex.length ? ", and the 5 sessions after returned <b>" + pct(avgEx) + "</b> against SPY on average (" + Math.round(hit * 100) + "% of spikes positive)." : ".") : "") +
+    (done.length < 5 ? ' <span class="dim">Fewer than 5 events: read this as a description of the past, not as a tested edge.</span>' : "") + "</div>";
+  h += '<table><thead><tr><th class="l">SPIKE DAY</th><th>× NORMAL</th><th>Z</th><th class="l">ENTRY (NEXT OPEN)</th><th data-tip="Open-to-close move of the entry session">NEXT SESSION</th><th data-tip="That move against the median open-to-close move of the 60 sessions before">× NORMAL MOVE</th><th>5 SESSIONS</th><th>vs SPY</th></tr></thead><tbody>';
+  rows.slice().reverse().forEach(r => h += "<tr><td class=l>" + r.d + "</td><td>" + num(r.x, 1) + "×</td><td>" + num(r.z, 1) + "</td><td class=l>" + (r.entry || "next session") + "</td>" +
+    '<td class="' + (r.m1 > 0 ? "up" : r.m1 < 0 ? "dn" : "") + '">' + pct(r.m1) + "</td><td>" + (ok(r.mx) ? num(r.mx, 1) + "×" : "—") + '</td><td class="' + (r.r5 > 0 ? "up" : r.r5 < 0 ? "dn" : "") + '">' + pct(r.r5) +
+    '</td><td class="' + (r.ex5 > 0 ? "up" : r.ex5 < 0 ? "dn" : "") + '">' + pct(r.ex5) + "</td></tr>");
+  el.innerHTML = h + "</tbody></table>";
+  $("src").innerHTML += "<br>Prices: " + A(SandyMkt.SOURCE.url, "Alpaca") + " consolidated daily bars (SIP, split-adjusted) through Sandy's relay.";
+}
+
+function attChart(w, mob) {
+  const n = w.all.length, Wd = Math.max(320, $("view").clientWidth - 8), Hh = 150, L = 44, R = 10, Tp = 8, B = 18;
+  const vals = w.all.filter(ok); if (!vals.length) return "";
+  const mx = Math.log10(Math.max(...vals) * 1.3), mn = Math.log10(Math.max(1, Math.min(...vals) * 0.8));
+  const X = i => L + i * (Wd - L - R) / (n - 1), Y = v => Tp + (mx - Math.log10(Math.max(1, v))) / (mx - mn) * (Hh - Tp - B);
+  const path = arr => arr.map((v, i) => ok(v) && v > 0 ? [X(i), Y(v)] : null).reduce((s, p, i, a) => p ? s + (a[i - 1] ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1) : s, "");
+  let s = '<div class="grp">DAILY VIEWS · LAST 400 DAYS (LOG SCALE) · <span style="color:#ff9f1c">ALL</span> · <span style="color:#8a8a8a">DESKTOP</span> · dots = confirmed spikes</div><svg width="' + Wd + '" height="' + Hh + '">';
+  for (let p = Math.ceil(mn); p <= mx; p++) s += '<line x1="' + L + '" x2="' + (Wd - R) + '" y1="' + Y(10 ** p) + '" y2="' + Y(10 ** p) + '" stroke="#1a1a1a"/><text x="' + (L - 4) + '" y="' + (Y(10 ** p) + 3) + '" fill="#8a8a8a" font-size="9" text-anchor="end">' + money(10 ** p) + "</text>";
+  let lm = "";
+  for (let i = 0; i < n; i++) { const d = addDays(w.d0, i), m = d.slice(0, 7); if (m !== lm) { lm = m; if (i && d.slice(5, 7) % 2) s += '<text x="' + X(i) + '" y="' + (Hh - 5) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + d.slice(2, 7) + "</text>"; } }
+  s += '<path d="' + path(w.desk) + '" fill="none" stroke="#8a8a8a" stroke-width="1"/><path d="' + path(w.all) + '" fill="none" stroke="#ff9f1c" stroke-width="1.3"/>';
+  const bw = (Wd - L - R) / n;
+  for (let i = 0; i < n; i++) {
+    const a = i >= 60 ? rz(w.all, i) : null, d = a && a.z >= 3 ? rz(w.desk, i) : null, m = d ? rz(mob, i) : null;
+    if (a && d && m && a.z >= 3 && d.z >= 2.5 && m.z >= 2.5) s += '<circle cx="' + X(i) + '" cy="' + Y(w.all[i]) + '" r="3" fill="#ff9f1c" stroke="#000"/>';
+    s += '<rect x="' + (X(i) - bw / 2) + '" y="0" width="' + bw + '" height="' + Hh + '" fill="transparent" data-tip="<b>' + addDays(w.d0, i) + "</b><br>all " + num(w.all[i], 0) + "<br>desktop " + num(w.desk[i], 0) + "<br>mobile " + num(mob[i], 0) + (a ? "<br>z " + num(a.z, 1) : "") + '"/>';
+  }
+  return s + "</svg>";
+}
+
+// ── ATTN: scanner ──
+async function attnView() {
+  const att = await getJ("attention.json");
+  if (!att) { $("view").innerHTML = '<div class="note">Attention data not published yet.</div>'; $("status").textContent = ""; return; }
+  const showAll = store.get("alt-attn-all", false);
+  $("tabs").innerHTML = '<label class="chk"><input type="checkbox" id="all"' + (showAll ? " checked" : "") + '>SHOW FLAGGED</label>';
+  $("all").onchange = e => { store.set("alt-attn-all", e.target.checked); attnView(); };
+  const C = att.cols.reduce((o, c, k) => (o[c] = k, o), {});
+  const rows = att.rows.filter(r => showAll || !r[C.flags].length);
+  const spikes = att.rows.filter(r => r[C.z] >= 3 && !r[C.flags].length).length;
+  let h = '<div class="read">' + att.asof + ": <b>" + spikes + "</b> confirmed attention spike" + (spikes === 1 ? "" : "s") + " (z ≥ 3 on desktop and mobile) among " + att.rows.length +
+    " stocks. Abnormal attention marks a stock the crowd is suddenly reading about: it tends to come with bigger moves and heavier volume in the next sessions. Click a row for its history and what past spikes did.</div>";
+  h += '<table><thead><tr><th class="l">TICKER</th><th class="l">ARTICLE</th><th>VIEWS</th><th>NORMAL</th><th>×</th><th data-tip="Robust z-score against the article\'s own days −60 to −8">Z</th><th>DESK z</th><th>MOB z</th><th data-tip="Highest z of the two days before">PREV 2D</th><th data-tip="Last 7 days against the 90 before">7D/90D</th><th class="l">FLAGS</th></tr></thead><tbody>';
+  rows.slice(0, 300).forEach(r => {
+    const z = r[C.z];
+    h += '<tr data-cmd="' + esc(r[0]) + ' US EQUITY ALT"><td class="l amb">' + esc(r[0]) + '</td><td class="l">' + esc(r[1].replace(/_/g, " ").slice(0, 34)) + "</td><td>" + num(r[C.views], 0) + "</td><td>" + num(r[C.baseline], 0) +
+      "</td><td>" + num(r[C.ratio], 1) + '×</td><td class="' + (z >= 3 ? "amb" : z <= -2 ? "dim" : "") + '">' + num(z, 1) + "</td><td>" + num(r[C.z_desktop], 1) + "</td><td>" + num(r[C.z_mobile], 1) + "</td><td>" + num(r[C.z_prev2_max], 1) +
+      "</td><td>" + num(r[C.trend_7d_vs_90d], 2) + '</td><td class="l flag">' + esc(r[C.flags].join("; ")) + "</td></tr>";
+  });
+  h += "</tbody></table>";
+  const cv = att.coverage;
+  h += '<div class="note">Coverage: ' + cv.with_history + " of " + cv.universe + " covered stocks (ETFs excluded). " + (cv.unmatched.length ? "No article tied with certainty, so left out: " + esc(cv.unmatched.join(", ")) + ". " : "") +
+    "Flags: <b>low traffic</b> (under 100 views a normal day: noisy), <b>one channel only</b> (spike on desktop or mobile but not both: possibly automated traffic), <b>history break</b> (the article was probably renamed, so its past is under another title).</div>";
+  $("view").innerHTML = h;
+  $("src").innerHTML = esc(att.source) + '. Day <span class="' + staleCls(att.fetched_at, 36) + '">' + att.asof + "</span> (UTC), fetched " + ageTxt(att.fetched_at) + ". Method: " + esc(att.method) + ".";
+  $("status").textContent = "DAY " + att.asof;
+}
+
+// ── CONG: Congress trades ──
+const docsRead = c => { const d = c.status.documents || {}; return Object.entries(d).map(([k, v]) => v + " " + k).join(", "); };
+const congSrc = c => esc(c.source) + ". Fetched " + ageTxt(c.fetched_at) + "; reports read: " + docsRead(c) + ". Trades are disclosed up to 45 days late, amounts only as ranges. Each row links to its filing. These reports may not be used for commercial purposes (5 U.S.C. § 13107).";
+const managed = r => /managed|advisor|discretion|rebalanc|reinvest/i.test(r[12] || "");
+function congTable(rows, withTicker) {
+  let h = "<table><thead><tr>" + (withTicker ? '<th class="l">TICKER</th>' : "") + '<th class="l">TRADED</th><th class="l">FILED</th><th>LAG</th><th class="l">MEMBER</th><th class="l">OWNER</th><th class="l">TYPE</th><th>AMOUNT</th><th class="l">ASSET</th><th class="l">NOTE</th><th class="l">DOC</th></tr></thead><tbody>';
+  rows.forEach(r => {
+    const t = TYPE[r[7]] || [r[7], ""];
+    h += "<tr" + (withTicker && r[4] ? ' data-cmd="' + esc(r[4]) + ' US EQUITY ALT"' : "") + ">" + (withTicker ? '<td class="l amb">' + esc(r[4] || (r[14] ? r[14] + "*" : "")) + "</td>" : "") +
+      "<td class=l>" + r[8] + "</td><td class=l>" + (r[9] || "—") + "</td><td>" + (r[9] ? days(r[8], r[9]) + "d" : "—") + '</td><td class="l">' + (r[0] === "S" ? "Sen. " : "Rep. ") + esc(r[1].replace(/^Hon\.\s*/, "")) + (r[2] ? ' <span class="dim">' + esc(r[2]) + "</span>" : "") +
+      '</td><td class="l">' + esc(OWNER[r[3]] || r[3]) + '</td><td class="l ' + t[1] + '">' + t[0] + (r[6] === "OP" ? " OPT" : "") + "</td><td>" + amt(r[10], r[11]) + '</td><td class="l" data-tip="' + esc(r[5]) + '">' + esc(r[5].slice(0, 30)) +
+      '</td><td class="l flag" data-tip="' + esc(r[12]) + '">' + (managed(r) ? "MANAGED " : "") + esc((r[12] || "").replace(/^--$/, "").slice(0, 26)) + "</td><td class=l>" + A(r[13], "↗") + "</td></tr>";
+  });
+  return h + "</tbody></table>";
+}
+async function congView() {
+  const c = await getJ("congress.json");
+  if (!c) { $("view").innerHTML = '<div class="note">Congress data not published yet.</div>'; $("status").textContent = ""; return; }
+  const tab = store.get("alt-cong-tab", "CLUSTERS"), noMgd = store.get("alt-cong-nomgd", true);
+  $("tabs").innerHTML = ["CLUSTERS", "LATEST", "UNREAD"].map(k => '<button data-t="' + k + '" class="' + (k === tab ? "on" : "") + '">' + k + "</button>").join("") +
+    ' <label class="chk"><input type="checkbox" id="mg"' + (noMgd ? " checked" : "") + '>HIDE MANAGED ACCOUNTS</label>';
+  $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => { store.set("alt-cong-tab", b.dataset.t); congView(); });
+  $("mg").onchange = e => { store.set("alt-cong-nomgd", e.target.checked); congView(); };
+  const stocks = c.trades.filter(r => r[4] && (r[6] === "ST" || r[6] === "OP") && !(noMgd && managed(r)));
+  let h = "";
+  if (tab === "CLUSTERS") {
+    const cut = addDays(today(), -90), by = {};
+    stocks.filter(r => r[8] >= cut).forEach(r => {
+      const o = by[r[4]] = by[r[4]] || { t: r[4], b: new Set(), s: new Set(), bl: 0, sl: 0, last: "", n: 0, asset: r[5] };
+      if (r[7] === "P") { o.b.add(r[1]); o.bl += r[10] || 0; } else if (r[7] !== "E") { o.s.add(r[1]); o.sl += r[10] || 0; }
+      o.n++; if ((r[9] || "") > o.last) o.last = r[9];
+    });
+    const rows = Object.values(by).filter(o => o.b.size >= 2 || o.s.size >= 2).sort((a, b) => (b.b.size - b.s.size) - (a.b.size - a.s.size) || b.b.size - a.b.size || b.bl - a.bl);
+    h += '<div class="read">Stocks that <b>two or more members</b> bought, or two or more sold, in the last 90 days (by trade date), net buyers first. ' + (noMgd ? "Trades the filer marks as made by a manager or as reinvestments are left out, since the member didn't choose them. " : "") +
+      "Click a row for the trades and the filings.</div>";
+    h += '<table><thead><tr><th class="l">TICKER</th><th class="l">ASSET</th><th>MEMBERS BUYING</th><th>MEMBERS SELLING</th><th data-tip="Sum of the lower ends of the disclosed ranges">BOUGHT ≥</th><th>SOLD ≥</th><th>TRADES</th><th class="l">LAST FILED</th><th class="l">BUYERS</th></tr></thead><tbody>';
+    rows.slice(0, 150).forEach(o => h += '<tr data-cmd="' + esc(o.t) + ' US EQUITY ALT"><td class="l amb">' + esc(o.t) + '</td><td class="l">' + esc(o.asset.slice(0, 28)) + '</td><td class="up">' + o.b.size + '</td><td class="dn">' + o.s.size + "</td><td>$" + money(o.bl) + "</td><td>$" + money(o.sl) + "</td><td>" + o.n +
+      "</td><td class=l>" + o.last + '</td><td class="l dim">' + esc([...o.b].map(m => m.replace(/^Hon\.\s*/, "").split(",")[0]).slice(0, 4).join(", ")) + "</td></tr>");
+    h += "</tbody></table>";
+  } else if (tab === "LATEST") {
+    h += '<div class="read">Every stock and option trade disclosed in the last 30 days, newest filing first. <span class="dim">* ticker as written by the filer but not a current US listing.</span></div>';
+    const cut = addDays(today(), -30);
+    h += congTable(c.trades.filter(r => (r[4] || r[14]) && (r[6] === "ST" || r[6] === "OP") && (r[9] || "") >= cut && !(noMgd && managed(r))).slice(0, 400), true);
+  } else {
+    h += '<div class="read">Reports Sandy could not read line by line: paper filings (scanned images) and reports where some lines did not parse. Their trades are <b>missing or incomplete</b> above; open the filing to read it.</div>';
+    h += '<table><thead><tr><th class="l">CHAMBER</th><th class="l">MEMBER</th><th class="l">FILED</th><th class="l">DOC</th></tr></thead><tbody>';
+    (c.unread || []).forEach(r => h += "<tr><td class=l>" + (r[0] === "S" ? "Senate" : "House") + "</td><td class=l>" + esc(r[1]) + "</td><td class=l>" + r[2] + "</td><td class=l>" + A(r[3], "open ↗") + "</td></tr>");
+    h += "</tbody></table>";
+  }
+  $("view").innerHTML = h;
+  $("src").innerHTML = congSrc(c);
+  $("status").textContent = "FETCHED " + ageTxt(c.fetched_at).toUpperCase();
+}
+
+// ── TSA ──
+function tsaStats(t) {
+  const m = new Map(t.d), last = t.d[t.d.length - 1][0];
+  const avg = (end, k = 7) => { let s = 0, n = 0; for (let i = 0; i < k; i++) { const v = m.get(addDays(end, -i)); if (ok(v)) { s += v; n++; } } return n === k ? s / n : null; };
+  const yoy = end => { const a = avg(end), b = avg(addDays(end, -364)); return ok(a) && ok(b) ? a / b - 1 : null; };   // 364 days: same weekday
+  const q0 = last.slice(0, 5) + String(Math.floor((+last.slice(5, 7) - 1) / 3) * 3 + 1).padStart(2, "0") + "-01";
+  let qa = 0, qb = 0, qn = 0;
+  for (let d = q0; d <= last; d = addDays(d, 1)) { const a = m.get(d), b = m.get(addDays(d, -364)); if (ok(a) && ok(b)) { qa += a; qb += b; qn++; } }
+  return { m, last, avg, yoy, q0, qtd: qn ? qa / qb - 1 : null, qn };
+}
+function tsaTiles(t) {
+  const s = tsaStats(t), y = s.yoy(s.last), y28 = (() => { const a = [0, 7, 14, 21].map(k => s.avg(addDays(s.last, -k))), b = [0, 7, 14, 21].map(k => s.avg(addDays(s.last, -364 - k))); return a.every(ok) && b.every(ok) ? a.reduce((x, z) => x + z) / b.reduce((x, z) => x + z) - 1 : null; })();
+  return '<div class="tiles"><div class="tile hero"><i>TRAVELERS ' + s.last.slice(5) + "</i><b>" + num(s.m.get(s.last), 0) + "</b></div>" +
+    '<div class="tile"><i>7-DAY AVERAGE</i><b>' + num(s.avg(s.last), 0) + "</b></div>" +
+    '<div class="tile" data-tip="7-day average against the same 7 weekdays a year earlier (364 days)"><i>YoY · 7 DAYS</i><b class="' + (y > 0 ? "up" : "dn") + '">' + pct(y) + "</b></div>" +
+    '<div class="tile"><i>YoY · 28 DAYS</i><b class="' + (y28 > 0 ? "up" : "dn") + '">' + pct(y28) + "</b></div>" +
+    '<div class="tile" data-tip="Quarter to date (' + s.qn + ' days from ' + s.q0 + ') against the same weekdays a year earlier: the nowcast airline analysts track before results"><i>YoY · QUARTER TO DATE</i><b class="' + (s.qtd > 0 ? "up" : "dn") + '">' + pct(s.qtd) + "</b></div></div>";
+}
+const tsaSrc = t => A("https://www.tsa.gov/travel/passenger-volumes", "TSA checkpoint travel numbers") + ' (US government, public). Last day ' + t.d[t.d.length - 1][0] + ', fetched <span class="' + staleCls(t.fetched_at, 48) + '">' + ageTxt(t.fetched_at) + "</span>. Thanksgiving, Christmas and Easter move between years: compare 28 days or the quarter around them.";
+async function tsaView() {
+  const t = await getJ("tsa.json");
+  if (!t || !t.d.length) { $("view").innerHTML = '<div class="note">TSA data not published yet.</div>'; $("status").textContent = ""; return; }
+  const s = tsaStats(t);
+  let h = tsaTiles(t);
+  // chart: 7-day YoY over the last 400 days
+  const pts = []; for (let i = 400; i >= 0; i--) { const d = addDays(s.last, -i); pts.push([d, s.yoy(d)]); }
+  const Wd = Math.max(320, $("view").clientWidth - 8), Hh = 170, L = 40, R = 10, Tp = 8, B = 18, v = pts.map(p => p[1]).filter(ok);
+  const mx = Math.max(0.05, ...v) * 1.1, mn = Math.min(-0.05, ...v) * 1.1, X = i => L + i * (Wd - L - R) / (pts.length - 1), Y = y => Tp + (mx - y) / (mx - mn) * (Hh - Tp - B);
+  h += '<div class="grp">TRAVELERS, 7-DAY AVERAGE vs SAME WEEKDAYS A YEAR EARLIER</div><svg width="' + Wd + '" height="' + Hh + '">';
+  for (let g = Math.ceil(mn * 20) / 20; g <= mx; g += 0.05) s2(g);
+  function s2(g) { h += '<line x1="' + L + '" x2="' + (Wd - R) + '" y1="' + Y(g) + '" y2="' + Y(g) + '" stroke="' + (Math.abs(g) < 1e-9 ? "#555" : "#1a1a1a") + '"/><text x="' + (L - 4) + '" y="' + (Y(g) + 3) + '" fill="#8a8a8a" font-size="9" text-anchor="end">' + Math.round(g * 100) + "%</text>"; }
+  let lm = "";
+  pts.forEach((p, i) => { const m = p[0].slice(0, 7); if (m !== lm) { lm = m; if (i && +p[0].slice(5, 7) % 2) h += '<text x="' + X(i) + '" y="' + (Hh - 5) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + p[0].slice(2, 7) + "</text>"; } });
+  h += '<path d="' + pts.map((p, i) => ok(p[1]) ? [X(i), Y(p[1])] : null).reduce((a, q, i, arr) => q ? a + (arr[i - 1] ? "L" : "M") + q[0].toFixed(1) + "," + q[1].toFixed(1) : a, "") + '" fill="none" stroke="#ff9f1c" stroke-width="1.4"/>';
+  const bw = (Wd - L - R) / pts.length;
+  pts.forEach((p, i) => h += '<rect x="' + (X(i) - bw / 2) + '" y="0" width="' + bw + '" height="' + Hh + '" fill="transparent" data-tip="<b>' + p[0] + "</b><br>travelers " + num(s.m.get(p[0]), 0) + "<br>7d YoY " + pct(p[1]) + '"/>');
+  h += "</svg>";
+  h += '<table><thead><tr><th class="l">DATE</th><th class="l">DAY</th><th>TRAVELERS</th><th>YEAR EARLIER (SAME WEEKDAY)</th><th>CHANGE</th></tr></thead><tbody>';
+  for (let i = 0; i < 21; i++) { const d = addDays(s.last, -i), a = s.m.get(d), b = s.m.get(addDays(d, -364)); h += "<tr><td class=l>" + d + "</td><td class=l>" + new Date(d + "T12:00Z").toUTCString().slice(0, 3) + "</td><td>" + num(a, 0) + "</td><td>" + num(b, 0) + '</td><td class="' + (a > b ? "up" : "dn") + '">' + (ok(a) && ok(b) ? pct(a / b - 1) : "—") + "</td></tr>"; }
+  h += "</tbody></table><div class=\"note\">Relevant to US airlines (DAL, UAL, AAL, LUV, ALK, JBLU), online travel (BKNG, EXPE, ABNB) and hotels. Type e.g. <b>DAL US EQUITY ALT</b> to see these tiles next to the airline's own data.</div>";
+  $("view").innerHTML = h; $("src").innerHTML = tsaSrc(t); $("status").textContent = "LAST DAY " + s.last;
+}
+
+addEventListener("resize", () => { clearTimeout(window._rs); window._rs = setTimeout(load, 200); });
+setInterval(() => { if (!document.hidden) { for (const k in cache) delete cache[k]; load(); } }, 30 * 60e3);
+load();
+</script>
+</body>
+</html>

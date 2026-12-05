@@ -23,6 +23,9 @@ Official or openly licensed. The data job may fetch these and publish trimmed fi
 | **World Bank, OECD, ECB, Eurostat** | Country and euro-area macro, rates, FX references | Free, no key |
 | **Frankfurter** (ECB euro reference rates) | FX levels and moves in `XAST` | ✅ read by the page directly (open API, no key, browser reads allowed), one fix a day around 16:00 CET |
 | **Alpaca crypto market data** | Bitcoin, ether, solana daily bars and latest trades in `XAST` | ✅ read by the page directly (the crypto endpoints need no key) |
+| **Wikimedia pageviews + Wikidata** | Daily page views of each covered company's English Wikipedia article: `ALT`, `ATTN` | ✅ `alt/attention.json`, `alt/wiki/<T>.json`, daily. CC0, no key; article tied to the ticker by SEC CIK on Wikidata ([ALT-DATA.md](ALT-DATA.md)) |
+| **US House Clerk, US Senate eFD** | Members' stock trades (STOCK Act periodic transaction reports): `ALT`, `CONG` | ✅ `alt/congress.json`, hourly. Official filings, no key. May not be used for commercial purposes (5 U.S.C. § 13107): Sandy is personal and non-commercial |
+| **TSA** checkpoint numbers | Daily air travelers: `TSA`, `ALT` for airlines | ✅ `alt/tsa.json`, every 6 hours. US government, public |
 | **Nasdaq Trader** symbol directory | US listings for search | ✅ in use |
 | **PizzINT, Polymarket** | Pizza index, prediction markets | ✅ in use; PizzINT is the site's own feed, not a published API |
 

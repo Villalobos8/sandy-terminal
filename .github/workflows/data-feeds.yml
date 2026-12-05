@@ -13,6 +13,8 @@
 #   filings.json     live SEC filings stream (EDGAR latest filings) for those companies, every ~10 minutes
 #   events.json      IPO lock-up expiries read from SEC 424B4 prospectuses (.github/scripts/events.py), every 6 hours
 #                    (needs the SEC_CONTACT secret: the contact email the SEC asks automated clients to send)
+# and, from .github/scripts/altdata.py (open, official sources):
+#   alt/*.json       Wikipedia attention per stock, Congress trades (House and Senate STOCK Act reports), TSA checkpoint numbers
 # and publishes them on the "data" branch (one commit, replaced each round).
 # Pages read them from raw.githubusercontent.com, which allows cross-site reads. See docs/HOW-IT-WORKS.md.
 name: Refresh data feeds
@@ -41,7 +43,7 @@ jobs:
       - uses: actions/checkout@v5          # the feed script and terminal.html (screen tickers for SEC coverage)
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
-      - run: pip install -q openpyxl       # reads Damodaran's spreadsheet
+      - run: pip install -q openpyxl pypdf # openpyxl reads Damodaran's spreadsheet, pypdf the House trade reports
       - name: Fetch and publish every 10 minutes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -175,6 +177,8 @@ jobs:
             python .github/scripts/feeds.py out || echo "::warning::feeds.py failed"
             # Event edge: IPO lock-up expiries from SEC 424B4 prospectuses (events.json, every 6 hours)
             python .github/scripts/events.py out || echo "::warning::events.py failed"
+            # Alternative data: Wikipedia attention, Congress trades, TSA checkpoint numbers (alt/*.json)
+            python .github/scripts/altdata.py out || echo "::warning::altdata.py failed"
             ls -la out | head -20; echo "edgar files: $(ls out/edgar 2>/dev/null | wc -l)"
 
           }

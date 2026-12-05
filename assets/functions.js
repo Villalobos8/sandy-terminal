@@ -95,6 +95,11 @@
     { c: "BRIEF",  n: "Daily briefing: regime, market, your book and journal, earnings and filings ahead, every figure sourced", g: "WORKFLOW", st: "live" },
     { c: "JRNL",   n: "Trade journal: plan, auto-tracked stop/target and excursions, hit rate and expectancy review", g: "WORKFLOW", st: "live" },
     { c: "ASK",    n: "Ask Sandy: plain-English questions over Sandy's data (screens on sector, IV rank, earnings, moves, valuation)", g: "WORKFLOW", st: "live" },
+    // Alternative data (data job: .github/scripts/altdata.py, panels/alt.html)
+    { c: "ALT",    n: "Alternative data on a stock: abnormal Wikipedia attention and what past spikes did next, Congress trades", g: "ALT DATA", st: "live", sec: true },
+    { c: "ATTN",   n: "Abnormal attention scanner: every covered stock ranked by its Wikipedia page-view spike, bot-checked", g: "ALT DATA", st: "live" },
+    { c: "CONG",   n: "Congress trades: House and Senate STOCK Act filings, clusters of members trading the same stock", g: "ALT DATA", st: "live" },
+    { c: "TSA",    n: "Air-travel demand: daily TSA checkpoint numbers against last year (airlines, travel)", g: "ALT DATA", st: "live" },
     // Needs paid data
     { c: "PEBD",   n: "P/E bands",                           g: "PAID DATA", st: "paid" },
     { c: "EEG",    n: "Estimate revisions over time",        g: "PAID DATA", st: "paid" },
