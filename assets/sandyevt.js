@@ -249,7 +249,9 @@
     const thru = live.filter(r => r.opt && ok(r.opt.ret)), run = live.filter(r => r.opt && r.opt.run);
     const shortRets = thru.map(r => -r.opt.ret), runRets = run.map(r => r.opt.run.ret);
     const s = {
-      n: live.length, absMove: median(live.map(r => Math.abs(r.rx.d1))), meanAbs: mean(live.map(r => Math.abs(r.rx.d1))),
+      // the benchmark for today's implied move is the last 8 reports (two years: today's regime); 5 years shown beside it
+      n: Math.min(8, live.length), absMove: median(live.slice(0, 8).map(r => Math.abs(r.rx.d1))), nAll: live.length, absMove5: median(live.map(r => Math.abs(r.rx.d1))),
+      meanAbs: mean(live.map(r => Math.abs(r.rx.d1))),
       up: live.filter(r => r.rx.d1 > 0).length,
       // opening gaps of 1% or more (releases outside the session only): how often the close finished against the gap
       gapN: live.filter(r => r.hour !== "dmh" && ok(r.rx.gap) && Math.abs(r.rx.gap) >= 1).length,
@@ -293,7 +295,7 @@
     if (now && now.how === "far") out.push({ k: "WAIT", t: "Implied move for the coming report: " + now.why + "." });
     if (now && now.how === "event" && ok(now.v) && ok(s.absMove) && s.n >= 6) {
       const r = now.v / s.absMove;
-      out.push({ k: r >= 1.25 ? "RICH" : r <= 0.8 ? "CHEAP" : "INLINE", t: "Options now price ±" + now.v.toFixed(1) + "% (±0.5 vol pt: " + now.lo.toFixed(1) + "–" + now.hi.toFixed(1) + "%) for the report alone, " + r.toFixed(2) + "× the median past move (±" + s.absMove.toFixed(1) + "%, " + s.n + " reports)" +
+      out.push({ k: r >= 1.25 ? "RICH" : r <= 0.8 ? "CHEAP" : "INLINE", t: "Options now price ±" + now.v.toFixed(1) + "% (±0.5 vol pt: " + now.lo.toFixed(1) + "–" + now.hi.toFixed(1) + "%) for the report alone, " + r.toFixed(2) + "× the median move of the last " + s.n + " reports (±" + s.absMove.toFixed(1) + "%; ±" + s.absMove5.toFixed(1) + "% over " + s.nAll + ")" +
         (ok(s.imp) ? " and " + (now.v / s.imp).toFixed(2) + "× the median past pre-report straddle (±" + s.imp.toFixed(1) + "%)." : ".") });
     }
     return out;
@@ -430,7 +432,7 @@
     const reps = reports(fil, [], today, hist);
     reps.forEach(r => { if (!r.excluded) r.rx = timed(px, spy, r); });
     const live = reps.filter(r => r.rx && !r.excluded && !r.rx.volFlag);
-    return { n: live.length, med: median(live.map(r => Math.abs(r.rx.d1))), last4: mean(live.slice(0, 4).map(r => Math.abs(r.rx.d1))),
+    return { n: live.length, med: median(live.slice(0, 8).map(r => Math.abs(r.rx.d1))), med5: median(live.map(r => Math.abs(r.rx.d1))), last4: mean(live.slice(0, 4).map(r => Math.abs(r.rx.d1))),
       max: live.length ? Math.max(...live.map(r => Math.abs(r.rx.d1))) : null, up: live.filter(r => r.rx.d1 > 0).length, reps };
   }
 
