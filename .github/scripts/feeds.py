@@ -11,6 +11,7 @@ only when its file is older than its own interval, so a 10-minute round is cheap
   sectors.json         S&P 500 members by sector: holdings of the 11 Select Sector SPDR ETFs (N-PORT), tickers from OpenFIGI
   edgar/<TICKER>.json  SEC XBRL company facts, trimmed to the statement lines Sandy uses (needs SEC_CONTACT)
   edgar/index.json     Which companies are covered and when each was fetched
+  filings.json         Live SEC filings stream (8-K with items, Forms 3/4/5, 10-Q/K, 13D/G, offerings…) for covered companies, 14 days
 
 Environment: FRED_API_KEY (FRED), SEC_CONTACT (the contact email the SEC asks automated clients to send in
 their User-Agent; kept as a repository secret so it is never written to a file or a log).
@@ -527,23 +528,33 @@ def edgar_universe():
     return tick
 
 
-def earnings_releases(cik):
-    """Earnings releases: 8-K filings with Item 2.02 (results of operations), newest first, last three years →
-    [[date, "amc"|"bmo"|"dmh"]]. SEC's acceptanceDateTime is Eastern time despite its Z suffix."""
+FILING_FORMS = re.compile(r"^(8-K|8-K/A|10-K|10-K/A|10-Q|10-Q/A|4|4/A|3|5|SC 13D|SC 13D/A|SC 13G|SC 13G/A|SCHEDULE 13D|SCHEDULE 13D/A|SCHEDULE 13G|SCHEDULE 13G/A|"
+                          r"S-1|S-1/A|S-3|S-3ASR|S-4|S-8|424B\d|DEF 14A|DEFA14A|PRE 14A|6-K|20-F|40-F|11-K|SD|25-NSE|15-12B|DEF 14C|425|SC TO-T|SC 14D9)$")
+
+
+def submissions(cik):
+    """One read of the SEC submissions file →
+       er: earnings releases, 8-K filings with Item 2.02 (results of operations), newest first, last three years → [[date, "amc"|"bmo"|"dmh"]]
+       fl: recent filings of the forms Sandy shows, newest first, last 400 days → [[accession, form, accepted "YYYY-MM-DDTHH:MM", items, primary doc]]
+    SEC's acceptanceDateTime is Eastern time despite its Z suffix."""
     j = json.loads(sec_get("https://data.sec.gov/submissions/CIK%010d.json" % cik))
     r = (j.get("filings") or {}).get("recent") or {}
-    cut = (NOW - dt.timedelta(days=1100)).strftime("%Y-%m-%d")
-    out, seen = [], set()
-    for form, items, acc in zip(r.get("form", []), r.get("items", []), r.get("acceptanceDateTime", [])):
-        if form != "8-K" or "2.02" not in (items or "") or not acc: continue
+    cut = (NOW - dt.timedelta(days=1100)).strftime("%Y-%m-%d"), (NOW - dt.timedelta(days=400)).strftime("%Y-%m-%d")
+    er, seen, fl = [], set(), []
+    n = len(r.get("form", []))
+    col = lambda k: r.get(k) or [""] * n
+    for acc_no, form, items, acc, doc in zip(col("accessionNumber"), col("form"), col("items"), col("acceptanceDateTime"), col("primaryDocument")):
+        if not acc: continue
         d, hm = acc[:10], acc[11:16]
-        if d < cut or d in seen: continue
-        seen.add(d); out.append([d, "amc" if hm >= "16:00" else "bmo" if hm < "09:30" else "dmh"])
-    return out[:12]
+        if form == "8-K" and "2.02" in (items or "") and d >= cut[0] and d not in seen:
+            seen.add(d); er.append([d, "amc" if hm >= "16:00" else "bmo" if hm < "09:30" else "dmh"])
+        if d >= cut[1] and FILING_FORMS.match(form or "") and len(fl) < 150:
+            fl.append([acc_no, form, acc[:16], items or "", doc or ""])
+    return er[:12], fl
 
 
-EDGAR_V = 3   # file format version: a change re-fetches every company (2: split-adjusted per-share lines, fiscal years only, er;
-              # 3: DebtSecuritiesCurrent counted as short-term investments)
+EDGAR_V = 4   # file format version: a change re-fetches every company (2: split-adjusted per-share lines, fiscal years only, er;
+              # 3: DebtSecuritiesCurrent counted as short-term investments; 4: fl, recent filings)
 CIKS = None   # SEC ticker → CIK list, fetched once per run (not published)
 
 
@@ -570,11 +581,11 @@ def edgar():
             j = json.loads(sec_get("https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json" % cik, timeout=90))
             f, docs = trim_facts(j)
             if not f: raise ValueError("no us-gaap facts")
-            try: er = earnings_releases(cik)
-            except Exception as e: er = None; warn("SEC submissions %s failed: %s" % (t, e))
+            try: er, fl = submissions(cik)
+            except Exception as e: er = fl = None; warn("SEC submissions %s failed: %s" % (t, e))
             save("edgar/%s.json" % t, {"t": t, "cik": cik, "name": j.get("entityName") or title, "fetched_at": STAMP,
                                       "source": "SEC EDGAR XBRL company facts (as filed in 10-K and 10-Q)", "docs": docs, "f": f,
-                                      **({"er": er} if er is not None else {})})
+                                      **({"er": er} if er is not None else {}), **({"fl": fl} if fl is not None else {})})
             comp[t] = {"cik": cik, "at": STAMP, "v": EDGAR_V}; done += 1
         except urllib.error.HTTPError as e:
             fail += 1
@@ -589,9 +600,53 @@ def edgar():
     log("SEC company facts: %d refreshed, %d failed, %d due, %d covered" % (done, fail, len(due), len(idx["covered"])))
 
 
+# Live filings stream: EDGAR's "latest filings" feed (every form, newest first), read each round until the last
+# accession already kept, filtered to the companies Sandy covers (edgar universe) → filings.json, last 14 days.
+# Rows: [accession, ticker, form, accepted "YYYY-MM-DDTHH:MM" (Eastern), items (8-K), role ("I" issuer, "R" reporting owner)]
+def filings():
+    if not SEC_CONTACT or not CIKS: return
+    old = load("filings.json") or {}
+    if age_h(old) < 0.15: return      # at most every ~9 minutes
+    by_cik = {}
+    for t in edgar_universe():
+        v = CIKS.get(t.replace(".", "-")) or CIKS.get(t)
+        if v: by_cik[int(v[0])] = t
+    rows = old.get("f") or []
+    seen_acc, known = {r[0] for r in rows}, {r[0] + "|" + r[1] for r in rows}
+    new, stop = [], False
+    for page in range(12):
+        try:
+            atom = sec_get("https://www.sec.gov/cgi-bin/browse-edgar?" + urllib.parse.urlencode(
+                {"action": "getcurrent", "type": "", "company": "", "dateb": "", "owner": "include", "start": page * 100, "count": 100, "output": "atom"})).decode("utf8", "replace")
+        except Exception as e:
+            warn("EDGAR latest filings failed: %s" % e); break
+        ents = re.findall(r"<entry>(.*?)</entry>", atom, re.S)
+        if not ents: break
+        for e in ents:
+            m = re.search(r"<title>(.*?) - (.*?) \((\d{10})\) \((\w+)", e)
+            acc = (re.search(r"accession-number=([\d-]+)", e) or [None, None])[1]
+            if not m or not acc: continue
+            if acc in seen_acc and len(seen_acc) > 50: stop = True   # reached what the last round kept (finish this page, then stop)
+            cik, role = int(m.group(3)), m.group(4)
+            t = by_cik.get(cik)
+            if not t or not FILING_FORMS.match(m.group(1)): continue
+            key = acc + "|" + t
+            if key in known: continue
+            known.add(key)
+            upd = (re.search(r"<updated>([^<]+)<", e) or [None, ""])[1][:16]
+            items = ",".join(re.findall(r"Item (\d+\.\d+)", e))
+            new.append([acc, t, m.group(1), upd, items, "I" if role in ("Filer", "Issuer", "Subject") else "R"])
+        if stop: break
+    cut = (NOW - dt.timedelta(days=14)).strftime("%Y-%m-%d")
+    rows = sorted(new + [r for r in rows if r[3] >= cut], key=lambda r: r[3], reverse=True)[:8000]
+    save("filings.json", {"fetched_at": STAMP, "source": "SEC EDGAR latest filings (getcurrent), companies Sandy covers",
+                          "cols": ["accession", "ticker", "form", "accepted_et", "items", "role"], "f": rows})
+    log("Filings stream: %d new, %d kept" % (len(new), len(rows)))
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for feed in (crp, macro, members, sectors, edgar):
+    for feed in (crp, macro, members, sectors, edgar, filings):
         try: feed()
         except Exception as e: warn("%s feed crashed: %s: %s" % (feed.__name__, type(e).__name__, e))
     save("feeds-status.json", {"fetched_at": STAMP, "sec_contact_set": bool(SEC_CONTACT),

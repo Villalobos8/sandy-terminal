@@ -4,6 +4,7 @@
 //                                    r5d, r13w, r26w, r52w, rytd, rmtd, at }   (money in US$ millions, ratios in %, returns in %)
 //   SandyFund.profile("MSFT")   → { n, ind, ctry, web, logo }
 //   SandyFund.peers("MSFT")     → ["MSFT", "ORCL", …]  (Finnhub: same industry)
+//   SandyFund.raw(path, hours)   → any other Finnhub answer, same pacing and cache
 //
 // Source: Finnhub through Sandy's relay (or the personal key saved in WATCHLIST › EDIT). Finnhub's free plan allows
 // 60 calls a minute for everything Sandy runs, so calls go out one at a time, at most ~45 a minute across all open panels, and answers are kept
@@ -68,6 +69,9 @@
     n: (p && p.name) || "", ind: (p && p.finnhubIndustry) || "", ctry: (p && p.country) || "", web: (p && p.weburl) || "", logo: (p && p.logo) || "" }));
   const peers = t => cached("r:" + t, "stock/peers?symbol=" + encodeURIComponent(t), l => [t].concat((Array.isArray(l) ? l : []).filter(x => x !== t))
     .filter((x, i, a) => a.indexOf(x) === i && /^[A-Z.]{1,6}$/.test(x)));
+  // Any other Finnhub path, whole answer, same queue; ttl in hours (default 12)
+  const raw = (path, ttlH = 12) => { const k = "x:" + path, c = store.get(k); if (c && Date.now() - c.at < ttlH * 3600e3) return Promise.resolve(c.d);
+    return call(path).then(d => { store.set(k, d); return d; }); };
   const SOURCE = { name: "Finnhub", url: "https://finnhub.io/" };
-  root.SandyFund = { metrics, profile, peers, SOURCE };
+  root.SandyFund = { metrics, profile, peers, raw, SOURCE };
 })(typeof window !== "undefined" ? window : globalThis);

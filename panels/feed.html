@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Filings and insider feed</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:5px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  header button { font:inherit; background:#000; color:var(--dim); border:1px solid var(--line); padding:1px 6px; letter-spacing:var(--ls); cursor:pointer; }
+  header button:hover { color:var(--txt); } header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:left; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  td { padding:3px 7px; border-bottom:1px solid var(--rule); vertical-align:top; }
+  td.t { white-space:nowrap; color:var(--dim); font-size:var(--fs-ui); }
+  td.k { white-space:nowrap; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  td.d { line-height:1.4; } td.d a { color:var(--txt); text-decoration:none; } td.d a:hover { color:var(--amber); text-decoration:underline; }
+  .new td.t { color:var(--amber); }
+  .flag { color:var(--amber); }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">FEED</span>
+  <span id="name"></span>
+  <span id="kinds"></span>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandydata.js"></script>
+<script src="../assets/sandyfund.js"></script>
+<script>
+// FEED: one company's SEC filings and insider trades in one timeline, newest first, following the tab's security.
+//   feed.html#s=NASDAQ:AAPL&lb=AAPL US
+// SEC: the data job's live stream of EDGAR's latest filings (filings.json, every ~10 minutes, last 14 days) and the
+// company's filing history (edgar/<T>.json, daily, last 400 days). 8-K items are decoded; material ones are flagged.
+// Insider trades: Finnhub's parsed Form 4s (who, buy or sell, shares, price), grouped per insider and filing day.
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const S = H.get("s") || "NASDAQ:AAPL", LB = H.get("lb") || S.split(":").pop();
+const [EX, TK0] = S.split(":");
+const T = /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(EX) ? TK0.replace(/_/g, ".") : null;
+$("name").textContent = LB;
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 0) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const usd = v => !ok(v) ? "—" : Math.abs(v) >= 1e9 ? "$" + num(v / 1e9, 2) + "B" : Math.abs(v) >= 1e6 ? "$" + num(v / 1e6, 1) + "M" : Math.abs(v) >= 1e3 ? "$" + num(v / 1e3, 0) + "K" : "$" + num(v, 0);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+const ITEMS = { "1.01": "Material agreement", "1.02": "Agreement terminated", "1.03": "Bankruptcy or receivership", "1.05": "Cybersecurity incident",
+  "2.01": "Acquisition or disposition completed", "2.02": "Results of operations (earnings)", "2.03": "New debt obligation", "2.04": "Debt acceleration",
+  "2.05": "Exit or restructuring costs", "2.06": "Material impairment", "3.01": "Delisting notice", "3.02": "Unregistered sale of shares", "3.03": "Shareholder rights changed",
+  "4.01": "Auditor changed", "4.02": "Past financials no longer reliable", "5.01": "Change in control", "5.02": "Director or officer change", "5.03": "Charter or bylaws amended",
+  "5.05": "Code of ethics change", "5.07": "Shareholder vote results", "5.08": "Shareholder nominations", "7.01": "Regulation FD disclosure", "8.01": "Other events", "9.01": "Exhibits" };
+const MATERIAL = new Set(["1.03", "1.05", "2.01", "2.04", "2.05", "2.06", "3.01", "4.01", "4.02", "5.01", "5.02"]);
+const KIND = f => /^8-K/.test(f) ? "8-K" : /^[345](\/A)?$/.test(f) ? "INSIDER" : /^(10-[KQ]|20-F|40-F|6-K|11-K)/.test(f) ? "PERIODIC" :
+  /13[DG]/.test(f) ? "OWNERSHIP" : /^(S-|424B|F-)/.test(f) ? "OFFERING" : /14[AC]|^PRE 14|^DEFA/.test(f) ? "PROXY" : "OTHER";
+const FORMS = { "10-K": "Annual report", "10-Q": "Quarterly report", "20-F": "Annual report (foreign issuer)", "6-K": "Foreign issuer report", "DEF 14A": "Proxy statement",
+  "DEFA14A": "Additional proxy material", "S-3": "Shelf registration", "S-3ASR": "Automatic shelf registration", "S-8": "Employee share plan registration", "S-1": "Registration statement",
+  "S-4": "Merger registration", "3": "Insider: initial ownership", "4": "Insider: change in ownership", "5": "Insider: annual statement", "SC 13D": "Activist stake (over 5%)",
+  "SC 13G": "Passive stake (over 5%)", "SCHEDULE 13D": "Activist stake (over 5%)", "SCHEDULE 13G": "Passive stake (over 5%)", "425": "Merger communication", "SD": "Conflict minerals report",
+  "11-K": "Employee plan annual report", "25-NSE": "Delisting", "15-12B": "Deregistration", "SC TO-T": "Tender offer", "SC 14D9": "Tender offer response" };
+const formName = f => FORMS[f] || FORMS[f.replace(/\/A$/, "")] && FORMS[f.replace(/\/A$/, "")] + " (amended)" || (/^424B/.test(f) ? "Prospectus" : f);
+const CODES = { P: "BUY", S: "SELL", M: "OPTION EXERCISE", A: "GRANT", F: "TAX WITHHOLDING", G: "GIFT", D: "DISPOSITION", C: "CONVERSION", X: "OPTION EXERCISE" };
+const TABS = ["ALL", "MATERIAL", "8-K", "INSIDER", "PERIODIC", "OWNERSHIP", "OFFERING", "PROXY"];
+let TAB = store.get("sandy-feed-tab", "ALL"), DATA = null;
+$("kinds").innerHTML = TABS.map(k => '<button data-k="' + k + '">' + k + "</button>").join(" ");
+const mark = () => document.querySelectorAll("[data-k]").forEach(b => b.classList.toggle("on", b.dataset.k === TAB));
+document.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { TAB = b.dataset.k; store.set("sandy-feed-tab", TAB); mark(); draw(); });
+mark();
+
+async function load() {
+  if (!T) { $("view").innerHTML = '<div class="note">FEED covers US-listed companies that file with the SEC. Type one in the command line, e.g. <b>AAPL US EQUITY</b>.</div>'; return; }
+  $("status").textContent = "LOADING…";
+  const [stream, fil, ins] = await Promise.all([SandyData.json("filings.json", 5).catch(() => null), SandyData.edgar(T).catch(() => null),
+    SandyFund.raw("stock/insider-transactions?symbol=" + T, 3).catch(e => ({ err: e.message }))]);
+  const cik = fil && fil.cik;
+  const link = acc => cik ? "https://www.sec.gov/Archives/edgar/data/" + Number(cik) + "/" + acc.replace(/-/g, "") + "/" + acc + "-index.htm"
+                          : "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=" + encodeURIComponent(T) + "&type=&dateb=&owner=include&count=40";
+  const rows = new Map();
+  ((fil && fil.fl) || []).forEach(([acc, form, at, items]) => rows.set(acc, { acc, form, at, items: items ? items.split(",") : [] }));
+  const fresh = ((stream && stream.f) || []).filter(r => r[1] === T && r[5] === "I");
+  fresh.forEach(([acc, , form, at, items]) => { if (!rows.has(acc)) rows.set(acc, { acc, form, at, items: items ? items.split(",") : [], fresh: true }); });
+  // Insider trades from Finnhub, grouped per insider and filing day
+  const tx = ((ins && ins.data) || []).filter(r => r.filingDate);
+  const groups = {};
+  tx.forEach(r => { const k = r.filingDate + "|" + r.name; (groups[k] = groups[k] || []).push(r); });
+  const insiderDays = new Set(tx.map(r => r.filingDate));
+  const items = [];
+  rows.forEach(r => {
+    const kind = KIND(r.form);
+    if (kind === "INSIDER" && insiderDays.has(r.at.slice(0, 10))) return;   // shown with Finnhub's detail below
+    const its = r.items.filter(i => i !== "9.01"), mat = its.some(i => MATERIAL.has(i)) || /4\.02|1\.03/.test(r.items.join());
+    const what = kind === "8-K" ? its.map(i => (MATERIAL.has(i) ? '<span class="flag">' : "<span>") + esc(ITEMS[i] || "Item " + i) + "</span>").join(" · ") || "Current report"
+               : esc(formName(r.form));
+    items.push({ at: r.at.replace("T", " "), kind: its.includes("2.02") ? "EARNINGS" : kind, cat: kind, mat, fresh: r.fresh,
+      html: A(link(r.acc), esc(r.form)) + " · " + what });
+  });
+  Object.values(groups).forEach(g => {
+    const r0 = g[0], buys = g.filter(r => r.transactionCode === "P"), sells = g.filter(r => r.transactionCode === "S");
+    const val = a => a.reduce((s, r) => s + Math.abs(r.change || 0) * (r.transactionPrice || 0), 0);
+    const sh = a => a.reduce((s, r) => s + (r.change || 0), 0);
+    const codes = [...new Set(g.map(r => CODES[r.transactionCode] || r.transactionCode))].join(", ");
+    const open = buys.length || sells.length;
+    const px = g.filter(r => r.transactionPrice > 0).map(r => r.transactionPrice);
+    let detail = esc(codes);
+    if (buys.length) detail = '<span class="up">BOUGHT ' + num(sh(buys)) + " sh · " + usd(val(buys)) + "</span>";
+    if (sells.length) detail = (buys.length ? detail + " · " : "") + '<span class="dn">SOLD ' + num(-sh(sells)) + " sh · " + usd(val(sells)) + "</span>";
+    if (open && px.length) detail += ' <span class="dim">@ ' + num(Math.min(...px), 2) + (Math.max(...px) > Math.min(...px) ? "–" + num(Math.max(...px), 2) : "") + "</span>";
+    if (!open) detail += ' <span class="dim">' + num(Math.abs(sh(g))) + " sh</span>";
+    items.push({ at: r0.filingDate, kind: "INSIDER", cat: "INSIDER", mat: !!buys.length && val(buys) >= 1e5, open,
+      html: "Form 4 · <b style=\"font-weight:400\">" + esc(r0.name) + "</b> · " + detail + ' <span class="dim">(traded ' + esc(r0.transactionDate || "") + ")</span>" });
+  });
+  items.sort((a, b) => a.at < b.at ? 1 : -1);
+  DATA = { items, stream, fil, ins, tx };
+  draw();
+}
+
+function draw() {
+  if (!DATA) return;
+  const { items, stream, fil, ins, tx } = DATA;
+  const since = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+  const recent = tx.filter(r => r.transactionDate >= since && /^[PS]$/.test(r.transactionCode));
+  const v = c => recent.filter(r => r.transactionCode === c).reduce((s, r) => s + Math.abs(r.change || 0) * (r.transactionPrice || 0), 0);
+  const last8 = items.find(i => i.cat === "8-K"), lastQ = items.find(i => i.cat === "PERIODIC");
+  let h = '<div class="tiles"><div class="tile"><i>INSIDERS · 90 DAYS OPEN MARKET</i><b class="' + (v("P") > v("S") ? "up" : v("S") > 0 ? "dn" : "") + '">' +
+    (v("P") > v("S") ? "NET BUYING" : v("S") > 0 ? "NET SELLING" : "NO TRADES") + '</b></div><div class="tile"><i>BOUGHT / SOLD</i><b><span class="up">' + usd(v("P")) +
+    '</span> / <span class="dn">' + usd(v("S")) + '</span></b></div><div class="tile"><i>MATERIAL 8-K ITEMS · 90 DAYS</i><b>' + items.filter(i => i.cat === "8-K" && i.mat && i.at >= since).length +
+    '</b></div><div class="tile"><i>LAST 8-K</i><b>' + (last8 ? esc(last8.at.slice(0, 10)) : "—") + '</b></div><div class="tile"><i>LAST 10-Q / 10-K</i><b>' + (lastQ ? esc(lastQ.at.slice(0, 10)) : "—") + "</b></div></div>";
+  const shown = items.filter(i => TAB === "ALL" || (TAB === "MATERIAL" ? i.mat || i.kind === "EARNINGS" : TAB === "INSIDER" ? i.cat === "INSIDER" : i.cat === TAB)).slice(0, 300);
+  const fresh = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+  h += '<table><tr><th>FILED (ET)</th><th>TYPE</th><th>WHAT</th></tr>' + shown.map(i => "<tr" + (i.at >= fresh ? ' class="new"' : "") + '><td class="t">' + esc(i.at) +
+    '</td><td class="k' + (i.mat ? " flag" : "") + '">' + i.kind + '</td><td class="d">' + i.html + "</td></tr>").join("") + "</table>";
+  if (!shown.length) h += '<div class="note">Nothing in this category' + (fil ? "" : ": this company is not in Sandy's SEC coverage yet (S&amp;P 500, Nasdaq-100 and screen stocks)") + ".</div>";
+  if (ins && ins.err) h += '<div class="note">Insider detail unavailable: ' + esc(ins.err) + "</div>";
+  h += '<div class="note">Amber type: material 8-K items (deals, restructuring, impairments, auditor or management changes, non-reliance, delisting) and insider buys of $100K or more. Amber time: last two days.</div>';
+  $("view").innerHTML = h;
+  $("status").textContent = "UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + " · EVERY 10 MIN";
+  $("src").innerHTML = "Filings: " + A("https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent", "SEC EDGAR") + " latest filings (data job, every ~10 min" +
+    (stream && stream.fetched_at ? ", last read " + esc(stream.fetched_at.slice(11, 16)) + " UTC" : "") + ") and company history (daily). Insider trades: " + A(SandyFund.SOURCE.url, "Finnhub") + " (SEC Form 4, parsed).";
+}
+load();
+setInterval(load, 10 * 60e3);
+</script>
+</body>
+</html>

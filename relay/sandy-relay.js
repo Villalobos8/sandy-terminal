@@ -4,6 +4,7 @@
 //   FINNHUB_API_KEY     Finnhub key (step 3)
 //   ALPACA_KEY_ID       Alpaca paper-account API key ID (step 5: option chains and daily price history)
 //   ALPACA_SECRET_KEY   Alpaca paper-account API secret key
+// Last change (Dec 2026): v1beta1/options/bars (historical option prices, for the implied move before past earnings in ERN).
 //
 // Routes
 //   /<finnhub path>?…              → https://finnhub.io/api/v1/<path>?…&token=FINNHUB_API_KEY   (paths in FINNHUB_PATHS)
@@ -15,7 +16,7 @@
 const SITE = "https://villalobos8.github.io";
 const FINNHUB_PATHS = ["quote", "search", "company-news", "stock/profile2", "stock/metric", "stock/peers", "stock/recommendation",
   "stock/earnings", "stock/insider-transactions", "stock/financials-reported", "calendar/earnings", "calendar/ipo"];
-const ALPACA_DATA = [/^v2\/stocks\/[A-Z0-9.]{1,12}\/(bars|snapshot)$/, /^v1beta1\/options\/snapshots\/[A-Z0-9.]{1,12}$/];
+const ALPACA_DATA = [/^v2\/stocks\/[A-Z0-9.]{1,12}\/(bars|snapshot)$/, /^v1beta1\/options\/snapshots\/[A-Z0-9.]{1,12}$/, /^v1beta1\/options\/bars$/];
 const ALPACA_PAPER = [/^v2\/options\/contracts$/];
 
 export default {

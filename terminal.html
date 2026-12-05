@@ -265,6 +265,21 @@ const PRESETS = {
       { id: "news", title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [8, 38, 4, 14] }
     ]; } },
 
+  // STOCK: the fourth level of the top-down chain, one company. Earnings history against the moves options priced (ERN),
+  // SEC filings and insider trades (FEED), description, analysts and events. Everything follows the tab's security.
+  STOCK: { label: "STOCK", lead: "NASDAQ:AAPL", noTop: true, lv: 1, panels: L => {
+    const x = L && L.s ? { s: L.s, lb: L.lb || L.tk } : { s: "NASDAQ:AAPL", lb: "AAPL US" };
+    const fp = (code, d) => Object.assign(fnPanel(["fn", code, x.s, x.lb].join("|")), { d });
+    return [
+      { id: "chart", title: "CHART <" + x.lb + ">", src: chart(x.s), d: [0, 0, 7, 20] },
+      fp("ERN",  [7, 0, 5, 20]),
+      fp("FEED", [0, 20, 7, 18]),
+      fp("DES",  [7, 20, 5, 18]),
+      fp("ANR",  [0, 38, 4, 14]),
+      fp("EVT",  [4, 38, 4, 14]),
+      { id: "news", title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [8, 38, 4, 14] }
+    ]; } },
+
   FX: { label: "FX", lead: "FX_IDC:EURUSD", tech: "FX:EURUSD", side: ["CAPITALCOM:DXY", "DXY"],
     groups: [
       { name: "MAJORS", syms: [["FX_IDC:EURUSD", "EUR/USD"], ["FX_IDC:GBPUSD", "GBP/USD"], ["FX_IDC:USDJPY", "USD/JPY"], ["FX_IDC:USDCHF", "USD/CHF"],
@@ -854,6 +869,8 @@ const FN_PANELS = {
   EVT:  x => co("EVT", x, "EVENTS", [5, 14]),
   BETA: x => co("BETA", x, "BETA", [4, 9]),
   RV:   x => co("RV", x, "RELATIVE VALUATION", [8, 12]),
+  ERN:  x => ({ title: "ERN <" + x.lb + "> · EARNINGS vs IMPLIED MOVE", src: BASE + "panels/ern.html#s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [6, 18] }),
+  FEED: x => ({ title: "FEED <" + x.lb + "> · FILINGS AND INSIDERS", src: BASE + "panels/feed.html#s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [7, 18] }),
   PEER: x => ({ title: "PEER <" + x.lb + "> · PEER COMPARISON", src: BASE + "panels/peers.html#s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [8, 20] }),
   SCRN: x => ({ title: "SCRN <" + x.lb + "> · SECTOR SCREENER", src: BASE + "panels/scr.html#t=" + encodeURIComponent(/^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA):/.test(x.s) ? short(x.s).replace(/_/g, ".") : ""), s: [8, 18] }),
   RVC:  x => co("RVC", x, "VALUATION BUBBLES", [6, 14]),

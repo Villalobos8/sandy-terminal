@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Earnings history</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile.hero b { color:var(--amber); font-weight:700; } .tile small { color:var(--dim); font-size:var(--fs-ui); }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 7px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .amb { color:var(--amber); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg text { font-family:var(--font); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">ERN</span>
+  <span id="name"></span>
+  <span class="dim">EARNINGS HISTORY · MOVE vs IMPLIED MOVE</span>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandydata.js"></script>
+<script src="../assets/sandyfund.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script>
+// ERN: every earnings report of the last ~3 years for the tab's security:
+//   reported date and time (SEC 8-K Item 2.02, or Finnhub's calendar), EPS actual vs consensus where Finnhub has it,
+//   the stock's move over the report (last close before → first close after),
+//   the move the options priced: ATM straddle (call + put at the strike nearest the stock, first expiry after the report)
+//   on the last close before, divided by the stock price. Past straddles come from Alpaca's historical option bars
+//   (from February 2024), the coming report's from the live chain.
+//   ern.html#s=NASDAQ:AAPL&lb=AAPL US
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const S = H.get("s") || "NASDAQ:AAPL", LB = H.get("lb") || S.split(":").pop();
+const [EX, TK0] = S.split(":");
+const T = /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(EX) ? TK0.replace(/_/g, ".") : null;
+$("name").textContent = LB;
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const pc = (n, d = 1) => ok(n) ? num(n, d) + "%" : "—";
+const sp = (n, d = 1) => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" : "") + '">' + (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) + "%</span>" : "—";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const iso = d => d.toISOString().slice(0, 10);
+const addD = (d, n) => iso(new Date(new Date(d + "T12:00:00Z").getTime() + n * 864e5));
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+
+// ATM straddle on one date from a list of contracts of one expiry: strike nearest spot, call + put closes from bars
+const nearestK = (cons, spot) => { const ks = [...new Set(cons.map(c => +c.strike_price))].sort((a, b) => Math.abs(a - spot) - Math.abs(b - spot)); return ks[0]; };
+const barOn = (bars, d) => { const b = (bars || []).filter(x => x.d <= d && x.d >= addD(d, -4)); return b.length ? b[b.length - 1].c : null; };
+
+async function load() {
+  if (!T) { $("view").innerHTML = '<div class="note">ERN covers US-listed stocks. Type one in the command line, e.g. <b>AAPL US EQUITY</b>.</div>'; return; }
+  $("status").textContent = "LOADING…";
+  const [fil, eps, cal, px, spy] = await Promise.all([
+    SandyData.edgar(T).catch(() => null),
+    SandyFund.raw("stock/earnings?symbol=" + T).catch(() => []),
+    SandyFund.raw("calendar/earnings?symbol=" + T + "&from=" + iso(new Date(Date.now() - 1100 * 864e5)) + "&to=" + iso(new Date(Date.now() + 120 * 864e5)), 6).catch(() => null),
+    SandyMkt.history(T, 1150).catch(() => []), SandyMkt.history("SPY", 1150).catch(() => [])]);
+  // Report dates: SEC 8-K Item 2.02 (data job) first, Finnhub's calendar adds the ones it has (and the next one)
+  const calRows = ((cal && cal.earningsCalendar) || []).filter(r => r.date);
+  const by = {};
+  ((fil && fil.er) || []).forEach(([d, h]) => by[d] = { date: d, hour: h, via: "SEC" });
+  calRows.filter(r => r.epsActual != null).forEach(r => { if (!Object.keys(by).some(d => Math.abs(new Date(d) - new Date(r.date)) < 4 * 864e5)) by[r.date] = { date: r.date, hour: r.hour, via: "Finnhub" }; });
+  const today = iso(new Date());
+  const next = calRows.filter(r => r.epsActual == null && r.date >= today).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+  // EPS: Finnhub (last quarters, with consensus), else SEC quarterly diluted EPS (no consensus)
+  const secEps = fil && fil.f && fil.f.EPSDiluted ? (fil.f.EPSDiluted.q || []) : [];
+  const reps = Object.values(by).sort((a, b) => a.date < b.date ? 1 : -1).map(r => {
+    const q = (eps || []).filter(x => x.period && x.period < r.date && (new Date(r.date) - new Date(x.period)) / 864e5 < 100).sort((a, b) => a.period < b.period ? 1 : -1)[0];
+    const s = q ? null : secEps.filter(([e]) => e < r.date && (new Date(r.date) - new Date(e)) / 864e5 < 100).sort((a, b) => a[0] < b[0] ? 1 : -1)[0];
+    r.period = q ? q.period : s ? s[0] : null; r.act = q ? q.actual : s ? s[1] : null; r.est = q ? q.estimate : null;
+    r.sur = q && ok(q.estimate) && q.estimate !== 0 ? (q.actual - q.estimate) / Math.abs(q.estimate) * 100 : null;
+    // Move: after the close → next session; before the open or during the day → the report day itself
+    const i = px.findIndex(p => p.d >= r.date);
+    if (i >= 1) { const a = r.hour === "amc" ? i : i - 1, b = r.hour === "amc" ? i + 1 : i;
+      if (px[a] && px[b] && px[a].d < (r.hour === "amc" ? addD(r.date, 1) : r.date)) {
+        r.a = px[a]; r.b = px[b]; r.move = (px[b].c / px[a].c - 1) * 100;
+        const sa = spy.find(x => x.d === px[a].d), sb = spy.find(x => x.d === px[b].d); if (sa && sb) r.vsSpy = r.move - (sb.c / sa.c - 1) * 100; } }
+    return r;
+  }).filter(r => r.date < today || r.move != null);
+  draw(reps, next, null, "LOADING IMPLIED MOVES…");
+  // Implied moves: past (historical option bars) and next (live chain)
+  let relayNote = null;
+  const withPx = reps.filter(r => r.a && r.date >= "2024-02-15");
+  try {
+    const cons = await Promise.all(withPx.map(r => SandyMkt.pastContracts(T, r.b.d, addD(r.b.d, 12)).catch(() => [])));
+    const want = [];
+    withPx.forEach((r, i) => {
+      const c = cons[i]; if (!c.length) return;
+      const exp = c.map(x => x.expiration_date).filter(e => e >= r.b.d).sort()[0]; if (!exp) return;
+      const ce = c.filter(x => x.expiration_date === exp), k = nearestK(ce, r.a.c);
+      const call = ce.find(x => +x.strike_price === k && x.type === "call"), put = ce.find(x => +x.strike_price === k && x.type === "put");
+      if (call && put) { r.opt = { exp, k, c: call.symbol, p: put.symbol }; want.push(call.symbol, put.symbol); }
+    });
+    if (want.length) {
+      const start = addD(withPx[withPx.length - 1].a.d, -6), end = withPx[0].a.d;
+      const bars = await SandyMkt.optionBars(want, start, end);
+      withPx.forEach(r => { if (!r.opt) return; const c = barOn(bars[r.opt.c], r.a.d), p = barOn(bars[r.opt.p], r.a.d);
+        if (ok(c) && ok(p)) { r.imp = (c + p) / r.a.c * 100; r.straddle = c + p; } });
+    }
+  } catch (e) { relayNote = e instanceof SandyMkt.NotSetUp || /404|SET UP/.test(e.message) ? "relay" : e.message; }
+  let nextImp = null;
+  if (next) try {
+    const q = await SandyMkt.quote(T), react = next.hour === "amc" ? addD(next.date, 1) : next.date;
+    const exp = (await SandyMkt.expirations(T)).find(e => e >= react);
+    if (exp && q && q.px) {
+      const rows = await SandyMkt.chain(T, exp), ks = [...new Set(rows.map(o => o.k))].sort((a, b) => Math.abs(a - q.px) - Math.abs(b - q.px));
+      const mid = o => o && o.bid > 0 && o.ask > 0 ? (o.bid + o.ask) / 2 : o && o.last;
+      const c = mid(rows.find(o => o.k === ks[0] && o.cp === "C")), p = mid(rows.find(o => o.k === ks[0] && o.cp === "P"));
+      if (ok(c) && ok(p)) nextImp = { v: (c + p) / q.px * 100, exp, k: ks[0], px: q.px };
+    }
+  } catch (e) {}
+  draw(reps, next, nextImp, relayNote);
+}
+
+function draw(reps, next, nextImp, note) {
+  const done = reps.filter(r => ok(r.move));
+  const withImp = done.filter(r => ok(r.imp));
+  const beats = reps.filter(r => ok(r.sur)), avgAbs = done.length ? done.reduce((s, r) => s + Math.abs(r.move), 0) / done.length : null;
+  const over = withImp.filter(r => Math.abs(r.move) > r.imp).length, avgImp = withImp.length ? withImp.reduce((s, r) => s + r.imp, 0) / withImp.length : null;
+  const days = next ? Math.round((new Date(next.date + "T12:00:00Z") - new Date(iso(new Date()) + "T12:00:00Z")) / 864e5) : null;
+  let h = '<div class="tiles">' +
+    '<div class="tile hero"><i>NEXT REPORT</i><b>' + (next ? esc(next.date) + " " + esc((next.hour || "").toUpperCase()) : "—") + "</b>" + (next ? " <small>in " + days + "d</small>" : "") + "</div>" +
+    '<div class="tile" data-tip="' + (nextImp ? "ATM straddle " + num(nextImp.k) + " strike, expiry " + nextImp.exp + ", on a stock at " + num(nextImp.px) : "needs the next report date and a listed expiry after it") + '"><i>IMPLIED MOVE NOW</i><b class="amb">' +
+      (nextImp ? "±" + pc(nextImp.v) : "—") + "</b></div>" +
+    '<div class="tile"><i>AVG IMPLIED (PAST)</i><b>' + (ok(avgImp) ? "±" + pc(avgImp) : "—") + "</b> <small>" + withImp.length + " reports</small></div>" +
+    '<div class="tile"><i>AVG ACTUAL MOVE</i><b>' + (ok(avgAbs) ? "±" + pc(avgAbs) : "—") + "</b> <small>" + done.length + " reports</small></div>" +
+    '<div class="tile" data-tip="Reports where the stock moved more than the straddle priced"><i>MOVED MORE THAN IMPLIED</i><b>' + (withImp.length ? over + " of " + withImp.length : "—") + "</b></div>" +
+    '<div class="tile"><i>EPS BEAT RATE</i><b>' + (beats.length ? beats.filter(r => r.sur > 0).length + " of " + beats.length : "—") + "</b> <small>with consensus</small></div></div>";
+  // chart: per report, implied band ±imp and the actual move as a dot
+  if (done.length) {
+    const rows = done.slice(0, 12).reverse(), W = Math.max(320, $("view").clientWidth - 8), Hh = 150, L = 34, R = 8, Tp = 8, B = 18;
+    const mx = Math.max(2, ...rows.map(r => Math.max(Math.abs(r.move), r.imp || 0))) * 1.1;
+    const X = i => L + (i + .5) * (W - L - R) / rows.length, Y = v => Tp + (mx - v) / (2 * mx) * (Hh - Tp - B), bw = Math.min(26, (W - L - R) / rows.length * .5);
+    let s = '<svg width="' + W + '" height="' + Hh + '">';
+    const step = mx > 20 ? 10 : mx > 8 ? 5 : 2;
+    for (let v = -Math.floor(mx / step) * step; v <= mx; v += step) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + (v === 0 ? "#555" : "#1a1a1a") + '"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" fill="#8a8a8a" font-size="9" text-anchor="end">' + v + "%</text>";
+    rows.forEach((r, i) => {
+      const t = "<b>" + esc(r.date) + "</b> " + esc((r.hour || "").toUpperCase()) + "<br>move " + (r.move > 0 ? "+" : "") + num(r.move, 1) + "%" + (ok(r.imp) ? "<br>implied ±" + num(r.imp, 1) + "%" : "") + (ok(r.sur) ? "<br>EPS surprise " + num(r.sur, 1) + "%" : "");
+      s += '<g data-tip="' + esc(t) + '">' + (ok(r.imp) ? '<rect x="' + (X(i) - bw / 2) + '" y="' + Y(r.imp) + '" width="' + bw + '" height="' + (Y(-r.imp) - Y(r.imp)) + '" fill="#ff9f1c" fill-opacity=".16" stroke="#ff9f1c" stroke-opacity=".5"/>' : "") +
+        '<rect x="' + (X(i) - bw / 2) + '" y="' + 0 + '" width="' + bw + '" height="' + Hh + '" fill="transparent"/>' +
+        '<circle cx="' + X(i) + '" cy="' + Y(r.move) + '" r="4" fill="' + (r.move >= 0 ? "#2ebd85" : "#f23645") + '" stroke="' + (ok(r.imp) && Math.abs(r.move) > r.imp ? "#fff" : "#000") + '"/>' +
+        '<text x="' + X(i) + '" y="' + (Hh - 5) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + r.date.slice(2, 7) + "</text></g>";
+    });
+    h += '<div class="grp">MOVE vs IMPLIED · amber band = ±straddle, dot = actual move, white ring = outside the band</div>' + s + "</svg>";
+  }
+  h += '<table><tr><th class="l">REPORTED</th><th class="l">WHEN</th><th class="l">PERIOD</th><th>EPS</th><th>CONSENSUS</th><th>SURPRISE</th><th>IMPLIED</th><th>MOVE</th><th>MOVE / IMPLIED</th><th>vs SPY</th></tr>';
+  reps.forEach(r => h += '<tr><td class="l">' + esc(r.date) + '</td><td class="l dim">' + esc((r.hour || "—").toUpperCase()) + '</td><td class="l dim">' + esc(r.period || "") + "</td><td>" + num(r.act) +
+    "</td><td>" + num(r.est) + "</td><td>" + sp(r.sur) + '</td><td class="amb"' + (r.opt ? ' title="' + esc(r.opt.k + " straddle, expiry " + r.opt.exp + (ok(r.straddle) ? ", $" + num(r.straddle) : "")) + '"' : "") + ">" + (ok(r.imp) ? "±" + pc(r.imp) : "—") +
+    "</td><td>" + sp(r.move) + "</td><td" + (ok(r.imp) && ok(r.move) && Math.abs(r.move) > r.imp ? ' class="amb"' : "") + ">" + (ok(r.imp) && ok(r.move) ? num(Math.abs(r.move) / r.imp, 2) + "×" : "—") + "</td><td>" + sp(r.vsSpy) + "</td></tr>");
+  h += "</table>";
+  if (note === "relay") h += '<div class="note">Past implied moves need one more route in Sandy\'s relay (historical option prices). Paste <b>relay/sandy-relay.js</b> into the Cloudflare Worker and Deploy; the coming report\'s implied move works already.</div>';
+  else if (note) h += '<div class="note">' + esc(note) + "</div>";
+  h += '<div class="note">Implied move = at-the-money call + put (first expiry after the report) on the last close before it, over the stock price. EPS consensus from Finnhub covers the last four quarters; older rows show SEC diluted EPS only. Option history starts February 2024.</div>';
+  $("view").innerHTML = h;
+  $("status").textContent = note && note !== "relay" ? note : "UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  $("src").innerHTML = "Report dates: " + A("https://www.sec.gov/edgar/search/", "SEC 8-K Item 2.02") + " (data job) and " + A(SandyFund.SOURCE.url, "Finnhub") + " calendar. EPS: Finnhub, SEC XBRL. Prices and options: " +
+    A(SandyMkt.SOURCE.url, "Alpaca") + " (IEX stock bars, indicative option quotes and historical option bars).";
+}
+load();
+</script>
+</body>
+</html>
