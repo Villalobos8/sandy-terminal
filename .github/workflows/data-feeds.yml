@@ -10,6 +10,7 @@
 #   members.json     index members from ETF holdings filed with the SEC (N-PORT) + OpenFIGI tickers, daily
 #   sectors.json     S&P 500 members by sector from the Select Sector SPDR ETFs' N-PORT holdings, daily
 #   edgar/*.json     SEC XBRL company facts for S&P 500, Nasdaq-100 and screen stocks, each refreshed daily
+#   regime-hist.json FRED series of the MACRO regime as first published (ALFRED initial releases), daily, for RBT
 #   filings.json     live SEC filings stream (EDGAR latest filings) for those companies, every ~10 minutes
 #   events.json      IPO lock-up expiries read from SEC 424B4 prospectuses (.github/scripts/events.py), every 6 hours
 #                    (needs the SEC_CONTACT secret: the contact email the SEC asks automated clients to send)
@@ -179,6 +180,8 @@ jobs:
             python .github/scripts/events.py out || echo "::warning::events.py failed"
             # Alternative data: Wikipedia attention, Congress trades, TSA checkpoint numbers (alt/*.json)
             python .github/scripts/altdata.py out || echo "::warning::altdata.py failed"
+            # RBT (quant tools): FRED regime series as first published (ALFRED), once a day
+            python .github/scripts/regime_hist.py out || echo "::warning::regime_hist.py failed"
             ls -la out | head -20; echo "edgar files: $(ls out/edgar 2>/dev/null | wc -l)"
 
           }

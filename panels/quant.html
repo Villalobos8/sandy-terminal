@@ -182,8 +182,10 @@ function chart(series, opts = {}) {
   const fmt = opts.fmt || (v => num(v, 1));
   let g = "";
   const step = (() => { const r = (hi - lo) / 4, m = Math.pow(10, Math.floor(Math.log10(r))); return [1, 2, 2.5, 5, 10].map(k => k * m).find(k => k >= r) || r; })();
-  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
+  for (let k = Math.ceil(lo / step); k * step <= hi; k++) {
+    const v = +(k * step).toPrecision(12) || 0;
     g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#1c1c1c"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" fill="#8a8a8a" font-size="9" text-anchor="end">' + fmt(v) + "</text>";
+  }
   const y0 = new Date(x0).getUTCFullYear(), y1 = new Date(x1).getUTCFullYear(), span = (x1 - x0) / 864e5;
   if (span > 500) for (let y = y0 + 1; y <= y1; y++) { const d = y + "-01-01"; g += '<text x="' + X(d) + '" y="' + (H - 4) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + y + "</text>"; }
   else { const d = new Date(x0); d.setUTCDate(1); for (let k = 0; k < 40; k++) { d.setUTCMonth(d.getUTCMonth() + (span > 200 ? 3 : 1)); if (d.getTime() > x1) break;
@@ -256,7 +258,7 @@ async function VRP() {
 
   // verdict
   const thr = ok(iv) ? Math.max(0.02, 0.1 * iv) : 0.02;
-  const v = !ok(vrp) ? ["NO READ", "na"] : vrp > thr ? ["RICH", "off"] : vrp < -thr ? ["CHEAP", "on"] : ["FAIR", ""];
+  const v = !ok(vrp) ? ["NO READ", "na"] : vrp > thr ? ["RICH", ""] : vrp < -thr ? ["CHEAP", ""] : ["FAIR", "na"];
   const why = [];
   if (ok(vrp)) why.push("Implied <b>" + pct(iv) + "</b> against a forecast of <b>" + pct(fv) + "</b> realised to " + esc(exp) + " (" + H + " trading days)" + (earnIn ? ", earnings jump of ±" + pct(mE) + " included" : "") + ": premium <b>" + (vrp >= 0 ? "+" : "−") + num(Math.abs(vrp) * 100, 1) + " vol points</b>. RICH or CHEAP when the gap exceeds " + num(thr * 100, 1) + " points (the larger of 2 points and 10% of implied).");
   else why.push(cur && cur.err ? "Current implied vol unavailable: " + esc(cur.err) : "Not enough data for a read.");
@@ -516,7 +518,47 @@ async function SEAS() {
 }
 
 // ================================================================ RBT
-async function RBT() { if (window.RBT_IMPL) return window.RBT_IMPL(); $("view").innerHTML = '<div class="note">RBT is not built yet.</div>'; }
+async function RBT() {
+  if (!T) return usOnly();
+  const set = Object.assign({ bps: 5 }, ls.get("mt-quant-rbt", {}));
+  $("bar").innerHTML = 'COST PER SWITCH <select id="bps">' + [0, 5, 10, 20].map(v => '<option value="' + v + '"' + (v === set.bps ? " selected" : "") + ">" + v + "bp</option>").join("") + "</select>";
+  $("bps").onchange = () => { set.bps = +$("bps").value; ls.set("mt-quant-rbt", set); RBT(); };
+  status("LOADING REGIME HISTORY, PRICES…");
+  const [rh, b, spy, hyg, ief] = await Promise.all([SandyData.json("regime-hist.json", 60).catch(() => null), px(T), px("SPY"), px("HYG").catch(() => []), px("IEF").catch(() => [])]);
+  if (!rh || !rh.series) { $("view").innerHTML = '<div class="note">The regime history (regime-hist.json) is not on the data branch yet: the data job builds it once a day from FRED. Try again after its next run.</div>'; status(""); return; }
+  const qs = [quality(b, spy.map(x => x.d))];
+  const { rows: reg, assumed } = Q.regimeHistory(rh, { SPY: spy, HYG: hyg, IEF: ief }, spy.map(x => x.d));
+  const bt = Q.regimeBacktest(b, reg, { bps: set.bps });
+  if (!bt) { $("view").innerHTML = qualityNote(qs) + '<div class="note">Not enough overlapping history between ' + esc(T) + " and the regime read.</div>"; status(""); return; }
+  const now = reg[reg.length - 1], LAB = { ON: ["RISK-ON", "on"], NEUTRAL: ["NEUTRAL", ""], OFF: ["RISK-OFF", "off"] };
+  const sB = bt.strategies[0], best = bt.strategies.slice(1).sort((x, y) => (y.sharpe || -9) - (x.sharpe || -9))[0];
+  const on = bt.by.ON, off = bt.by.OFF;
+  const why = [];
+  why.push("Read today (" + now.d + ", data as published by then): <b>" + LAB[now.lab][0] + "</b>, score " + (now.score > 0 ? "+" : "") + now.score + " of " + now.n + " signals.");
+  if (ok(on.ann) && ok(off.ann)) why.push(esc(T) + " returned <b>" + sgp(on.ann, 1) + "</b> a year in RISK-ON and <b>" + sgp(off.ann, 1) + "</b> in RISK-OFF (from the day after each read). " +
+    (on.p < 0.05 || off.p < 0.05 ? "The difference is statistically significant (p " + pv(Math.min(on.p, off.p)) + ")." : "The difference is <b>not</b> statistically significant (RISK-ON vs the rest p = " + pv(on.p) + ", RISK-OFF p = " + pv(off.p) + "): don't rely on it alone."));
+  why.push("Best timing rule: " + best.name.toLowerCase() + ", Sharpe " + num(best.sharpe, 2) + " vs " + num(sB.sharpe, 2) + " always long, max drawdown " + pct(best.mdd, 0) + " vs " + pct(sB.mdd, 0) + ".");
+  let h = '<div class="verdict"><span class="badge ' + LAB[now.lab][1] + '">' + LAB[now.lab][0] + '</span><span class="why">' + why.join("<br>") + "</span></div>" + qualityNote(qs);
+  const notPit = Object.entries(rh.series).filter(([, S]) => !S.pit).map(([k]) => k), assumedL = Object.entries(assumed).filter(([, n]) => n > 0).map(([k, n]) => k + " (" + n + ")");
+  const missing = Object.keys(Q.REGIME_RULES).filter(k => !rh.series[k] && k !== "SPY200" && k !== "HYIEF");
+  if (notPit.length || missing.length) h += '<div class="flag">' + (notPit.length ? "Revised data, not first releases, for " + esc(notPit.join(", ")) + " (publication dates assumed). " : "") + (missing.length ? "Missing from the data job: " + esc(missing.join(", ")) + "." : "") + "</div>";
+  h += '<div class="grp">' + esc(T) + " BY REGIME · daily returns from " + bt.first + " to " + bt.last + "</div>" +
+    '<table><tr><th class="l">REGIME</th><th>SHARE OF DAYS</th><th>RETURN A YEAR</th><th>VOL</th><th>SHARPE</th><th>UP DAYS</th><th data-tip="Welch t-test: this regime\'s daily returns against all other days">t vs REST</th><th>p</th></tr>' +
+    ["ON", "NEUTRAL", "OFF"].map(k => { const g = bt.by[k]; return '<tr' + (k === now.lab ? ' class="cur"' : "") + '><td class="l">' + LAB[k][0] + (k === now.lab ? " ◄ NOW" : "") + "</td><td>" + pct(g.share, 0) + "</td><td>" + sgp(g.ann, 1) + "</td><td>" + pct(g.vol, 1) + "</td><td>" + num(g.sharpe, 2) + "</td><td>" + pct(g.hit, 0) + "</td><td>" + num(g.t, 2) + "</td><td>" + pv(g.p) + "</td></tr>"; }).join("") + "</table>";
+  h += '<div class="grp">TIMING RULES · cash earns 0 · ' + set.bps + "bp per switch · " + legend([["#777", "always long"], ["#2ebd85", "long in RISK-ON only"], ["#ff9f1c", "long unless RISK-OFF"]]) + "</div>";
+  h += '<table><tr><th class="l">RULE</th><th>RETURN A YEAR</th><th>VOL</th><th>SHARPE</th><th>MAX DRAWDOWN</th><th>INVESTED</th><th>SWITCHES</th></tr>' +
+    bt.strategies.map(x => '<tr><td class="l">' + x.name + "</td><td>" + sgp(x.cagr, 1) + "</td><td>" + pct(x.vol, 1) + "</td><td>" + num(x.sharpe, 2) + "</td><td>" + sgp(x.mdd, 0) + "</td><td>" + pct(x.inMkt, 0) + "</td><td>" + x.switches + "</td></tr>").join("") + "</table>";
+  const cols = ["#777", "#2ebd85", "#ff9f1c"];
+  h += chart(bt.strategies.map((x, i) => ({ pts: x.curve.filter((_, k) => k % 3 === 0 || k === x.curve.length - 1), col: cols[i], w: i ? 1.3 : 1 })), { h: 150, fmt: v => num(v, 1) + "×", lines: [{ y: 1, col: "#444" }] });
+  h += '<div class="grp">REGIME SCORE OVER TIME (signals as known each day)</div>' + chart([{ pts: reg.filter(r => r.n >= 6).map(r => [r.d, r.score]), col: "#ff9f1c", w: 1 }], { h: 90, fmt: v => num(v, 0), lines: [{ y: 2, col: "#2ebd85", dash: 1, lab: "RISK-ON" }, { y: -2, col: "#f23645", dash: 1, lab: "RISK-OFF" }] });
+  h += '<div class="note"><b>Method.</b> The MACRO regime read (same nine rules as REGIME) is rebuilt for every trading day since 2016 using each FRED value only from the day it was first published (ALFRED initial releases), and ETF prices up to that close. ' +
+    "A read at one close is traded at the next close, so the first return it earns is the day after next: no lookahead. " +
+    (assumedL.length ? "For market quotes FRED never revises, values older than its archive are dated one business day after the quote: " + esc(assumedL.join(", ")) + ". " : "") +
+    "The rules were written in 2026, after the period they are tested on, so even a clean backtest flatters them a little. Days with fewer than 6 signals available are left out.</div>";
+  $("view").innerHTML = h;
+  status("UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
+  $("src").innerHTML = "Regime inputs: " + A("https://alfred.stlouisfed.org/", "ALFRED / FRED, Federal Reserve Bank of St. Louis") + " (data job, fetched " + esc(String(rh.fetched_at || "").slice(0, 16).replace("T", " ")) + " UTC); SPY, HYG, IEF and " + esc(T) + ": " + srcPrices + " (" + dataLine(qs) + "). Not investment advice.";
+}
 
 const RUN = { VRP, PAIR, FACT, SEAS, RBT };
 (RUN[F] ? RUN[F]() : Promise.resolve($("view").innerHTML = '<div class="note">Unknown function ' + esc(F) + ".</div>")).catch(fail);

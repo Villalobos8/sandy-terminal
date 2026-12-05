@@ -459,8 +459,93 @@
   function o_monthDone(d) { const x = new Date(d + "T12:00:00Z"); for (let k = 1; k < 7; k++) { const y = new Date(x.getTime() + k * 864e5);
     if (y.getUTCMonth() !== x.getUTCMonth()) return true; const w = y.getUTCDay(); if (w && w < 6) return false; } return true; }
 
+
+  // ---- RBT: MACRO's regime read rebuilt day by day from data as first published, then a security's returns by regime.
+  // The rules are those of panels/regime.html (SIGNALS): keep the two in step (a test compares them).
+  const REGIME_RULES = {
+    T10Y3M:     { kind: "lvl", rule: v => v < 0 ? -1 : v > 0.5 ? 1 : 0 },
+    DFII10:     { kind: "lvl", rule: (v, d) => d > 0.25 ? -1 : d < -0.25 ? 1 : 0 },
+    T5YIE:      { kind: "lvl", rule: v => v > 2.75 ? -1 : v < 1.75 ? -1 : 1 },
+    DTWEXBGS:   { kind: "pct", rule: (v, d) => d > 2 ? -1 : d < -2 ? 1 : 0 },
+    DCOILWTICO: { kind: "pct", rule: (v, d) => d > 15 ? -1 : d < -20 ? -1 : 0 },
+    NFCI:       { kind: "lvl", rule: v => v > 0 ? -1 : v < -0.3 ? 1 : 0 },
+    NFCICREDIT: { kind: "lvl", rule: v => v > 0 ? -1 : v < -0.3 ? 1 : 0 },
+    HYIEF:      { kind: "pct", rule: (v, d) => d > 0.5 ? 1 : d < -1 ? -1 : 0 },
+    SPY200:     { kind: "lvl", rule: v => v > 0 ? 1 : -1 }
+  };
+  // Market quotes that FRED does not revise: when ALFRED's first vintage is much later than the observation (its archive
+  // started later), the value is taken as known `lag` business days after its date instead.
+  const NOT_REVISED = new Set(["T10Y3M", "DFII10", "T5YIE", "DCOILWTICO"]);
+  const bizAdd = (d, n) => { let x = d; while (n > 0) { x = addD(x, 1); const w = new Date(x + "T12:00:00Z").getUTCDay(); if (w && w < 6) n--; } return x; };
+  // Value on or before a date in obs[0..j] (sorted by date) → value or null
+  const onOrBefore = (obs, j, d) => { let lo = 0, hi = j; if (obs[0][0] > d) return null; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (obs[m][0] <= d) lo = m; else hi = m - 1; } return obs[lo][1]; };
+  // rh: regime-hist.json; px: { SPY, HYG, IEF } adjusted bars; dates: trading days to score.
+  // Each day uses only FRED values public by that day, and prices up to that day's close.
+  // Returns [{ d, score, n, s: { ID: −1|0|1 }, lab: "ON"|"NEUTRAL"|"OFF" }] and per-series counts of assumed publication dates.
+  function regimeHistory(rh, px, dates) {
+    const series = (rh && rh.series) || {}, prep = {}, assumed = {};
+    for (const [id, S] of Object.entries(series)) {
+      if (!REGIME_RULES[id] || !S.obs || !S.obs.length) continue;
+      let run = "", a = 0;
+      const obs = S.obs.map(([d, v, k]) => {
+        let kk = k;
+        if (NOT_REVISED.has(id) && (Date.parse(k) - Date.parse(d)) / 864e5 > 10) { kk = bizAdd(d, S.lag || 1); a++; }
+        run = kk > run ? kk : run;
+        return [d, v, run];
+      });
+      prep[id] = obs; assumed[id] = a;
+    }
+    const spy = px.SPY || [], sm = new Map(), cs = [0];
+    spy.forEach((b, i) => cs.push(cs[i] + b.c));
+    spy.forEach((b, i) => { if (i >= 199) sm.set(b.d, (b.c / ((cs[i + 1] - cs[i - 199]) / 200) - 1) * 100); });
+    const ief = new Map((px.IEF || []).map(b => [b.d, b.c])), ratio = (px.HYG || []).filter(b => ief.has(b.d)).map(b => [b.d, b.c / ief.get(b.d) * 100]);
+    const ptr = {}; Object.keys(prep).forEach(k => ptr[k] = -1);
+    let ri = -1;
+    return { assumed, rows: dates.map(d => {
+      const s = {};
+      for (const [id, obs] of Object.entries(prep)) {
+        let j = ptr[id]; while (j + 1 < obs.length && obs[j + 1][2] <= d) j++; ptr[id] = j;
+        if (j < 0) continue;
+        const v = obs[j][1], b = onOrBefore(obs, j, addD(obs[j][0], -30)), R = REGIME_RULES[id];
+        const ch = ok(b) ? (R.kind === "pct" ? (v / b - 1) * 100 : v - b) : null;
+        s[id] = R.rule(v, ch);
+      }
+      if (sm.has(d)) s.SPY200 = REGIME_RULES.SPY200.rule(sm.get(d));
+      while (ri + 1 < ratio.length && ratio[ri + 1][0] <= d) ri++;
+      if (ri >= 0 && ratio[ri][0] === d) { const b = onOrBefore(ratio, ri, addD(d, -30)); if (ok(b)) s.HYIEF = REGIME_RULES.HYIEF.rule(ratio[ri][1], (ratio[ri][1] / b - 1) * 100); }
+      const vals = Object.values(s), score = vals.reduce((x, y) => x + y, 0);
+      return { d, score, n: vals.length, s, lab: score >= 2 ? "ON" : score <= -2 ? "OFF" : "NEUTRAL" };
+    }) };
+  }
+  // bars: the security's adjusted bars; reg: regimeHistory rows (any dates). The read at the close of day i is traded at the
+  // close of day i + 1 and earns day i + 2. Strategies: always long, long only in RISK-ON, long unless RISK-OFF (cash earns 0;
+  // bps per switch). Returns per-regime daily stats and strategy results.
+  function regimeBacktest(bars, reg, o = {}) {
+    const lag = o.lag != null ? o.lag : 1, cost = (o.bps || 0) / 1e4, minN = o.minN || 6;
+    const lab = new Map(reg.filter(r => r.n >= minN).map(r => [r.d, r.lab]));
+    const rows = [];
+    for (let i = 0; i + 1 + lag < bars.length; i++) {
+      const l = lab.get(bars[i].d); if (!l) continue;
+      const j = i + 1 + lag; rows.push({ d: bars[j].d, from: bars[i].d, lab: l, r: bars[j].c / bars[j - 1].c - 1 });
+    }
+    if (rows.length < 60) return null;
+    const by = {}; ["ON", "NEUTRAL", "OFF"].forEach(k => {
+      const a = rows.filter(x => x.lab === k).map(x => x.r), b = rows.filter(x => x.lab !== k).map(x => x.r);
+      by[k] = a.length > 10 ? Object.assign({ n: a.length, share: a.length / rows.length, ann: mean(a) * 252, vol: sd(a) * Math.sqrt(252), sharpe: mean(a) / sd(a) * Math.sqrt(252),
+        hit: a.filter(v => v > 0).length / a.length }, b.length > 10 ? welch(a, b) : {}) : { n: a.length, share: a.length / rows.length };
+    });
+    const strat = (name, inF) => {
+      let eq = 1, prev = null, sw = 0, inDays = 0; const curve = [], rr = [];
+      rows.forEach(x => { const on = inF(x.lab); let r = on ? x.r : 0; if (prev != null && on !== prev) { r -= cost; sw++; } prev = on; if (on) inDays++; eq *= 1 + r; rr.push(r); curve.push([x.d, eq]); });
+      const yrs = rows.length / 252, m = mean(rr), s = sd(rr);
+      return { name, cagr: Math.pow(eq, 1 / yrs) - 1, vol: s * Math.sqrt(252), sharpe: s > 0 ? m / s * Math.sqrt(252) : null, mdd: maxDD(curve.map(c => c[1])), inMkt: inDays / rows.length, switches: sw, curve, end: eq };
+    };
+    return { rows, by, first: rows[0].d, last: rows[rows.length - 1].d,
+      strategies: [strat("ALWAYS LONG", () => true), strat("LONG IN RISK-ON ONLY", l => l === "ON"), strat("LONG UNLESS RISK-OFF", l => l !== "OFF")] };
+  }
+
   root.SandyQuant = { ok, sum, mean, variance, sd, quantile, median, inv, ols, normCdf, tCdf, tTwo, nTwo, bh, lgamma, ibeta,
     adf, coint, mackinnonp, mackinnoncrit, halfLife, rvZero, yangZhang, dailyVar, har, thirdFri, opexDays, preHolidays, monthPos,
-    welch, tOne, maxDD, addD, idxOnAfter, idxOnBefore, reactionIdx, vrpHistory, straddles, vrpTerciles, pairWF, factorFit, seasonality };
+    welch, tOne, maxDD, addD, idxOnAfter, idxOnBefore, reactionIdx, vrpHistory, straddles, vrpTerciles, pairWF, factorFit, seasonality, REGIME_RULES, regimeHistory, regimeBacktest };
   if (typeof module !== "undefined") module.exports = root.SandyQuant;
 })(typeof window !== "undefined" ? window : globalThis);

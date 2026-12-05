@@ -1008,6 +1008,8 @@ const secPanel = (f, x, name, s) => ({ title: f + " <" + x.lb + "> · " + name,
 const posPanel = (f, x, name, s) => ({ title: f + " <" + x.lb + "> · " + name, src: BASE + "panels/pos.html#f=" + f + "&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s });
 const optPanel = (f, x, name, s) => ({ title: f + " <" + x.lb + "> · " + name,
   src: BASE + "panels/opt.html#f=" + f + "&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s });
+const quant = (f, x, name, s) => ({ title: f + " <" + x.lb + "> · " + name,
+  src: BASE + "panels/quant.html#f=" + f + "&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s });
 // Step 4: calculators, all drawn by panels/calc.html#f=CODE[&s=SYMBOL&lb=LABEL]
 const calc = (f, x, name, s) => ({ title: f + (x ? " <" + x.lb + ">" : "") + " · " + name,
   src: BASE + "panels/calc.html#f=" + f + (x ? "&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb) : ""), s });
@@ -1075,6 +1077,12 @@ const FN_PANELS = {
   BRIEF: () => ({ title: "BRIEF · DAILY BRIEFING", src: BASE + "panels/brief.html", s: [7, 26] }),
   JRNL: () => ({ title: "JRNL · TRADE JOURNAL", src: BASE + "panels/jrnl.html", s: [9, 20] }),
   ASK:  () => ({ title: "ASK · ASK SANDY", src: BASE + "panels/ask.html", s: [8, 20] }),
+  // Quant tools: panels/quant.html#f=CODE&s=SYMBOL[,SYMBOL2]&lb=LABEL
+  VRP:  x => quant("VRP", x, "VOLATILITY RISK PREMIUM", [7, 20]),
+  PAIR: x => quant("PAIR", x, "PAIRS TRADE", [7, 20]),
+  FACT: x => quant("FACT", x, "FACTOR EXPOSURE", [7, 16]),
+  SEAS: x => quant("SEAS", x, "SEASONALITY", [8, 18]),
+  RBT:  x => quant("RBT", x, "REGIME BACKTEST", [7, 18]),
   MRR:  () => ({ title: "MRR · US MOVERS",                   src: W("hotlists", { exchange: "US", dateRange: "1D", showChart: true, showSymbolLogo: true, showFloatingTooltip: false, largeChartUrl: "" }), s: [4, 14] })
 };
 function fnPanel(id) {

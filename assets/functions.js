@@ -105,6 +105,12 @@
     { c: "FLOW",   n: "Unusual options activity: volume vs open interest and vs normal, premium, next-day OI check", g: "POSITIONING", st: "live", sec: true },
     { c: "SI",     n: "Short interest (FINRA), days to cover, off-exchange short volume, fails-to-deliver (SEC)", g: "POSITIONING", st: "live", sec: true },
     { c: "HDS",    n: "13F holders: top holders, quarter-on-quarter crowding, buyers and sellers (SEC)", g: "POSITIONING", st: "live", sec: true },
+    // Quant tools (panels/quant.html, statistics in assets/sandyquant.js)
+    { c: "VRP",    n: "Volatility risk premium: implied vol vs forecast realised, past premium, monthly short-straddle record", g: "QUANT", st: "live", sec: true },
+    { c: "PAIR",   n: "Pairs trade: cointegration, hedge ratio, half-life, z-score, walk-forward backtest (e.g. KO PEP PAIR)", g: "QUANT", st: "live", sec: true, multi: 2 },
+    { c: "FACT",   n: "Factor exposure: market, size, value, momentum, quality, low vol, sector (security or watchlist portfolio)", g: "QUANT", st: "live", sec: true },
+    { c: "SEAS",   n: "Seasonality: monthly returns, turn of month, option expiry, pre-holiday, weekdays, with false-discovery control", g: "QUANT", st: "live", sec: true },
+    { c: "RBT",    n: "Regime backtest: a security's returns under MACRO's risk-on / risk-off read, as known at the time", g: "QUANT", st: "live", sec: true },
     // Needs paid data
     { c: "PEBD",   n: "P/E bands",                           g: "PAID DATA", st: "paid" },
     { c: "EEG",    n: "Estimate revisions over time",        g: "PAID DATA", st: "paid" },
