@@ -60,6 +60,7 @@ widgets/             TradingView widgets
 assets/
   theme.css            Shared fonts, colours and sizes
   symsearch.js         Shared security search (suggestions as you type)
+  relay.js             Address of Sandy's relay (Cloudflare Worker), written only here
   functions.js         Function catalogue and Bloomberg command grammar
   symbols-extra.json   Curated symbols the US directory lacks (ETFs, FX, crypto, non-US stocks…)
 docs/
@@ -71,7 +72,7 @@ docs/
   data-feeds.yml       Scheduled job that publishes the data feeds on the `data` branch
 ```
 
-The `data` branch holds the generated JSON (`pizza.json`, `breaking.json`, `polymarket.json`, `symbols.json`). Never edit it by hand; the job replaces it every 10 minutes.
+The `data` branch holds the generated JSON (PizzINT, Polymarket, symbols, FRED rates and macro, IMF, Damodaran, index members, SEC filings under `edgar/`; full list in [How it works](docs/HOW-IT-WORKS.md#4-data-job-githubworkflowsdata-feedsyml)). Never edit it by hand; the job replaces it every 10 minutes, around the clock (each run hands over to the next).
 
 ## Documentation
 

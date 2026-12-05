@@ -1,4 +1,4 @@
-# Sandy data feeds. Every 10 minutes (inside one long run of ~6 hours) this job fetches:
+# Sandy data feeds. Every 10 minutes (inside one long run of ~5h20, which then starts the next run) this job fetches:
 #   pizza.json       PizzINT Pentagon Pizza Index (DOUGHCON + per-pizzeria activity)
 #   breaking.json    PizzINT breaking prediction markets (biggest moves, last 6h)
 #   polymarket.json  the 500 most active open Polymarket events
@@ -16,7 +16,7 @@ name: Refresh data feeds
 
 on:
   schedule:
-    - cron: "7 * * * *"      # hourly start; each run refreshes every 10 minutes (see below)
+    - cron: "7 * * * *"      # backup start only: GitHub fires it about once a day (see "Hand over" below)
   workflow_dispatch:
   push:                      # also run right away when this file changes
     branches: [main]
@@ -24,10 +24,11 @@ on:
 
 permissions:
   contents: write
+  actions: write             # lets a run start the next one (workflow_dispatch), see the last step
 
 concurrency:
   group: data-feeds
-  cancel-in-progress: true   # a new run (hourly start or workflow change) replaces the running loop
+  cancel-in-progress: true   # a new run (handover, backup cron or workflow change) replaces the running loop
 
 jobs:
   refresh:
@@ -182,14 +183,27 @@ jobs:
             git -c user.name="data-feeds" -c user.email="actions@users.noreply.github.com" commit -qm "Data $(date -u +%FT%TZ)"
             git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
           )
-          # GitHub often drops frequent schedules, so each run keeps refreshing every 10 minutes
-          # for about 5h40; each hourly start replaces the running loop, so a dropped schedule never stops the data.
-          rounds=34
-          for i in $(seq 1 $rounds); do
-            echo "::group::Round $i of $rounds"
+          # GitHub fires the hourly schedule only about once a day, so each run refreshes every 10 minutes for
+          # about 5h30 (measured in time, not rounds, so a slow round can't push the job past its time limit),
+          # then the next step starts a fresh run. The backup cron restarts the chain if a handover is ever lost.
+          start=$(date +%s); i=0
+          while :; do
+            i=$((i + 1)); t0=$(date +%s)
+            echo "::group::Round $i"
             refresh
             publish || echo "::warning::publish failed in round $i"
             echo "::endgroup::"
-            [ "$i" -lt "$rounds" ] && sleep 600
+            next=$(( t0 + 600 ))
+            [ $(( next - start )) -ge $(( 315 * 60 )) ] && break
+            now=$(date +%s); [ "$next" -gt "$now" ] && sleep $(( next - now ))
           done
+          echo "Ran $i rounds in $(( ($(date +%s) - start) / 60 )) minutes"
           true
+      # Start the next run. A workflow_dispatch sent with GITHUB_TOKEN creates a new run (other GITHUB_TOKEN events don't),
+      # so the 10-minute refresh carries on around the clock. Skipped when this run was cancelled: whatever cancelled it
+      # (a newer run) is already carrying on.
+      - name: Hand over to a fresh run
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run data-feeds.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

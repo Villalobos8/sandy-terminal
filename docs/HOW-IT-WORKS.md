@@ -91,7 +91,7 @@ widgets/w.html#{"w":"mini-symbol-overview","c":{"symbol":"NASDAQ:NVDA","dateRang
 
 ## 4. Data job (`.github/workflows/data-feeds.yml`)
 
-GitHub drops most frequent schedules, so the job starts **hourly** and each run **refreshes every 10 minutes for about 5h40** (34 rounds). A new run replaces the running one, so a dropped schedule never stops the data and workflow changes apply immediately. It also runs whenever the workflow file changes, or on demand (Actions → Refresh data feeds → Run workflow).
+GitHub fires frequent schedules only about once a day, so each run **refreshes every 10 minutes for about 5h20**, then its last step starts the next run (`workflow_dispatch`, which `GITHUB_TOKEN` is allowed to trigger; the workflow has `actions: write` for it). The chain therefore runs around the clock. The hourly cron is only a backup that restarts the chain if a handover is ever lost; a new run replaces the running one. The job also runs whenever the workflow or `feeds.py` changes, or on demand (Actions → Refresh data feeds → Run workflow).
 
 Each round:
 1. Keeps the previous files (restored from the `data` branch when missing), so a failed source never blanks a panel.
