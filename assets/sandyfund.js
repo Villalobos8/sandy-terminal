@@ -6,7 +6,7 @@
 //   SandyFund.peers("MSFT")     → ["MSFT", "ORCL", …]  (Finnhub: same industry)
 //
 // Source: Finnhub through Sandy's relay (or the personal key saved in WATCHLIST › EDIT). Finnhub's free plan allows
-// 60 calls a minute for everything Sandy runs, so calls go out one at a time, at most ~45 a minute, and answers are kept
+// 60 calls a minute for everything Sandy runs, so calls go out one at a time, at most ~45 a minute across all open panels, and answers are kept
 // in this browser for 12 hours (metrics change once a day). Tier B: shown in the browser only, never published.
 (function (root) {
   const RELAY = root.SANDY_RELAY;
@@ -23,18 +23,21 @@
       }
     }
   };
-  // One queue for the page: calls leave GAP ms apart; a 429 pauses the queue 20 s and retries once.
-  let chain = Promise.resolve(), last = 0;
+  // One queue per page, and one shared slot clock for every Sandy panel open in this browser (localStorage), so PEER and
+  // SCRN side by side still stay under Finnhub's limit: calls leave GAP ms apart; a 429 pauses everyone 20 s, retried once.
+  let chain = Promise.resolve();
+  const reserve = (pause = 0) => { let t = Date.now() + pause;
+    try { t = Math.max(t, +localStorage.getItem("sandy-fh-next") || 0); localStorage.setItem("sandy-fh-next", String(t + GAP)); } catch (e) {}
+    return t; };
   const mem = {};
   function call(path) {
     if (mem[path]) return mem[path];
     const p = chain = chain.catch(() => {}).then(async () => {
       for (let i = 0; i < 2; i++) {
-        const wait = last + GAP - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
-        last = Date.now();
+        const wait = reserve(i ? 20000 : 0) - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
         let r;
         try { r = await fetch(url(path, key())); } catch (e) { throw new Error("FINNHUB UNREACHABLE"); }
-        if (r.status === 429 && i === 0) { last = Date.now() + 20000; continue; }
+        if (r.status === 429 && i === 0) continue;
         if (r.status === 401) throw new Error("FINNHUB REJECTED THE SAVED KEY (WATCHLIST › EDIT)");
         if (r.status === 403) throw new Error("PREMIUM ON FINNHUB'S FREE PLAN");
         if (r.status === 429) throw new Error("FINNHUB RATE LIMIT: TRY AGAIN IN A MINUTE");
