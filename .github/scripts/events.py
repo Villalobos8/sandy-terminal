@@ -15,8 +15,9 @@ How a lock-up is found (and when it is dropped rather than guessed):
      <date> (25 days after the date of this prospectus)"); the lock-up length from passages that mention a lock-up and
      "N days after/following the date of this prospectus" (or the closing of the offering: then counted from the settlement
      date) or "an N-day lock-up". Lengths under 60 days are ignored (25 and 30 days are the delivery period and the
-     underwriters' option). The insiders' length (said of directors, officers or holders) wins, else the most frequent one;
-     other lengths found (e.g. 90 days for the company itself) are listed. No date or no length → not published.
+     underwriters' option). Each length said of directors, officers or holders is a release stage (stages), else the most
+     frequent length alone; other lengths found (e.g. 90 days for the company itself) are listed. No date or no length →
+     not published.
   4. Early-release wording (the lock-up can end sooner, often after an earnings release or above a share price) is flagged
      with its sentence, so the page can say the date shown is the latest it can be.
 """
@@ -65,7 +66,7 @@ def prospectus_date(t):
     the date of this prospectus)"), which every IPO prospectus carries."""
     m = re.search(r"the date of this prospectus is\s+" + DATE, t, re.I) or re.search(r"prospectus dated\s+" + DATE, t, re.I)
     if m: return parse_date(m.group(0)), "stated"
-    m = re.search(r"until\s+" + DATE + r"\s*\(\s*(?:the\s+)?(\d{1,2})(?:th|st|nd|rd)?\s+days?\s+after\s+the\s+date\s+of\s+this\s+prospectus", t, re.I)
+    m = re.search(r"(?:until|through and including)\s+" + DATE + r"\s*\(\s*(?:the\s+)?(\d{1,2})(?:th|st|nd|rd)?\s+days?\s+after\s+the\s+date\s+of\s+this\s+prospectus", t, re.I)
     if m:
         d = parse_date(m.group(0))
         if d: return (dt.date.fromisoformat(d) - dt.timedelta(days=int(m.group(4)))).isoformat(), "from the dealer-delivery date"
@@ -74,7 +75,7 @@ def prospectus_date(t):
 
 NUM = r"(\d{2,3}|" + "|".join(sorted(NUMS, key=len, reverse=True)) + r")(?:\s*\(\d{2,3}\))?"
 # "<N> days ... after the date of this prospectus" (also "following", "from"; or after the closing/completion of the offering)
-LEN = re.compile(NUM + r"[\s-]+days?\b(?=([^.;]{0,140}?)\b(?:after|following|from|of)\s+(?:the\s+)?(date\s+of\s+(?:this|the\s+final)\s+prospectus|closing|completion|consummation|pricing))", re.I)   # lookahead: "90 days (for us) or 180 days (…) following" gives both
+LEN = re.compile(NUM + r"[\s-]+days?\b(?=([^.;]{0,140}?)\b(?:after|following|from|of)\s+(?:the\s+)?(?:date\s+of\s+(?:the\s+)?)?(this\s+prospectus|the\s+final\s+prospectus|final\s+prospectus|closing|completion|consummation|pricing|listing|commencement\s+of\s+trading))", re.I)   # lookahead: "90 days (for us) or 180 days (…) following" gives both
 # "a <N>-day lock-up period"
 LEN2 = re.compile(NUM + r"[\s-]+day\s+(?:lock-?\s?up|restricted|market\s+stand-?off)", re.I)
 INSIDERS = re.compile(r"officers|directors|holders|stockholders|shareholders|equityholders|security ?holders", re.I)
@@ -99,24 +100,27 @@ def parse_prospectus(t):
             found[d] = found.get(d, 0) + 1
             quote.setdefault(d, t[max(0, m.start() - 220):m.end() + 60].strip())
             if INSIDERS.search(t[max(0, m.start() - 400):m.end() + 100]): insider.add(d)
-            if rx is LEN: base.setdefault(d, "prospectus" if "prospectus" in m.group(3).lower() else "closing")
+            if rx is LEN: base.setdefault(d, "prospectus" if re.search("prospectus|pricing", m.group(3), re.I) else "closing")
     if not found: return None, "no lock-up length found"
-    # The insiders' lock-up is the one that frees shares: the longest length said of directors, officers or holders,
-    # else the most frequent one
-    days = max(insider) if insider else max(found, key=lambda d: (found[d], d))
-    start = dt.date.fromisoformat(pdate)
-    if base.get(days) == "closing":   # counted from the closing: settlement date "on or about <date>" when the prospectus gives it
-        m = re.search(r"on or about\s+" + DATE, t, re.I)
-        c = parse_date(m.group(0)) if m else None
-        if c and 0 <= (dt.date.fromisoformat(c) - start).days <= 7: start = dt.date.fromisoformat(c)
+    # Insiders' lock-ups are the ones that free shares: every length said of directors, officers or holders is a release
+    # stage (some IPOs release in steps, e.g. 180 and 365 days); without such wording, the most frequent length alone.
+    lens = sorted(insider) if insider else [max(found, key=lambda d: (found[d], d))]
+    days = lens[0]
+    m = re.search(r"on or about\s+" + DATE, t, re.I)
+    settle = parse_date(m.group(0)) if m else None
+    if settle and not 0 <= (dt.date.fromisoformat(settle) - dt.date.fromisoformat(pdate)).days <= 7: settle = None
+    def end_of(d):   # counted from the closing when the prospectus says so: the settlement date "on or about <date>"
+        st = dt.date.fromisoformat(settle if base.get(d) == "closing" and settle else pdate)
+        return (st + dt.timedelta(days=d)).isoformat()
+    stages = [{"days": d, "expiry": end_of(d), "from": base.get(d, "prospectus"), "quote": quote[d][:400]} for d in lens]
     early = None
     for s in sentences(t, r"(early release|released early|earlier of|shall terminate|will terminate|terminate early|closing price of our (common stock|class a common stock|ordinary shares|ads))", 500):
         sl = s.lower()
         if ("lock-up" in sl or "lockup" in sl or "restricted period" in sl) and ("earnings" in sl or "closing price" in sl or "trading day" in sl or "earlier of" in sl):
             early = s[:500]; break
     sym = re.search(r"under the (?:trading )?symbols? \"?([A-Z]{1,5}(?:\.[A-Z])?)\"?", t)
-    return {"priced": pdate, "date_how": how, "days": days, "from": base.get(days, "prospectus"), "start": start.isoformat(),
-            "others": sorted(d for d in found if d != days), "quote": quote[days][:400], "early": early, "sym": sym.group(1) if sym else None}, None
+    return {"priced": pdate, "date_how": how, "days": days, "from": base.get(days, "prospectus"), "expiry": stages[0]["expiry"], "stages": stages,
+            "others": sorted(d for d in found if d not in lens), "quote": quote[days][:400], "early": early, "sym": sym.group(1) if sym else None}, None
 
 
 def debug(acc, url, why, t):
@@ -174,15 +178,14 @@ def lockups():
         tick = re.search(r"\(([A-Z.\-]{1,6}(?:, [A-Z.\-]{1,6})*)\)\s+\(CIK", name)
         r.update({"acc": acc, "cik": cik, "filed": src.get("file_date"), "url": url,
                   "name": re.sub(r"\s+\(.*$", "", name).strip() or None,
-                  "ticker": (tick.group(1).split(",")[0] if tick else None) or r.pop("sym", None),
-                  "expiry": (dt.date.fromisoformat(r.pop("start")) + dt.timedelta(days=r["days"])).isoformat()})
+                  "ticker": (tick.group(1).split(",")[0] if tick else None) or r.get("sym")})
         r.pop("sym", None)
         rows[acc] = r; seen[acc] = ["ok", url]; kept += 1
     cut = (F.NOW - dt.timedelta(days=30)).strftime("%Y-%m-%d")
-    out = sorted((r for r in rows.values() if r["expiry"] >= cut), key=lambda r: r["expiry"])
+    out = sorted((r for r in rows.values() if max(x["expiry"] for x in r.get("stages") or [r]) >= cut), key=lambda r: r["expiry"])
     F.save("events.json", {"fetched_at": F.STAMP, "source": "SEC EDGAR: 424B4 IPO prospectuses (full-text search), lock-up terms as written in each prospectus",
                            "search_hits": total, "lockups": out, "seen": seen,
-                           "method": "expiry = prospectus date + the lock-up length in days stated in the prospectus; early-release terms flagged, not applied"})
+                           "method": "each stage: expiry = prospectus date (or settlement date, when the lock-up runs from the closing) + the length in days stated in the prospectus; early-release terms flagged, not applied"})
     F.log("Lock-ups: %d prospectuses read (%d kept, dropped: %s), %d published" % (read, kept, json.dumps(dropped), len(out)))
 
 

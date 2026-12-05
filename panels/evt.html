@@ -264,7 +264,8 @@ async function xcal() {
   try {
     const lock = await SandyData.json("events.json", 30).catch(() => null);
     const today = iso(new Date()), until = addD(today, 120);
-    const evs = SandyCal.events(today, until).concat(((lock && lock.lockups) || []).filter(l => l.expiry >= addD(today, -7) && l.expiry <= until).map(l => ({ d: l.expiry, k: "LOCKUP", t: l, src: "sec" })));
+    const evs = SandyCal.events(today, until).concat(((lock && lock.lockups) || []).flatMap(l => (l.stages || [l]).map((g, i, all) => ({ d: g.expiry, k: "LOCKUP", t: l, g, stage: all.length > 1 ? (i + 1) + " of " + all.length : "" })))
+      .filter(e => e.d >= addD(today, -7) && e.d <= until));
     evs.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
     const KIND = { OPEX: "Monthly option expiry", QUAD: "Quarterly expiry (stock, index options and futures)", VIX: "VIX options and futures expiry", SPX: "S&P 500 quarterly rebalance", NDX: "Nasdaq-100 annual reconstitution",
       RUSSELL: "Russell US indexes reconstitution", HOLIDAY: "US market holiday", HALF: "Early close (13:00 ET)", LOCKUP: "IPO lock-up expiry" };
@@ -273,10 +274,10 @@ async function xcal() {
       const dn = new Date(e.d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }).toUpperCase();
       let det = esc(e.note || ""), src = e.url ? A(e.url, esc(e.srcName || "rule")) : esc(e.srcName || "rule");
       if (e.k === "LOCKUP") {
-        const l = e.t;
-        det = '<span class="amb">' + esc(l.ticker || l.name) + "</span> " + esc(l.name) + " · " + esc(l.days) + " days after the " + (l.from === "closing" ? "offering's closing (priced " + esc(l.priced) + ")" : esc(l.priced) + " prospectus") + (l.others && l.others.length ? ' <span class="dim">(also ' + l.others.map(esc).join(", ") + " days for some holders)</span>" : "") + (l.early ? ' · <span class="amb" title="' + esc(l.early) + '">EARLY RELEASE TERMS</span>' : "") +
+        const l = e.t, g = e.g;
+        det = '<span class="amb">' + esc(l.ticker || l.name) + "</span> " + esc(l.name) + (e.stage ? ' · <span class="amb">STAGE ' + e.stage + "</span>" : "") + " · " + esc(g.days) + " days after the " + (g.from === "closing" ? "offering's closing (priced " + esc(l.priced) + ")" : esc(l.priced) + " prospectus") + (l.others && l.others.length ? ' <span class="dim">(also ' + l.others.map(esc).join(", ") + " days for some holders or the company)</span>" : "") + (l.early ? ' · <span class="amb" title="' + esc(l.early) + '">EARLY RELEASE TERMS</span>' : "") +
           (l.shares ? ' · <span class="dim">' + esc(l.shares) + "</span>" : "");
-        src = A(l.url, "SEC 424B4") + (l.quote ? ' <span class="dim" data-tip="' + esc(l.quote) + '">ⓘ</span>' : "");
+        src = A(l.url, "SEC 424B4") + ((g.quote || l.quote) ? ' <span class="dim" data-tip="' + esc(g.quote || l.quote) + '">ⓘ</span>' : "");
       }
       h += "<tr" + (e.d < today ? ' class="x"' : "") + '><td class="l">' + esc(e.d) + '</td><td class="l dim">' + dn + '</td><td class="l dim">' + (days(e.d) === 0 ? "today" : days(e.d) < 0 ? days(e.d) + "d" : days(e.d) + "d") + '</td><td class="l">' + esc(KIND[e.k] || e.k) +
         '</td><td class="l">' + det + '</td><td class="l dim">' + src + "</td></tr>";
@@ -284,7 +285,7 @@ async function xcal() {
     h += "</table>";
     h += '<div class="note"><b>How it is built.</b> Expiries and the S&amp;P and Nasdaq-100 rebalance dates follow the exchanges\' and index providers\' published rules (third Friday, moved to Thursday when Friday is a market holiday), computed against the NYSE holiday calendar. ' +
       "Russell reconstitution dates are the ones FTSE Russell has published (no rule is guessed). Lock-up expiries are read from the IPO prospectus itself (form 424B4 on SEC EDGAR): the lock-up length in days is taken from the prospectus text and added to the prospectus date; hover ⓘ for the sentence it was read from. " +
-      "Early-release terms (lock-ups that can end sooner, often tied to an earnings release or the share price) are flagged: on those names the date shown is the latest it can be." +
+      "When the prospectus gives different lengths for different insiders, each is a release STAGE. Early-release terms (lock-ups that can end sooner, often tied to an earnings release or the share price) are flagged: on those names the date shown is the latest it can be. Prospectuses the reader cannot parse with certainty (no stated date or length) are left out rather than guessed." +
       (lock && lock.fetched_at ? " Lock-ups last checked " + esc(lock.fetched_at.slice(0, 16).replace("T", " ")) + " UTC." : " Lock-up data is not published yet by the data job.") + "</div>";
     $("view").innerHTML = h;
     $("status").textContent = "UPDATED " + stamp();
