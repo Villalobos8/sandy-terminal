@@ -103,6 +103,7 @@ def universe():
 
 # ------------------------------------------------------------------------------------------------ FINRA short interest
 SI_TRIED = []
+SI_CHECK = []     # [ticker, settlement, file value, FINRA API value]
 SI_URL = "https://cdn.finra.org/equity/otcmarket/biweekly/shrt%s.csv"
 def si_dates(known):
     """Settlement dates with a published file: FINRA's files page names the latest; earlier ones come from the API's date list."""
@@ -166,6 +167,22 @@ def short_interest(u, prev):
         else: warn("FINRA short interest %s: no covered tickers (format change?)" % d)
     cut = (NOW - dt.timedelta(days=380)).strftime("%Y-%m-%d")
     SI_TRIED[:] = sorted(x for x in tried if x >= cut)
+    # Cross-check the parse: the latest file's AAPL and NVDA against FINRA's own query API for the same settlement date
+    if files:
+        d = max(files)
+        for t in ("AAPL", "NVDA"):
+            mine = next((r[1] for r in hist.get(t, []) if r[0] == d), None)
+            try:
+                body = json.dumps({"limit": 5, "compareFilters": [{"compareType": "EQUAL", "fieldName": "symbolCode", "fieldValue": t},
+                                                                  {"compareType": "EQUAL", "fieldName": "settlementDate", "fieldValue": d}]}).encode()
+                req = urllib.request.Request("https://api.finra.org/data/group/otcMarket/name/consolidatedShortInterest", data=body,
+                                             headers={"User-Agent": UA, "Content-Type": "application/json", "Accept": "application/json"})
+                with urllib.request.urlopen(req, timeout=60) as r: api = [x.get("currentShortPositionQuantity") for x in json.load(r)]
+                api = sum(v for v in api if v)                     # one row per market class
+                SI_CHECK.append([t, d, mine, api])
+                if mine is None or not api or abs(mine / api - 1) > 0.001: warn("FINRA cross-check %s %s: file %s vs API %s" % (t, d, mine, api))
+                else: log("FINRA cross-check %s %s: file and API agree (%s)" % (t, d, mine))
+            except Exception as e: warn("FINRA cross-check %s: %s" % (t, e))
     return {t: sorted(r for r in rows if r[0] >= cut) for t, rows in hist.items()}, sorted(set(files))[-30:]
 
 # ------------------------------------------------------------------------------------------------ FINRA Reg SHO daily short-sale volume
@@ -385,7 +402,7 @@ if __name__ == "__main__":
         try: ftd, ftd_files = fails(u, prev)
         except Exception as e: warn("fails-to-deliver crashed: %s: %s" % (type(e).__name__, e))
     meta = dict(prev["_meta"])
-    if si is not None: meta["si_files"] = si_files; meta["si_tried"] = SI_TRIED
+    if si is not None: meta["si_files"] = si_files; meta["si_tried"] = SI_TRIED; meta["si_check"] = SI_CHECK
     if sv is not None: meta["sv_days"] = sv_days
     if ftd is not None: meta["ftd_files"] = ftd_files
     t = {}
