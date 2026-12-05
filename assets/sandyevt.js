@@ -246,7 +246,9 @@
     const s = {
       n: live.length, absMove: median(live.map(r => Math.abs(r.rx.d1))), meanAbs: mean(live.map(r => Math.abs(r.rx.d1))),
       up: live.filter(r => r.rx.d1 > 0).length,
-      gapShare: median(live.filter(r => ok(r.rx.gap) && Math.abs(r.rx.d1) > 1).map(r => r.rx.gap / r.rx.d1)),
+      // opening gaps of 1% or more (releases outside the session only): how often the close finished against the gap
+      gapN: live.filter(r => r.hour !== "dmh" && ok(r.rx.gap) && Math.abs(r.rx.gap) >= 1).length,
+      gapFade: live.filter(r => r.hour !== "dmh" && ok(r.rx.gap) && Math.abs(r.rx.gap) >= 1 && Math.abs(r.rx.d1 - r.rx.gap) > 0 && Math.sign(r.rx.d1 - r.rx.gap) !== Math.sign(r.rx.gap)).length,
       thruN: thru.length, shortWins: shortRets.filter(x => x > 0).length, shortMean: mean(shortRets), shortMed: median(shortRets),
       shortWorst: shortRets.length ? Math.min(...shortRets) : null, shortBest: shortRets.length ? Math.max(...shortRets) : null,
       imp: median(thru.map(r => r.opt.imp)), ratio: mean(thru.map(r => Math.abs(r.rx.d1) / r.opt.imp)),
@@ -283,9 +285,10 @@
       if (s.runWins / s.runN >= 0.7 && s.runMean >= 5 && s.runP <= 0.1) out.push({ k: "RUNUP", t: "Implied vol has built into the report: a straddle bought 5 sessions before and sold the day before gained in " + s.runWins + " of " + s.runN + ", average +" + s.runMean.toFixed(0) + "%." });
       else if (s.runWins / s.runN <= 0.3 && s.runMean <= -5) out.push({ k: "NORUN", t: "No vol run-up: the straddle bought 5 sessions early lost value in " + (s.runN - s.runWins) + " of " + s.runN + " (average " + s.runMean.toFixed(0) + "%)." });
     }
-    if (now && ok(now.v) && ok(s.absMove) && s.n >= 6) {
+    if (now && now.how === "far") out.push({ k: "WAIT", t: "Implied move for the coming report: " + now.why + "." });
+    if (now && now.how === "event" && ok(now.v) && ok(s.absMove) && s.n >= 6) {
       const r = now.v / s.absMove;
-      out.push({ k: r >= 1.25 ? "RICH" : r <= 0.8 ? "CHEAP" : "INLINE", t: "Options now price ±" + now.v.toFixed(1) + "% for the report, " + r.toFixed(2) + "× the median past move (±" + s.absMove.toFixed(1) + "%, " + s.n + " reports)" +
+      out.push({ k: r >= 1.25 ? "RICH" : r <= 0.8 ? "CHEAP" : "INLINE", t: "Options now price ±" + now.v.toFixed(1) + "% (±0.5 vol pt: " + now.lo.toFixed(1) + "–" + now.hi.toFixed(1) + "%) for the report alone, " + r.toFixed(2) + "× the median past move (±" + s.absMove.toFixed(1) + "%, " + s.n + " reports)" +
         (ok(s.imp) ? " and " + (now.v / s.imp).toFixed(2) + "× the median past pre-report straddle (±" + s.imp.toFixed(1) + "%)." : ".") });
     }
     return out;
@@ -297,11 +300,21 @@
   //   → event variance E = (IV_A² − IV_B²) × T_A; expected absolute move = √(2/π) × √E.
   // (Subtracting only IV_B² × T_B, as a forward variance, would leave the ordinary variance between B and A inside E and
   // overstate the move when A and B are weeks apart.) Without an expiry before it: the straddle after, over the forward.
+  // Reliability: the split only works when both expiries hug the report. With monthly expiries weeks away, the report is a
+  // small part of each expiry's variance and one vol point of quote noise swings the answer by several % (NVDA, 5 Dec 2026:
+  // expiries 4 and 24 days around the report gave ±1.2% to ±12% depending on the formula). So the split is computed only
+  // when the expiry before is at most MAXGAP days before the reaction day and the one after at most MAXGAP days after it;
+  // the answer carries a range for ±0.5 vol point on each IV. Otherwise the plain straddle of the near expiry is shown
+  // (marked, it includes ordinary volatility), or nothing when even that expiry is far.
+  const MAXGAP = 10;
+  const evMove = (ivA, ivB, Ta) => { const ev = (ivA * ivA - ivB * ivB) * Ta; return ev > 0 ? Math.sqrt(2 / Math.PI) * Math.sqrt(ev) * 100 : 0; };
   async function eventImplied(T, next) {
     if (!next) return null;
     const q = await M.quote(T), react = reactDate(next.date, next.hour);
     const exps = await M.expirations(T), ea = exps.find(e => e >= react), eb = [...exps].reverse().find(e => e < react && M.yearFrac(e) * 365 >= 2);
     if (!ea || !q || !q.px) return null;
+    const dA = dd(react, ea), dB = eb ? dd(eb, react) : null;
+    if (dA > MAXGAP) return { how: "far", react, exp: ea, dA, why: "the first expiry after the report is " + dA + " days after it: not measurable yet (weekly expiries are usually listed 4 to 6 weeks ahead)" };
     const rows = await M.chain(T, ea), Ta = M.yearFrac(ea);
     const F = M.forward(rows, q.px, Ta, R, 0), ks = [...new Set(rows.map(o => o.k))].sort((a, b) => Math.abs(a - F) - Math.abs(b - F));
     const mid = o => o && o.bid > 0 && o.ask > 0 ? (o.bid + o.ask) / 2 : null;
@@ -309,11 +322,13 @@
     const C = rows.find(o => o.k === ks[0] && o.cp === "C"), P = rows.find(o => o.k === ks[0] && o.cp === "P");
     let out = null;
     if (ok(mid(C)) && ok(mid(P))) out = { v: (mid(C) + mid(P)) / F * 100, straddle: (mid(C) + mid(P)) / F * 100, exp: ea, k: ks[0], px: q.px, F, how: "straddle",
-      spr: Math.max(spread(C), spread(P)) * 100, qt: Math.min(C.qt || 0, P.qt || 0) || null };
-    if (eb) {
+      spr: Math.max(spread(C), spread(P)) * 100, qt: Math.min(C.qt || 0, P.qt || 0) || null, dA, dB };
+    if (eb && dB <= MAXGAP) {
       const Tb = M.yearFrac(eb), ivA = M.atmIV(rows, q.px, Ta, R, 0), ivB = M.atmIV(await M.chain(T, eb), q.px, Tb, R, 0);
-      const ev = ok(ivA) && ok(ivB) ? (ivA * ivA - ivB * ivB) * Ta : null;
-      if (ok(ev) && ev > 0) out = Object.assign(out || { exp: ea, px: q.px }, { v: Math.sqrt(2 / Math.PI) * Math.sqrt(ev) * 100, eb, ivA, ivB, how: "event", gap: Math.round((Ta - Tb) * 365) });
+      if (ok(ivA) && ok(ivB) && ivA > ivB) {
+        const v = evMove(ivA, ivB, Ta), lo = evMove(ivA - .005, ivB + .005, Ta), hi = evMove(ivA + .005, ivB - .005, Ta);
+        out = Object.assign(out || { exp: ea, px: q.px, dA }, { v, lo, hi, eb, ivA, ivB, dB, how: "event" });
+      }
     }
     if (out) out.react = react;
     return out;

@@ -1,0 +1,27 @@
+# TEMPORARY (events-edge branch only, removed before merging): runs the lock-up reader once on GitHub and keeps its output
+# as a run artifact, without publishing anything to the data branch.
+name: Test event feeds
+on:
+  push:
+    branches: [events-edge]
+    paths: [".github/scripts/events.py", ".github/workflows/events-test.yml"]
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - name: Read lock-ups
+        env:
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
+          EVENTS_FORCE: "1"
+          EVENTS_BUDGET: "60"
+        run: |
+          mkdir -p out
+          python .github/scripts/events.py out
+          jq '{fetched_at, search_hits, n: (.lockups|length), seen: (.seen|to_entries|map(.value)|group_by(.)|map({(.[0]): length})|add), lockups: [.lockups[] | {ticker, name, priced, days, others, expiry, early: (.early != null), filed, url}]}' out/events.json
+      - uses: actions/upload-artifact@v4
+        with: { name: events, path: out/events.json }

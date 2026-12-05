@@ -138,26 +138,10 @@ async function load() {
         if (ok(c) && ok(p)) { r.imp = (c + p) / r.a.c * 100; r.straddle = c + p; } });
     }
   } catch (e) { relayNote = e instanceof SandyMkt.NotSetUp || /404|SET UP/.test(e.message) ? "relay" : e.message; }
-  // Coming report: the earnings-only move, separated from ordinary volatility with the term structure:
-  //   event variance = (IV(after)² − IV(before)²) × T(after), expected move = √(2/π) × √(event variance)
-  // (expiries just before and just after the reaction day). Without an expiry before it, the straddle after is shown.
+  // Coming report: the move options price for the report alone, split from ordinary volatility with the expiries on each
+  // side of it (SandyEvt.eventImplied, shared with EPB and ERAD: computed only when both expiries are within 10 days of it)
   let nextImp = null;
-  if (next) try {
-    const q = await SandyMkt.quote(T), react = next.hour === "amc" ? addD(next.date, 1) : next.date;
-    const exps = await SandyMkt.expirations(T), ea = exps.find(e => e >= react), eb = [...exps].reverse().find(e => e < react && SandyMkt.yearFrac(e) * 365 >= 2);
-    if (ea && q && q.px) {
-      const rows = await SandyMkt.chain(T, ea), ks = [...new Set(rows.map(o => o.k))].sort((a, b) => Math.abs(a - q.px) - Math.abs(b - q.px));
-      const mid = o => o && o.bid > 0 && o.ask > 0 ? (o.bid + o.ask) / 2 : o && o.last;
-      const c = mid(rows.find(o => o.k === ks[0] && o.cp === "C")), p = mid(rows.find(o => o.k === ks[0] && o.cp === "P"));
-      if (ok(c) && ok(p)) nextImp = { v: (c + p) / q.px * 100, exp: ea, k: ks[0], px: q.px, how: "straddle" };
-      if (eb) {
-        const Ta = SandyMkt.yearFrac(ea), Tb = SandyMkt.yearFrac(eb), r = 0.04;
-        const ivA = SandyMkt.atmIV(rows, q.px, Ta, r, 0), ivB = SandyMkt.atmIV(await SandyMkt.chain(T, eb), q.px, Tb, r, 0);
-        const ev = ok(ivA) && ok(ivB) ? (ivA * ivA - ivB * ivB) * Ta : null;   // ordinary variance from the expiry before, over the whole tenor (see sandyevt.js)
-        if (ok(ev) && ev > 0) nextImp = Object.assign(nextImp || {}, { v: Math.sqrt(2 / Math.PI) * Math.sqrt(ev) * 100, exp: ea, eb, ivA, ivB, how: "event", px: q.px, k: ks[0] });
-      }
-    }
-  } catch (e) {}
+  if (next) try { nextImp = await SandyEvt.eventImplied(T, next); if (nextImp && !ok(nextImp.v)) nextImp = null; } catch (e) {}
   draw(reps, next, nextImp, relayNote);
 }
 
@@ -169,8 +153,8 @@ function draw(reps, next, nextImp, note) {
   const days = next ? Math.round((new Date(next.date + "T12:00:00Z") - new Date(iso(new Date()) + "T12:00:00Z")) / 864e5) : null;
   let h = '<div class="tiles">' +
     '<div class="tile hero"><i>NEXT REPORT</i><b>' + (next ? esc(next.date) + " " + esc((next.hour || "").toUpperCase()) : "—") + "</b>" + (next ? " <small>in " + days + "d</small>" : "") + "</div>" +
-    '<div class="tile" data-tip="' + (!nextImp ? "needs the next report date and listed expiries around it" : nextImp.how === "event"
-      ? "Earnings-only move from the term structure: ATM IV " + pc(nextImp.ivB * 100) + " to " + nextImp.eb + ", " + pc(nextImp.ivA * 100) + " to " + nextImp.exp
+    '<div class="tile" data-tip="' + (!nextImp ? "needs the next report date and listed expiries within 10 days of it (see EPB)" : nextImp.how === "event"
+      ? "Earnings-only move from the term structure: ATM IV " + pc(nextImp.ivB * 100) + " to " + nextImp.eb + ", " + pc(nextImp.ivA * 100) + " to " + nextImp.exp + "; range ±" + pc(nextImp.lo) + " to ±" + pc(nextImp.hi) + " for ±0.5 vol pt"
       : "ATM straddle " + num(nextImp.k) + " strike, expiry " + nextImp.exp + " (includes ordinary volatility until then)") + '"><i>IMPLIED MOVE NOW' + (nextImp && nextImp.how === "straddle" ? " (STRADDLE)" : "") + '</i><b class="amb">' +
       (nextImp ? "±" + pc(nextImp.v) : "—") + "</b></div>" +
     '<div class="tile"><i>AVG IMPLIED (PAST)</i><b>' + (ok(avgImp) ? "±" + pc(avgImp) : "—") + "</b> <small>" + withImp.length + " reports</small></div>" +
