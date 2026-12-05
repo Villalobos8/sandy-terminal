@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Events</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  button { background:#111; color:var(--dim); border:1px solid var(--line); font:inherit; font-size:var(--fs-ui); letter-spacing:var(--ls); padding:1px 6px; cursor:pointer; }
+  button:hover, button.on { color:var(--amber); border-color:var(--amber); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile.hero b { color:var(--amber); font-weight:700; } .tile small { color:var(--dim); font-size:var(--fs-ui); }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); border-top:1px solid var(--rule); }
+  .verdict { padding:4px 8px; border-bottom:1px solid var(--line); line-height:1.6; }
+  .verdict div { display:flex; gap:8px; align-items:baseline; }
+  .tag { flex:0 0 auto; min-width:52px; text-align:center; font-size:var(--fs-ui); letter-spacing:var(--ls); padding:0 4px; border:1px solid var(--line); color:var(--dim); }
+  .tag.SELL, .tag.RICH { color:var(--dn); border-color:var(--dn); } .tag.BUY, .tag.CHEAP, .tag.RUNUP { color:var(--up); border-color:var(--up); }
+  .tag.FAIR, .tag.INLINE, .tag.NORUN { color:var(--txt); } .tag.WAIT, .tag.CHECK { color:var(--amber); border-color:var(--amber); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 6px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  tr.x td { color:#555; }
+  tr.click { cursor:pointer; } tr.click:hover td { background:#111; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .amb { color:var(--amber); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a, .note a { color:var(--dim); } .src a:hover, .note a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg text { font-family:var(--font); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand" id="brand">EPB</span>
+  <span id="name"></span>
+  <span class="dim" id="sub"></span>
+  <span id="ctl"></span>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandydata.js"></script>
+<script src="../assets/sandyfund.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script src="../assets/sandyevt.js"></script>
+<script src="../assets/sandycal.js"></script>
+<script>
+// Event edge, one page for three functions:
+//   evt.html#f=EPB&s=NASDAQ:NVDA&lb=NVDA US   earnings playbook: what has paid around this company's reports
+//   evt.html#f=ERAD                          earnings radar: the coming two weeks, implied move now vs past moves
+//   evt.html#f=XCAL                          market-structure calendar: expiries, index rebalances, IPO lock-up expiries
+// Logic in assets/sandyevt.js and assets/sandycal.js; sources and checks are listed at the foot of each view.
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const FN = (H.get("f") || "EPB").toUpperCase();
+const S = H.get("s") || "NASDAQ:NVDA", LB = H.get("lb") || S.split(":").pop();
+const [EX, TK0] = S.split(":");
+const T = /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(EX) ? TK0.replace(/_/g, ".") : null;
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const pc = (n, d = 1) => ok(n) ? num(n, d) + "%" : "—";
+const sp = (n, d = 1) => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" : "") + '">' + (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) + "%</span>" : "—";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const iso = d => d.toISOString().slice(0, 10);
+const addD = (d, n) => iso(new Date(new Date(d + "T12:00:00Z").getTime() + n * 864e5));
+const days = d => Math.round((new Date(d + "T12:00:00Z") - new Date(iso(new Date()) + "T12:00:00Z")) / 864e5);
+const HOUR = { amc: "AFTER CLOSE", bmo: "BEFORE OPEN", dmh: "DURING SESSION", "": "TIME N/A" };
+const run = cmd => { try { parent.postMessage({ sandy: "run", cmd }, location.origin); } catch (e) {} };
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+const stamp = () => new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const fail = e => { $("status").textContent = e && e.message ? e.message : String(e);
+  $("view").innerHTML = '<div class="note">' + esc(e && e.message || e) + (e instanceof SandyMkt.NotSetUp ? "" : '. Press ⟳ on the title bar to retry.') + "</div>"; };
+
+// ===================================================================== EPB
+async function epb() {
+  $("brand").textContent = "EPB"; $("name").textContent = LB; $("sub").textContent = "EARNINGS PLAYBOOK · WHAT HAS PAID AROUND REPORTS";
+  if (!T) { $("view").innerHTML = '<div class="note">EPB covers US-listed stocks with listed options. Type one in the command line, e.g. <b>NVDA US EQUITY EPB</b>.</div>'; return; }
+  $("status").textContent = "LOADING REPORTS AND PRICES…";
+  try {
+    const pb = await SandyEvt.playbook(T, { onStage: () => $("status").textContent = "LOADING OPTION HISTORY (FROM FEB 2024)…" });
+    drawEPB(pb);
+  } catch (e) { fail(e); }
+}
+
+function drawEPB(pb) {
+  const { reps, next, now, sum: s, verdict, cad, fil } = pb;
+  let h = "";
+  // Verdict first: the actionable read and its evidence
+  h += '<div class="verdict">' + verdict.map(v => '<div><span class="tag ' + v.k + '">' + v.k + "</span><span>" + esc(v.t) + "</span></div>").join("");
+  if (next && cad && (Math.abs(cad.shift) > 10 || !cad.sameHour)) h += '<div><span class="tag CHECK">CHECK</span><span>Coming date ' + esc(next.date) + " " + esc(next.hour || "") + " differs from last year's rhythm (" + esc(cad.prev) + " " + esc(cad.prevHour) + ", " + (cad.shift > 0 ? "+" : "") + cad.shift + " days): confirm it on the company's investor-relations page.</span></div>";
+  else if (next && !cad) h += '<div><span class="tag CHECK">CHECK</span><span>No report a year earlier to compare the coming date with: confirm ' + esc(next.date) + " on the company's investor-relations page.</span></div>";
+  if (now && ok(now.spr) && now.spr > 15) h += '<div><span class="tag CHECK">CHECK</span><span>The at-the-money quotes are wide (' + num(now.spr, 0) + "% of mid): the implied move is indicative.</span></div>";
+  h += "</div>";
+  const d = next ? days(next.date) : null;
+  const nowTip = !now ? "needs the coming date and listed expiries around it" : now.how === "event"
+    ? "Earnings-only move from the term structure: ATM IV " + pc(now.ivB * 100) + " to " + now.eb + ", " + pc(now.ivA * 100) + " to " + now.exp + "; straddle " + num(now.k) + " " + now.exp + " = ±" + pc(now.straddle)
+    : "ATM straddle " + num(now.k) + " strike, expiry " + now.exp + ": includes ordinary volatility until then (no expiry before the report)";
+  h += '<div class="tiles">' +
+    '<div class="tile hero"><i>NEXT REPORT</i><b>' + (next ? esc(next.date) + "</b> <small>" + esc(HOUR[next.hour || ""]) + " · " + (d === 0 ? "today" : "in " + d + "d") + "</small>" : "—</b>") + "</div>" +
+    '<div class="tile" data-tip="' + esc(nowTip) + '"><i>IMPLIED MOVE NOW' + (now && now.how === "straddle" ? " (STRADDLE)" : "") + '</i><b class="amb">' + (now ? "±" + pc(now.v) : "—") + "</b></div>" +
+    '<div class="tile" data-tip="Median absolute close-to-close move on the reaction day, last ' + s.n + ' reports (SEC dates, consolidated-tape closes)"><i>MEDIAN PAST MOVE</i><b>' + (ok(s.absMove) ? "±" + pc(s.absMove) : "—") + "</b> <small>" + s.n + " reports</small></div>" +
+    '<div class="tile" data-tip="Median ATM straddle over the stock, the close before each report (first expiry after it)"><i>MEDIAN PAST STRADDLE</i><b>' + (ok(s.imp) ? "±" + pc(s.imp) : "—") + "</b> <small>" + s.thruN + " reports</small></div>" +
+    '<div class="tile" data-tip="Sold at the close before the report, bought back at the reaction-day close. Trade prices, before costs.' + (ok(s.shortP) ? "<br>Chance of this many wins or more by luck (coin flip): " + num(s.shortP * 100, 0) + "%" : "") + '"><i>SHORT STRADDLE WON</i><b>' + (s.thruN ? s.shortWins + " of " + s.thruN : "—") + "</b> <small>" + (ok(s.shortMean) ? "avg " + (s.shortMean > 0 ? "+" : "") + num(s.shortMean, 0) + "%" : "") + "</small></div>" +
+    '<div class="tile" data-tip="Worst and best short-straddle result, % of the premium collected"><i>SHORT P&amp;L WORST / BEST</i><b>' + (ok(s.shortWorst) ? sp(s.shortWorst, 0) + " / " + sp(s.shortBest, 0) : "—") + "</b></div>" +
+    '<div class="tile" data-tip="Change in the straddle\'s implied vol from the close before to the reaction-day close (median)"><i>IV CRUSH</i><b>' + pc(s.crush, 0) + "</b></div>" +
+    '<div class="tile" data-tip="Straddle bought 5 sessions before the report, sold at the close before it (vol run-up)' + (ok(s.runP) ? "<br>Chance by luck: " + num(s.runP * 100, 0) + "%" : "") + '"><i>RUN-UP STRADDLE WON</i><b>' + (s.runN ? s.runWins + " of " + s.runN : "—") + "</b> <small>" + (ok(s.runMean) ? "avg " + (s.runMean > 0 ? "+" : "") + num(s.runMean, 0) + "%" : "") + "</small></div>" +
+    '<div class="tile" data-tip="Reports where the reaction beat SPY by 1% or more: how often the next 19 sessions kept going the same way, and the average follow-through"><i>DRIFT 2-20 SAME WAY</i><b>' + (s.cont20N ? s.cont20 + " of " + s.cont20N : "—") + "</b> <small>" + (ok(s.drift20) ? "avg " + (s.drift20 > 0 ? "+" : "") + num(s.drift20, 1) + "%" : "") + "</small></div>" +
+    '<div class="tile" data-tip="Share of the reaction-day move already in the opening print (median)"><i>MOVE AT THE OPEN</i><b>' + (ok(s.gapShare) ? num(s.gapShare * 100, 0) + "%" : "—") + "</b></div></div>";
+  // Chart: short-straddle P&L per report (% of premium), the strategy's track record
+  const rows = reps.filter(r => r.opt && ok(r.opt.ret) && !r.excluded).slice(0, 14).reverse();
+  if (rows.length) {
+    const W = Math.max(320, $("view").clientWidth - 8), Hh = 130, L = 40, R = 8, Tp = 10, B = 18;
+    const vals = rows.map(r => -r.opt.ret), mx = Math.max(100, ...vals.map(Math.abs)) * 1.05, lo = Math.min(-100, ...vals) * 1.05, hi = 100;
+    const Y = v => Tp + (hi - v) / (hi - lo) * (Hh - Tp - B), X = i => L + (i + .5) * (W - L - R) / rows.length, bw = Math.min(24, (W - L - R) / rows.length * .6);
+    let g = '<svg width="' + W + '" height="' + Hh + '">';
+    const step = (hi - lo) > 300 ? 100 : 50;
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + (v === 0 ? "#555" : "#1a1a1a") + '"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" fill="#8a8a8a" font-size="9" text-anchor="end">' + v + "%</text>";
+    rows.forEach((r, i) => {
+      const v = -r.opt.ret, y0 = Y(0), y1 = Y(v);
+      const t = "<b>" + esc(r.date) + "</b> " + esc(HOUR[r.hour || ""]) + "<br>straddle " + num(r.opt.k) + " exp " + esc(r.opt.exp) + "<br>sold " + num(r.opt.entry) + " (±" + num(r.opt.imp, 1) + "%), bought back " + num(r.opt.exit) + (r.opt.atExpiry ? " (expiry value)" : "") +
+        "<br>short P&amp;L " + (v > 0 ? "+" : "") + num(v, 0) + "% of premium<br>stock " + (r.rx.d1 > 0 ? "+" : "") + num(r.rx.d1, 1) + "%";
+      g += '<g data-tip="' + esc(t) + '"><rect x="' + (X(i) - bw / 2 - 4) + '" y="0" width="' + (bw + 8) + '" height="' + Hh + '" fill="transparent"/>' +
+        '<rect x="' + (X(i) - bw / 2) + '" y="' + Math.min(y0, y1) + '" width="' + bw + '" height="' + Math.max(1, Math.abs(y1 - y0)) + '" rx="2" fill="' + (v >= 0 ? "#2ebd85" : "#f23645") + '"/>' +
+        '<text x="' + X(i) + '" y="' + (Hh - 5) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + r.date.slice(2, 7) + "</text></g>";
+    });
+    h += '<div class="grp">SHORT STRADDLE THROUGH EACH REPORT · % OF PREMIUM KEPT (GREEN) OR LOST (RED)</div>' + g + "</svg>";
+  }
+  // Table: every report, every number, and the checks it passed
+  h += '<div class="grp">REPORTS · NEWEST FIRST</div><table><tr><th class="l">REPORTED</th><th class="l">WHEN</th><th class="l">CHECK</th><th>EPS YoY</th><th>vs CONS</th><th>GAP</th><th>DAY 1</th><th>vs SPY</th><th>2-5</th><th>2-20</th>' +
+    "<th>STRADDLE</th><th>|MOVE|/IMP</th><th>LONG P&amp;L</th><th>IV PRE→POST</th><th>RUN-UP</th></tr>";
+  reps.forEach(r => {
+    const x = r.rx, o = r.opt || {}, bad = r.excluded || (x && x.volFlag) || !x;
+    const chk = r.excluded ? '<span class="dim" title="' + esc(r.excluded) + '">EXCLUDED</span>'
+      : !x ? '<span class="dim">NO PRICES</span>'
+      : x.volFlag ? '<span class="amb" title="Volume peaked the session before the reaction day: the release may predate the 8-K. Not counted.">VOL EARLIER</span>'
+      : r.timing ? '<span class="amb" title="' + esc(r.timing) + '">TIMING ' + (r.via === "SEC" ? "SEC" : "FH") + "?</span>"
+      : (r.via === "SEC" ? "SEC" : "FH") + (r.fhAgree ? "+FH" : "") + (ok(x.vr) ? ' <span class="dim">vol ' + num(x.vr, 1) + "×</span>" : "");
+    const eps = r.eps ? '<span title="SEC diluted EPS ' + esc(r.eps.end) + ": " + num(r.eps.eps) + (ok(r.eps.prev) ? " vs " + num(r.eps.prev) + " a year earlier" : "") + '">' + sp(r.eps.yoy, 0) + "</span>" : "—";
+    const why = o.drop || o.runDrop ? ' title="' + esc([o.drop, o.runDrop && "run-up: " + o.runDrop].filter(Boolean).join("; ")) + '"' : "";
+    h += "<tr" + (bad ? ' class="x"' : "") + '><td class="l">' + esc(r.date) + '</td><td class="l dim">' + esc((r.hour || "—").toUpperCase()) + '</td><td class="l">' + chk + "</td><td>" + eps + "</td><td" +
+      (ok(r.est) ? ' title="EPS ' + num(r.act) + " vs consensus " + num(r.est) + ' (Finnhub)"' : "") + ">" + sp(r.sur) + "</td><td>" + (x ? sp(x.gap) : "—") + "</td><td>" + (x ? sp(x.d1) : "—") + "</td><td>" + (x ? sp(x.ab1) : "—") +
+      "</td><td>" + (x ? sp(x.dr5) : "—") + "</td><td>" + (x ? sp(x.dr20) : "—") + '</td><td class="amb"' + why + ">" + (ok(o.imp) ? "±" + pc(o.imp) : o.drop ? '<span class="dim">CHECK FAILED</span>' : "—") +
+      "</td><td>" + (ok(o.imp) && x ? num(Math.abs(x.d1) / o.imp, 2) + "×" : "—") + "</td><td>" + sp(o.ret, 0) + "</td><td>" + (ok(o.ivPre) ? num(o.ivPre * 100, 0) + "→" + (ok(o.ivPost) ? num(o.ivPost * 100, 0) : o.atExpiry ? "exp" : "—") : "—") +
+      "</td><td" + why + ">" + (o.run ? sp(o.run.ret, 0) : "—") + "</td></tr>";
+  });
+  h += "</table>";
+  // Data quality and method, always visible
+  const notes = [];
+  if (pb.optErr) notes.push("Option history unavailable: " + esc(pb.optErr.message || pb.optErr) + ".");
+  if (pb.nowErr) notes.push("Implied move now unavailable: " + esc(pb.nowErr.message || pb.nowErr) + ".");
+  if (!fil) notes.push("This company is not in Sandy's SEC coverage (S&amp;P 500, Nasdaq-100, screen stocks): report dates come from Finnhub only, which on the free plan gives the last report alone.");
+  notes.push("<b>Checks.</b> " + s.excluded + " filing(s) excluded (second results filing within 45 days), " + s.flagged + " report(s) not counted because volume peaked a session early, " + s.dropped +
+    " report(s) with an option price that failed a stale-print check (leg not traded that day, below intrinsic, or put-call parity off). Hover a grey row or a CHECK FAILED cell for the reason. Prices to " + esc(pb.last || "—") + ".");
+  notes.push("<b>Method.</b> Reaction day: the session after an after-close release, the same session otherwise. DAY 1 = last close before → reaction close; 2-5 and 2-20 = from the reaction close, minus SPY. " +
+    "STRADDLE = at-the-money call + put of the first expiry on or after the reaction day, at the close before, over the stock. LONG P&amp;L = its value at the reaction close (at expiry: intrinsic value from the official close) over the price paid; short P&amp;L is the opposite. " +
+    "RUN-UP = straddle bought 5 sessions before at the strike nearest the stock then, sold at the close before. EPS YoY = SEC diluted EPS vs the same quarter a year earlier (GAAP); vs CONS = Finnhub's consensus surprise (last four quarters only, adjusted EPS).");
+  notes.push("<b>Limits.</b> Option prices are daily last trades, not bid/ask: results are before spreads and commissions, which matter most for short straddles on small premiums. Option history starts February 2024, so at most ~11 reports: the verdict needs at least 6 clean ones and a pattern a coin flip would rarely produce. " +
+    "Past behaviour around reports is not a forecast; research finds post-earnings drift has largely faded outside micro-caps since the mid-2000s (" + A("https://anderson-review.ucla.edu/is-post-earnings-announcement-drift-a-thing-again", "UCLA Anderson Review, 2025") + "), so read the drift columns as this company's history, not a rule.");
+  h += notes.map(n => '<div class="note">' + n + "</div>").join("");
+  $("view").innerHTML = h;
+  $("status").textContent = "UPDATED " + stamp();
+  $("src").innerHTML = "Report dates and times: " + A("https://www.sec.gov/edgar/search/", "SEC EDGAR") + " 8-K Item 2.02 (data job), cross-checked with " + A("https://finnhub.io/", "Finnhub") + "'s calendar, which also gives the coming date. EPS: SEC XBRL; consensus: Finnhub. " +
+    "Stock: " + A("https://alpaca.markets/", "Alpaca") + " consolidated tape (SIP) daily closes. Options: Alpaca historical option bars (OPRA trades) and the live indicative chain.";
+}
+
+// ===================================================================== ERAD
+async function erad() {
+  $("brand").textContent = "ERAD"; $("name").textContent = ""; $("sub").textContent = "EARNINGS RADAR · IMPLIED MOVE NOW vs PAST MOVES";
+  const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  let span = store.get("sandy-erad-span", 14), top = store.get("sandy-erad-top", 25);
+  $("ctl").innerHTML = [7, 14, 30].map(n => '<button data-sp="' + n + '">' + n + "D</button>").join(" ") + " " + [25, 50].map(n => '<button data-top="' + n + '">TOP ' + n + "</button>").join(" ");
+  const mark = () => { document.querySelectorAll("[data-sp]").forEach(b => b.classList.toggle("on", +b.dataset.sp === span)); document.querySelectorAll("[data-top]").forEach(b => b.classList.toggle("on", +b.dataset.top === top)); };
+  document.querySelectorAll("[data-sp]").forEach(b => b.onclick = () => { span = +b.dataset.sp; store.set("sandy-erad-span", span); mark(); go(); });
+  document.querySelectorAll("[data-top]").forEach(b => b.onclick = () => { top = +b.dataset.top; store.set("sandy-erad-top", top); mark(); go(); });
+  mark();
+  let gen = 0;
+  async function go() {
+    const my = ++gen, today = iso(new Date());
+    $("status").textContent = "LOADING CALENDAR…";
+    try {
+      const [cal, idx, mem] = await Promise.all([SandyFund.raw("calendar/earnings?from=" + today + "&to=" + addD(today, span), 3),
+        SandyData.json("edgar/index.json", 60), SandyData.json("members.json", 60)]);
+      const covered = new Set((idx && idx.covered) || []);
+      const wt = {}; ["SPX", "NDX"].forEach(c => (((mem && mem.indices && mem.indices[c]) || {}).m || []).forEach(m => { const t = String(m[0]).replace("/", "."); wt[t] = Math.max(wt[t] || 0, +m[3] || 0); }));
+      const seen = new Set();
+      const list = ((cal && cal.earningsCalendar) || []).filter(r => r.symbol && r.date >= today && covered.has(r.symbol) && !seen.has(r.symbol) && seen.add(r.symbol))
+        .sort((a, b) => (wt[b.symbol] || 0) - (wt[a.symbol] || 0)).slice(0, top);
+      const all = ((cal && cal.earningsCalendar) || []).filter(r => r.date >= today).length;
+      const rows = list.map(r => ({ t: r.symbol, date: r.date, hour: r.hour || "", w: wt[r.symbol] || 0, est: r.epsEstimate }));
+      const draw = done => {
+        if (my !== gen) return;
+        const sorted = rows.slice().sort((a, b) => (ok(b.ratio) ? b.ratio : -1) - (ok(a.ratio) ? a.ratio : -1) || (a.date < b.date ? -1 : 1));
+        let h = '<table><tr><th class="l">TICKER</th><th class="l">REPORTS</th><th class="l">WHEN</th><th>IMPLIED NOW</th><th>MEDIAN PAST</th><th>LAST 4 AVG</th><th>MAX PAST</th><th>NOW / PAST</th><th>UP DAYS</th><th class="l">READ</th></tr>';
+        sorted.forEach(r => {
+          const read = !ok(r.ratio) ? (r.err ? '<span class="dim">' + esc(r.err) + "</span>" : r.n != null && r.n < 6 ? '<span class="dim">too few reports</span>' : '<span class="dim">…</span>')
+            : r.ratio >= 1.25 ? '<span class="dn">RICH: options price more than usual</span>' : r.ratio <= 0.8 ? '<span class="up">CHEAP: options price less than usual</span>' : "in line";
+          h += '<tr class="click" data-t="' + esc(r.t) + '"><td class="l amb">' + esc(r.t) + '</td><td class="l">' + esc(r.date) + (r.cad === false ? ' <span class="amb" title="Not in line with last year\'s date (±10 days): confirm with the company">?</span>' : "") +
+            '</td><td class="l dim">' + esc((r.hour || "—").toUpperCase()) + '</td><td class="amb"' + (r.now ? ' title="' + esc(r.now.how === "event" ? "earnings-only move from the term structure (" + r.now.eb + " / " + r.now.exp + ")" : "straddle " + r.now.exp + ", includes ordinary volatility") + '"' : "") + ">" +
+            (r.now ? "±" + pc(r.now.v) + (r.now.how === "straddle" ? "*" : "") : "—") + "</td><td>" + (ok(r.med) ? "±" + pc(r.med) : "—") + "</td><td>" + (ok(r.last4) ? "±" + pc(r.last4) : "—") + "</td><td>" + (ok(r.max) ? "±" + pc(r.max) : "—") +
+            "</td><td>" + (ok(r.ratio) ? num(r.ratio, 2) + "×" : "—") + "</td><td>" + (r.n ? r.up + " of " + r.n : "—") + '</td><td class="l">' + read + "</td></tr>";
+        });
+        h += "</table>";
+        if (!rows.length) h += '<div class="note">No report from Sandy\'s SEC-covered companies in the next ' + span + " days.</div>";
+        h += '<div class="note"><b>How to read it.</b> IMPLIED NOW is the earnings-only move the options price today (term structure around the report; * = plain straddle when no expiry falls before it). MEDIAN PAST is the median reaction-day move over the last ~12 reports (SEC 8-K dates, consolidated-tape closes). ' +
+          "NOW / PAST above 1.25× flags options pricing a bigger move than this company usually makes (premium sellers' side), below 0.8× a smaller one (buyers' side). It is a screen, not a signal: open a name (click) for its EPB playbook, which tests whether selling or buying the straddle actually paid. " +
+          "Covers the " + span + "-day window's companies in Sandy's SEC coverage (S&amp;P 500, Nasdaq-100, screen stocks), largest index weights first: " + rows.length + " of " + all + " reports listed by Finnhub. Coming dates are Finnhub's and can be projections; ? marks a date that breaks the company's usual rhythm.</div>";
+        $("view").innerHTML = h;
+        document.querySelectorAll("tr[data-t]").forEach(tr => tr.onclick = () => run(tr.dataset.t + " US EQUITY EPB"));
+        $("status").textContent = done ? "UPDATED " + stamp() : "SCANNING " + rows.filter(r => r.done).length + " / " + rows.length + "…";
+      };
+      draw(false);
+      const spy = await SandyEvt.sip("SPY", addD(today, -1150), "split");
+      let i = 0;
+      const worker = async () => { while (i < rows.length && my === gen) { const r = rows[i++];
+        try {
+          const fil = await SandyData.edgar(r.t).catch(() => null);
+          const st = await SandyEvt.reactionStats(r.t, fil, spy);
+          Object.assign(r, { n: st.n, med: st.med, last4: st.last4, max: st.max, up: st.up });
+          const c = SandyEvt.cadence({ date: r.date, hour: r.hour }, st.reps); r.cad = c ? Math.abs(c.shift) <= 10 : null;
+          r.now = await SandyEvt.eventImplied(r.t, { date: r.date, hour: r.hour }).catch(() => null);
+          if (r.now && ok(r.med) && st.n >= 6) r.ratio = r.now.v / r.med;
+          if (!r.now) r.err = "no option quotes";
+        } catch (e) { r.err = e.message; }
+        r.done = true; draw(false); } };
+      await Promise.all([worker(), worker()]);
+      draw(true);
+    } catch (e) { fail(e); }
+  }
+  $("src").innerHTML = "Coming dates: " + A("https://finnhub.io/", "Finnhub") + " calendar. Past dates: " + A("https://www.sec.gov/edgar/search/", "SEC EDGAR") + " 8-K Item 2.02 (data job). Prices: " +
+    A("https://alpaca.markets/", "Alpaca") + " consolidated-tape closes and the live indicative option chain (15-minute delayed). Index weights: ETF holdings filed with the SEC (N-PORT).";
+  go();
+}
+
+// ===================================================================== XCAL
+async function xcal() {
+  $("brand").textContent = "XCAL"; $("name").textContent = ""; $("sub").textContent = "MARKET-STRUCTURE CALENDAR · EXPIRIES · REBALANCES · LOCK-UPS";
+  $("status").textContent = "LOADING…";
+  try {
+    const lock = await SandyData.json("events.json", 30).catch(() => null);
+    const today = iso(new Date()), until = addD(today, 120);
+    const evs = SandyCal.events(today, until).concat(((lock && lock.lockups) || []).filter(l => l.expiry >= addD(today, -7) && l.expiry <= until).map(l => ({ d: l.expiry, k: "LOCKUP", t: l, src: "sec" })));
+    evs.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+    const KIND = { OPEX: "Monthly option expiry", QUAD: "Quarterly expiry (stock, index options and futures)", VIX: "VIX options and futures expiry", SPX: "S&P 500 quarterly rebalance", NDX: "Nasdaq-100 annual reconstitution",
+      RUSSELL: "Russell US indexes reconstitution", HOLIDAY: "US market holiday", HALF: "Early close (13:00 ET)", LOCKUP: "IPO lock-up expiry" };
+    let h = '<table><tr><th class="l">DATE</th><th class="l">DAY</th><th class="l">IN</th><th class="l">EVENT</th><th class="l">DETAIL</th><th class="l">SOURCE</th></tr>';
+    evs.forEach(e => {
+      const dn = new Date(e.d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }).toUpperCase();
+      let det = esc(e.note || ""), src = e.url ? A(e.url, esc(e.srcName || "rule")) : esc(e.srcName || "rule");
+      if (e.k === "LOCKUP") {
+        const l = e.t;
+        det = '<span class="amb">' + esc(l.ticker || l.name) + "</span> " + esc(l.name) + " · " + esc(l.days) + " days after the " + esc(l.priced) + " prospectus" + (l.early ? ' · <span class="amb" title="' + esc(l.early) + '">EARLY RELEASE TERMS</span>' : "") +
+          (l.shares ? ' · <span class="dim">' + esc(l.shares) + "</span>" : "");
+        src = A(l.url, "SEC 424B4") + (l.quote ? ' <span class="dim" data-tip="' + esc(l.quote) + '">ⓘ</span>' : "");
+      }
+      h += "<tr" + (e.d < today ? ' class="x"' : "") + '><td class="l">' + esc(e.d) + '</td><td class="l dim">' + dn + '</td><td class="l dim">' + (days(e.d) === 0 ? "today" : days(e.d) < 0 ? days(e.d) + "d" : days(e.d) + "d") + '</td><td class="l">' + esc(KIND[e.k] || e.k) +
+        '</td><td class="l">' + det + '</td><td class="l dim">' + src + "</td></tr>";
+    });
+    h += "</table>";
+    h += '<div class="note"><b>How it is built.</b> Expiries and the S&amp;P and Nasdaq-100 rebalance dates follow the exchanges\' and index providers\' published rules (third Friday, moved to Thursday when Friday is a market holiday), computed against the NYSE holiday calendar. ' +
+      "Russell reconstitution dates are the ones FTSE Russell has published (no rule is guessed). Lock-up expiries are read from the IPO prospectus itself (form 424B4 on SEC EDGAR): the lock-up length in days is taken from the prospectus text and added to the prospectus date; hover ⓘ for the sentence it was read from. " +
+      "Early-release terms (lock-ups that can end sooner, often tied to an earnings release or the share price) are flagged: on those names the date shown is the latest it can be." +
+      (lock && lock.fetched_at ? " Lock-ups last checked " + esc(lock.fetched_at.slice(0, 16).replace("T", " ")) + " UTC." : " Lock-up data is not published yet by the data job.") + "</div>";
+    $("view").innerHTML = h;
+    $("status").textContent = "UPDATED " + stamp();
+    $("src").innerHTML = "Rules: " + A("https://www.nyse.com/markets/hours-calendars", "NYSE holidays") + ", " + A("https://www.cboe.com/tradable_products/vix/vix_options/specifications/", "Cboe VIX expiry") + ", " +
+      A("https://www.spglobal.com/spdji/en/methodology/article/sp-us-indices-methodology/", "S&P US indices methodology") + ", " + A("https://indexes.nasdaqomx.com/docs/Methodology_NDX.pdf", "Nasdaq-100 methodology") + ", " +
+      A("https://www.lseg.com/en/ftse-russell/russell-reconstitution", "FTSE Russell reconstitution") + ". Lock-ups: " + A("https://www.sec.gov/edgar/search/", "SEC EDGAR") + " 424B4 prospectuses (data job).";
+  } catch (e) { fail(e); }
+}
+
+({ EPB: epb, ERAD: erad, XCAL: xcal }[FN] || epb)();
+</script>
+</body>
+</html>
