@@ -2,6 +2,10 @@
 
   events.json   IPO lock-up expiries read from the IPO prospectuses themselves (form 424B4, SEC EDGAR):
                 lock-up length in days, prospectus date, early-release terms, the sentence each value was read from.
+  erhist.json   Earnings-release history for every company Sandy covers: 8-K filings with Item 2.02 (results of operations)
+                over the last 5 years, with the SEC acceptance time (Eastern). feeds.py's edgar/<T>.json keeps only what the
+                submissions file's "recent" block holds, which for heavy filers (banks issuing structured notes daily) is
+                barely a year; this reads the older submission pages too. Each company weekly, ~60 a round.
 
 Run from .github/workflows/data-feeds.yml after feeds.py:  python .github/scripts/events.py out
 Uses feeds.py's SEC client (User-Agent with the SEC_CONTACT secret, at most ~7 requests a second). Refreshed every
@@ -207,9 +211,49 @@ def lockups():
     F.log("Lock-ups: %d prospectuses read (%d kept, dropped: %s), %d published" % (read, kept, json.dumps(dropped), len(out)))
 
 
+def earnings_history():
+    if not F.SEC_CONTACT: return
+    old = F.load("erhist.json") or {}
+    er, at = old.get("er") or {}, old.get("at") or {}
+    idx = F.load("edgar/index.json") or {}
+    comp = idx.get("companies") or {}
+    uni = [t for t in (idx.get("covered") or []) if (comp.get(t) or {}).get("cik")]
+    week = (F.NOW - dt.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    due = sorted((t for t in uni if at.get(t, "") < week), key=lambda t: at.get(t, ""))
+    budget = int(os.environ.get("ERHIST_BUDGET", "60"))
+    cut = (F.NOW - dt.timedelta(days=5 * 365 + 30)).strftime("%Y-%m-%d")
+    done = 0
+    for t in due[:budget]:
+        cik = int(comp[t]["cik"])
+        try:
+            j = json.loads(F.sec_get("https://data.sec.gov/submissions/CIK%010d.json" % cik))
+            blocks = [(j.get("filings") or {}).get("recent") or {}]
+            for f in (j.get("filings") or {}).get("files") or []:     # older pages, newest first, only those reaching back 5 years
+                if f.get("filingTo", "") >= cut and f.get("name"):
+                    blocks.append(json.loads(F.sec_get("https://data.sec.gov/submissions/" + f["name"])))
+            rows = {}
+            for b in blocks:
+                n = len(b.get("form") or [])
+                for form, items, acc in zip(b.get("form") or [], b.get("items") or [""] * n, b.get("acceptanceDateTime") or [""] * n):
+                    if form == "8-K" and "2.02" in (items or "") and acc[:10] >= cut:
+                        d, hm = acc[:10], acc[11:16]
+                        if d not in rows or hm < rows[d]: rows[d] = hm      # first 2.02 filing of the day
+            er[t] = sorted(([d, hm] for d, hm in rows.items()), reverse=True)[:24]
+            at[t] = F.STAMP; done += 1
+        except Exception as e:
+            F.warn("SEC submissions history %s failed: %s" % (t, e))
+    F.save("erhist.json", {"fetched_at": F.STAMP, "source": "SEC EDGAR submissions: 8-K filings with Item 2.02, acceptance time (Eastern), last 5 years",
+                           "cols": ["date", "accepted_et"], "er": er, "at": at})
+    F.log("Earnings history: %d refreshed, %d due, %d companies" % (done, len(due), len(er)))
+
+
 if __name__ == "__main__":
     os.makedirs(F.OUT, exist_ok=True)
     try:
         lockups()
     except Exception as e:
-        F.warn("events.py crashed: %s: %s" % (type(e).__name__, e))
+        F.warn("events.py lock-ups crashed: %s: %s" % (type(e).__name__, e))
+    try:
+        earnings_history()
+    except Exception as e:
+        F.warn("events.py earnings history crashed: %s: %s" % (type(e).__name__, e))

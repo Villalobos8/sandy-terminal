@@ -12,7 +12,7 @@ await pg.route("**/*", r => {
   const u = r.request().url();
   const hit = LOCAL.find(f => u.split("?")[0].split("#")[0] === SITE + f);
   if (hit) return r.fulfill({ path: hit, contentType: hit.endsWith(".js") ? "application/javascript" : "text/html" });
-  if (u.includes("raw.githubusercontent.com") && u.includes("/data/events.json") && fs.existsSync("out/events.json")) return r.fulfill({ path: "out/events.json", contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" } });
+  for (const f of ["events.json", "erhist.json"]) if (u.includes("raw.githubusercontent.com") && u.includes("/data/" + f) && fs.existsSync("out/" + f)) return r.fulfill({ path: "out/" + f, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" } });
   return r.continue();
 });
 async function show(hash, page = "panels/evt.html", wait = 90000) {

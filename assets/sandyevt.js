@@ -1,13 +1,13 @@
 // Sandy events: the earnings playbook (EPB) and the earnings radar (ERAD), event edge.
 //
-//   SandyEvt.reports(T, fil, cal)      → report events: SEC 8-K Item 2.02 times, cross-checked with Finnhub's calendar
+//   SandyEvt.reports(fil, cal, today, hist) → report events: SEC 8-K Item 2.02 times, cross-checked with Finnhub's calendar
 //   SandyEvt.playbook(T)              → { reports, opts, sum, next, now, … }: everything EPB draws
 //   SandyEvt.eventImplied(T, next)    → the earnings-only move the options price now for the coming report
 //   SandyEvt.reactionStats(T, fil)    → past reactions only (no option history): what ERAD needs per name
 //
 // Data, and why each one:
 //   Report dates and times: SEC EDGAR 8-K filings with Item 2.02 (results of operations), from the data job (edgar/<T>.json
-//     "er", last 3 years). The acceptance time says before the open (bmo), during the session (dmh) or after the close
+//     "er", the latest, and erhist.json, 5 years with the acceptance time). The acceptance time says before the open (bmo), during the session (dmh) or after the close
 //     (amc). Finnhub's calendar (free plan: the last and the next report only) is used as a second opinion and for the
 //     coming date, which no primary source publishes in a machine-readable form.
 //   Stock prices: Alpaca daily bars from the consolidated tape (feed=sip, free for data older than 15 minutes). Checked on
@@ -91,9 +91,14 @@
   // ---------- Report events ----------
   // fil: edgar/<T>.json (er = [[date, "amc"|"bmo"|"dmh"]…] newest first); cal: Finnhub calendar rows.
   // → [{ date, hour, via: "SEC"|"FINNHUB", fh: agrees?, excluded: reason }…] newest first
-  function reports(fil, cal, today) {
+  // hist: erhist.json's rows for the company ([[date, "HH:MM"]…], 5 years, SEC acceptance time, Eastern)
+  const hourOf = hm => hm >= "16:00" ? "amc" : hm < "10:30" ? "bmo" : "dmh";   // 09:30-10:30: an 8-K filed just after a pre-open release
+  function reports(fil, cal, today, hist) {
     today = today || iso(new Date());
-    const rows = ((fil && fil.er) || []).map(([d, h]) => ({ date: d, hour: h, via: "SEC" }));
+    const by = {};
+    ((fil && fil.er) || []).forEach(([d, h]) => by[d] = { date: d, hour: h, via: "SEC" });
+    (hist || []).forEach(([d, hm]) => by[d] = { date: d, hour: hourOf(hm), hm, via: "SEC" });
+    const rows = Object.values(by);
     const fh = (cal || []).filter(r => r.date && r.epsActual != null && r.date <= today);
     rows.forEach(r => { const m = fh.find(x => Math.abs(dd(x.date, r.date)) <= 3); if (m) { r.fh = { date: m.date, hour: m.hour || "" }; r.fhAgree = m.hour ? sameReaction(m, r) : m.date === r.date; } });
     fh.forEach(m => { if (!rows.some(r => Math.abs(dd(m.date, r.date)) <= 3)) rows.push({ date: m.date, hour: m.hour || "", via: "FINNHUB" }); });
@@ -310,10 +315,12 @@
   const evMove = (ivA, ivB, Ta) => { const ev = (ivA * ivA - ivB * ivB) * Ta; return ev > 0 ? Math.sqrt(2 / Math.PI) * Math.sqrt(ev) * 100 : 0; };
   async function eventImplied(T, next) {
     if (!next) return null;
-    const q = await M.quote(T), react = reactDate(next.date, next.hour);
-    const exps = await M.expirations(T), ea = exps.find(e => e >= react), eb = [...exps].reverse().find(e => e < react && M.yearFrac(e) * 365 >= 2);
+    const q = await M.quote(T);
+    // Unknown time: keep the report day out of both sides (the reaction may be that session or the next)
+    const react = next.hour ? reactDate(next.date, next.hour) : reactDate(next.date, "amc"), before = next.hour ? react : next.date;
+    const exps = await M.expirations(T), ea = exps.find(e => e >= react), eb = [...exps].reverse().find(e => e < before && M.yearFrac(e) * 365 >= 2);
     if (!ea || !q || !q.px) return null;
-    const dA = dd(react, ea), dB = eb ? dd(eb, react) : null;
+    const dA = dd(react, ea), dB = eb ? dd(eb, before) : null;
     if (dA > MAXGAP) return { how: "far", react, exp: ea, dA, why: "the first expiry after the report is " + dA + " days after it: not measurable yet (weekly expiries are usually listed 4 to 6 weeks ahead)" };
     const rows = await M.chain(T, ea), Ta = M.yearFrac(ea);
     const F = M.forward(rows, q.px, Ta, R, 0), ks = [...new Set(rows.map(o => o.k))].sort((a, b) => Math.abs(a - F) - Math.abs(b - F));
@@ -323,15 +330,44 @@
     let out = null;
     if (ok(mid(C)) && ok(mid(P))) out = { v: (mid(C) + mid(P)) / F * 100, straddle: (mid(C) + mid(P)) / F * 100, exp: ea, k: ks[0], px: q.px, F, how: "straddle",
       spr: Math.max(spread(C), spread(P)) * 100, qt: Math.min(C.qt || 0, P.qt || 0) || null, dA, dB };
-    if (eb && dB <= MAXGAP) {
-      const Tb = M.yearFrac(eb), ivA = M.atmIV(rows, q.px, Ta, R, 0), ivB = M.atmIV(await M.chain(T, eb), q.px, Tb, R, 0);
-      if (ok(ivA) && ok(ivB) && ivA > ivB) {
-        const v = evMove(ivA, ivB, Ta), lo = evMove(ivA - .005, ivB + .005, Ta), hi = evMove(ivA + .005, ivB - .005, Ta);
-        out = Object.assign(out || { exp: ea, px: q.px, dA }, { v, lo, hi, eb, ivA, ivB, dB, how: "event" });
+    const ivA = M.atmIV(rows, q.px, Ta, R, 0);
+    if (ok(ivA) && eb && dB <= MAXGAP) {
+      // ordinary vol from the expiry before the report
+      const ivB = M.atmIV(await M.chain(T, eb), q.px, M.yearFrac(eb), R, 0);
+      if (ok(ivB) && ivA > ivB) out = Object.assign(out || { exp: ea, px: q.px, dA }, { v: evMove(ivA, ivB, Ta), lo: evMove(ivA - .005, ivB + .005, Ta), hi: evMove(ivA + .005, ivB - .005, Ta), eb, ivA, ivB, dB, how: "event", base: "before" });
+    } else if (ok(ivA)) {
+      // No expiry just before (a report in the next few sessions): ordinary vol from the forward variance between the
+      // expiry after the report and the next one (≤ 14 days later), which holds no report
+      const ec = exps.find(e => e > ea && dd(ea, e) <= 14);
+      if (ec) {
+        const Tc = M.yearFrac(ec), ivC = M.atmIV(await M.chain(T, ec), q.px, Tc, R, 0);
+        const fwd = ok(ivC) ? (ivC * ivC * Tc - ivA * ivA * Ta) / (Tc - Ta) : null;
+        if (ok(fwd) && fwd > 0) {
+          const s = Math.sqrt(fwd), mv = (a, b) => { const ev = a * a * Ta - b * b * Ta; return ev > 0 ? Math.sqrt(2 / Math.PI) * Math.sqrt(ev) * 100 : 0; };
+          if (ivA > s) out = Object.assign(out || { exp: ea, px: q.px, dA }, { v: mv(ivA, s), lo: mv(ivA - .005, s + .005), hi: mv(ivA + .005, s - .005), ec, ivA, ivB: s, how: "event", base: "after" });
+        }
       }
     }
     if (out) out.react = react;
     return out;
+  }
+
+  // The company's usual release time: the last four reports, when they agree ("pre" = before or during the session)
+  function usualHour(reps) {
+    const last = reps.filter(r => !r.excluded && r.hour).slice(0, 4);
+    if (last.length < 3) return null;
+    const amc = last.filter(r => r.hour === "amc").length;
+    return amc === last.length ? "amc" : amc === 0 ? "bmo" : null;
+  }
+  // Settle the coming report's time: Finnhub's when it agrees with the company's habit; the habit when Finnhub has none,
+  // or contradicts four reports in a row (Finnhub listed JPM, a before-the-open reporter, as after the close on 5 Dec 2026)
+  function settleNext(next, reps) {
+    if (!next) return null;
+    const u = usualHour(reps), fh = next.hour || "";
+    const n = Object.assign({}, next, { fhHour: fh });
+    if (!fh && u) { n.hour = u; n.hourNote = "time not in Finnhub's calendar: the company's usual " + (u === "amc" ? "after-close" : "before-open") + " release assumed"; }
+    else if (fh && u && (fh === "amc") !== (u === "amc")) { n.hour = u; n.hourNote = "Finnhub lists " + fh.toUpperCase() + " but the last four reports were all " + (u === "amc" ? "after the close" : "before or during the session") + ": the company's habit is used; confirm it"; n.conflict = true; }
+    return n;
   }
 
   // Is the coming date in line with the company's own rhythm? Same quarter a year earlier (SEC), ±3 weeks.
@@ -366,22 +402,22 @@
 
   // ---------- Assembly ----------
   async function playbook(T, opt = {}) {
-    const today = iso(new Date()), from = addD(today, -1150);
+    const today = iso(new Date()), from = addD(today, -5 * 365 - 60);
     const D = root.SandyData, F = root.SandyFund;
-    const [fil, calR, earn, px, spy, raw] = await Promise.all([
+    const [fil, calR, earn, px, spy, raw, eh] = await Promise.all([
       D ? D.edgar(T).catch(() => null) : null,
       F ? F.raw("calendar/earnings?symbol=" + T + "&from=" + addD(today, -1100) + "&to=" + addD(today, 120), 6).catch(() => null) : null,
       F ? F.raw("stock/earnings?symbol=" + T, 12).catch(() => null) : null,
-      sip(T, from, "split"), sip("SPY", from, "split"), sip(T, "2024-01-01", "raw")]);
+      sip(T, from, "split"), sip("SPY", from, "split"), sip(T, "2024-01-01", "raw"), D ? D.json("erhist.json", 60).catch(() => null) : null]);
     const cal = (calR && calR.earningsCalendar) || [];
-    const reps = reports(fil, cal, today);
+    const reps = reports(fil, cal, today, eh && eh.er && eh.er[T]);
     reps.forEach(r => { if (!r.excluded) r.rx = timed(px, spy, r); r.eps = epsFor(fil, r.date); });
     const past = reps.filter(r => r.rx || r.date < today);
     consensus(past, earn, cal);
     if (opt.onStage) opt.onStage({ reps: past, fil, cal });
     let optErr = null;
     try { await optionHistory(T, past, raw); } catch (e) { optErr = e; }
-    const next = cal.filter(r => r.epsActual == null && r.date >= today).sort((a, b) => a.date < b.date ? -1 : 1)[0] || null;
+    const next = settleNext(cal.filter(r => r.epsActual == null && r.date >= today).sort((a, b) => a.date < b.date ? -1 : 1)[0] || null, past);
     let now = null, nowErr = null;
     try { now = await eventImplied(T, next); } catch (e) { nowErr = e; }
     const sum = summarize(past);
@@ -389,9 +425,9 @@
   }
 
   // ERAD: reactions only (no option history), for many names
-  async function reactionStats(T, fil, spy) {
-    const today = iso(new Date()), px = await sip(T, addD(today, -1150), "split");
-    const reps = reports(fil, [], today);
+  async function reactionStats(T, fil, spy, hist) {
+    const today = iso(new Date()), px = await sip(T, addD(today, -5 * 365 - 60), "split");
+    const reps = reports(fil, [], today, hist);
     reps.forEach(r => { if (!r.excluded) r.rx = timed(px, spy, r); });
     const live = reps.filter(r => r.rx && !r.excluded && !r.rx.volFlag);
     return { n: live.length, med: median(live.map(r => Math.abs(r.rx.d1))), last4: mean(live.slice(0, 4).map(r => Math.abs(r.rx.d1))),
@@ -399,6 +435,6 @@
   }
 
   root.SandyEvt = { sip, reports, reactionIdx, reaction, volRatio, checkStraddle, straddleIV, binomP, summarize, verdict, eventImplied, cadence, epsFor,
-    consensus, playbook, reactionStats, reactDate, median, mean, optionHistory };
+    consensus, playbook, reactionStats, reactDate, usualHour, settleNext, median, mean, optionHistory };
   if (typeof module !== "undefined") module.exports = root.SandyEvt;
 })(typeof window !== "undefined" ? window : globalThis);

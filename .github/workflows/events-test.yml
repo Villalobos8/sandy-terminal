@@ -19,11 +19,14 @@ jobs:
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}
           EVENTS_FORCE: "1"
           EVENTS_BUDGET: "60"
-          EVENTS_DEBUG: "1"
+          EVENTS_DEBUG: ""
+          ERHIST_BUDGET: "700"
         run: |
-          mkdir -p out
+          mkdir -p out/edgar
+          curl -fsS https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/data/edgar/index.json -o out/edgar/index.json
           python .github/scripts/events.py out
           jq '{fetched_at, search_hits, n: (.lockups|length), seen: (.seen|to_entries|map(.value[0])|group_by(.)|map({(.[0]): length})|add), lockups: [.lockups[] | {ticker, name, priced, date_how, others, early: (.early != null), stages: [.stages[] | "\(.days)d \(.expiry) from \(.from) | \(.quote[-240:])"]}]}' out/events.json
+          jq '{fetched_at, n: (.er|length), JPM: .er.JPM[:6], AAPL: .er.AAPL[:3], few: ([.er|to_entries[]|select((.value|length) < 8)|.key])}' out/erhist.json
       - uses: actions/setup-node@v5
         with: { node-version: "22" }
       - name: Panels on the real site origin, real data
