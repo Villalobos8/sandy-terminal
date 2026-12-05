@@ -292,8 +292,11 @@
   }
 
   // ---------- The coming report: earnings-only implied move ----------
-  // event variance = IV(after)² × T(after) − IV(before)² × T(before) (expiries just before and just after the reaction
-  // day); expected absolute move = √(2/π) × √(event variance). Without an expiry before it: the straddle after, over spot.
+  // Expiries just before (B) and just after (A) the reaction day. Total variance to A = ordinary variance + the report's:
+  //   IV_A² × T_A = σ² × T_A + E, with σ, the ordinary vol, read from B (no report inside it): σ = IV_B.
+  //   → event variance E = (IV_A² − IV_B²) × T_A; expected absolute move = √(2/π) × √E.
+  // (Subtracting only IV_B² × T_B, as a forward variance, would leave the ordinary variance between B and A inside E and
+  // overstate the move when A and B are weeks apart.) Without an expiry before it: the straddle after, over the forward.
   async function eventImplied(T, next) {
     if (!next) return null;
     const q = await M.quote(T), react = reactDate(next.date, next.hour);
@@ -309,8 +312,8 @@
       spr: Math.max(spread(C), spread(P)) * 100, qt: Math.min(C.qt || 0, P.qt || 0) || null };
     if (eb) {
       const Tb = M.yearFrac(eb), ivA = M.atmIV(rows, q.px, Ta, R, 0), ivB = M.atmIV(await M.chain(T, eb), q.px, Tb, R, 0);
-      const ev = ok(ivA) && ok(ivB) ? ivA * ivA * Ta - ivB * ivB * Tb : null;
-      if (ok(ev) && ev > 0) out = Object.assign(out || { exp: ea, px: q.px }, { v: Math.sqrt(2 / Math.PI) * Math.sqrt(ev) * 100, eb, ivA, ivB, how: "event" });
+      const ev = ok(ivA) && ok(ivB) ? (ivA * ivA - ivB * ivB) * Ta : null;
+      if (ok(ev) && ev > 0) out = Object.assign(out || { exp: ea, px: q.px }, { v: Math.sqrt(2 / Math.PI) * Math.sqrt(ev) * 100, eb, ivA, ivB, how: "event", gap: Math.round((Ta - Tb) * 365) });
     }
     if (out) out.react = react;
     return out;

@@ -50,6 +50,7 @@
 <script src="../assets/sandydata.js"></script>
 <script src="../assets/sandyfund.js"></script>
 <script src="../assets/sandymkt.js"></script>
+<script src="../assets/sandyevt.js"></script>
 <script>
 // ERN: every earnings report of the last ~3 years for the tab's security:
 //   reported date and time (SEC 8-K Item 2.02, or Finnhub's calendar), EPS actual vs consensus where Finnhub has it,
@@ -103,10 +104,8 @@ async function load() {
   // EPS: Finnhub (last quarters, with consensus), else SEC quarterly diluted EPS (no consensus)
   const secEps = fil && fil.f && fil.f.EPSDiluted ? (fil.f.EPSDiluted.q || []) : [];
   const reps = Object.values(by).sort((a, b) => a.date < b.date ? 1 : -1).map(r => {
-    const q = (eps || []).filter(x => x.period && x.period < r.date && (new Date(r.date) - new Date(x.period)) / 864e5 < 100).sort((a, b) => a.period < b.period ? 1 : -1)[0];
-    const s = q ? null : secEps.filter(([e]) => e < r.date && (new Date(r.date) - new Date(e)) / 864e5 < 100).sort((a, b) => a[0] < b[0] ? 1 : -1)[0];
-    r.period = q ? q.period : s ? s[0] : null; r.act = q ? q.actual : s ? s[1] : null; r.est = q ? q.estimate : null;
-    r.sur = q && ok(q.estimate) && q.estimate !== 0 ? (q.actual - q.estimate) / Math.abs(q.estimate) * 100 : null;
+    const s = secEps.filter(([e]) => e < r.date && (new Date(r.date) - new Date(e)) / 864e5 < 100).sort((a, b) => a[0] < b[0] ? 1 : -1)[0];
+    r.period = s ? s[0] : null; r.act = s ? s[1] : null; r.est = null; r.sur = null;
     // Move: after the close → next session; before the open or during the day → the report day itself
     const i = px.findIndex(p => p.d >= r.date);
     if (i >= 1) { const a = r.hour === "amc" ? i : i - 1, b = r.hour === "amc" ? i + 1 : i;
@@ -115,6 +114,9 @@ async function load() {
         const sa = spy.find(x => x.d === px[a].d), sb = spy.find(x => x.d === px[b].d); if (sa && sb) r.vsSpy = r.move - (sb.c / sa.c - 1) * 100; } }
     return r;
   }).filter(r => r.date < today || r.move != null);
+  // Finnhub's consensus (last four quarters) matched by order from the calendar's latest actual: its period labels can run
+  // ahead of the report date (NVDA: the quarter reported 17 Nov 2026 is labelled 2026-12-31), so dates can't be compared
+  SandyEvt.consensus(reps, eps, calRows);
   draw(reps, next, null, "LOADING IMPLIED MOVES…");
   // Implied moves: past (historical option bars) and next (live chain)
   let relayNote = null;
@@ -137,7 +139,7 @@ async function load() {
     }
   } catch (e) { relayNote = e instanceof SandyMkt.NotSetUp || /404|SET UP/.test(e.message) ? "relay" : e.message; }
   // Coming report: the earnings-only move, separated from ordinary volatility with the term structure:
-  //   event variance = IV(after)² × T(after) − IV(before)² × T(before), expected move = √(2/π) × √(event variance)
+  //   event variance = (IV(after)² − IV(before)²) × T(after), expected move = √(2/π) × √(event variance)
   // (expiries just before and just after the reaction day). Without an expiry before it, the straddle after is shown.
   let nextImp = null;
   if (next) try {
@@ -151,7 +153,7 @@ async function load() {
       if (eb) {
         const Ta = SandyMkt.yearFrac(ea), Tb = SandyMkt.yearFrac(eb), r = 0.04;
         const ivA = SandyMkt.atmIV(rows, q.px, Ta, r, 0), ivB = SandyMkt.atmIV(await SandyMkt.chain(T, eb), q.px, Tb, r, 0);
-        const ev = ok(ivA) && ok(ivB) ? ivA * ivA * Ta - ivB * ivB * Tb : null;
+        const ev = ok(ivA) && ok(ivB) ? (ivA * ivA - ivB * ivB) * Ta : null;   // ordinary variance from the expiry before, over the whole tenor (see sandyevt.js)
         if (ok(ev) && ev > 0) nextImp = Object.assign(nextImp || {}, { v: Math.sqrt(2 / Math.PI) * Math.sqrt(ev) * 100, exp: ea, eb, ivA, ivB, how: "event", px: q.px, k: ks[0] });
       }
     }
@@ -199,7 +201,7 @@ function draw(reps, next, nextImp, note) {
   h += "</table>";
   if (note === "relay") h += '<div class="note">Past implied moves need one more route in Sandy\'s relay (historical option prices). Paste <b>relay/sandy-relay.js</b> into the Cloudflare Worker and Deploy; the coming report\'s implied move works already.</div>';
   else if (note) h += '<div class="note">' + esc(note) + "</div>";
-  h += '<div class="note">Implied move = at-the-money call + put (first expiry after the report) on the last close before it, over the stock price. EPS consensus from Finnhub covers the last four quarters; older rows show SEC diluted EPS only. Option history starts February 2024.</div>';
+  h += '<div class="note">Implied move = at-the-money call + put (first expiry after the report) on the last close before it, over the stock price. EPS consensus and surprise from Finnhub cover the last four quarters (adjusted EPS); the EPS column shows Finnhub\'s actual where it has one, SEC diluted EPS (GAAP) otherwise. Option history starts February 2024.</div>';
   $("view").innerHTML = h;
   $("status").textContent = note && note !== "relay" ? note : "UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   $("src").innerHTML = "Report dates: " + A("https://www.sec.gov/edgar/search/", "SEC 8-K Item 2.02") + " (data job) and " + A(SandyFund.SOURCE.url, "Finnhub") + " calendar. EPS: Finnhub, SEC XBRL. Prices and options: " +
