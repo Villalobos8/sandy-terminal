@@ -49,6 +49,7 @@ Premium = volume × volume-weighted price × 100. Delta-adjusted dollars = delta
 - **Off-exchange short-sale volume** (FINRA Reg SHO daily file): share of off-exchange volume marked short, last 60 days. It is **not** short interest: most of it is market makers selling short to fill buyers. Around 40–50% is normal; watch changes against the stock's own average.
 - **Fails-to-deliver** (SEC): shares not delivered on settlement date, about three months kept. The panel flags a run of settlement days meeting the Reg SHO threshold-list size test (≥10,000 shares and ≥0.5% of shares outstanding).
 - **Universe ranking**: every covered stock (S&P 500, Nasdaq-100, screen stocks) by short interest % of shares outstanding, days to cover, change, or largest fails. Click a row to open it.
+- **Share counts are checked**: % of shares outstanding is left blank when the SEC cover-page count is more than 15 months old, a placeholder, or covers only one class of a multi-class company (FOX/FOXA, GOOG/GOOGL, BRK, NWS); the ranking also leaves out anything over 100% (ETF creations, not crowding). Each run compares the parsed FINRA file with FINRA's own query API for AAPL and NVDA and warns on any difference.
 - **Not available free**: borrow fee, utilisation, shares available to borrow. Not shown rather than guessed.
 
 ## HDS: 13F holders and crowding
@@ -59,6 +60,7 @@ Every manager with over $100M in US equities files Form 13F-HR each quarter, up 
 - Amendments: a restatement replaces the original; a "new holdings" amendment is added to it.
 - **Same-manager changes**: holders and shares are compared only across managers read in both quarters, so a late or missing filing never shows up as selling. New and closed positions come from the same set.
 - Top holders, biggest buyers and sellers by shares, and a universe ranking of crowding in and out (at least 50 holders).
+- A stock whose holder count moves by more than half among the same managers is flagged and left out of the ranking: that is a CUSIP change (merger, spin-off, new holding company, as XOM in 2026) or a new listing, not trading.
 - While a quarter is still being read (the first run reads about 9,000 filings per quarter over two or three runs), the panel says so.
 
 **Limits.** Quarter-end snapshot, up to 45 days late. Long positions only. Parents and subsidiaries can both report the same shares, so 13F totals can exceed shares outstanding.
