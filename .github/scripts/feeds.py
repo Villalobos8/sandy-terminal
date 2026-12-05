@@ -137,6 +137,7 @@ FRED = {
     "PCEPI":    ("PCE price index", "INFLATION", "M", "yoy"),
     "PCEPILFE": ("Core PCE price index", "INFLATION", "M", "yoy"),
     "T10YIE":   ("10-year breakeven inflation", "INFLATION", "D", "lvl"),
+    "T5YIE":    ("5-year breakeven inflation", "INFLATION", "D", "lvl"),
     "T5YIFR":   ("5y5y forward inflation expectation", "INFLATION", "D", "lvl"),
     "UNRATE":   ("Unemployment rate", "LABOUR", "M", "lvl"),
     "PAYEMS":   ("Nonfarm payrolls (thousands)", "LABOUR", "M", "lvl"),
@@ -145,6 +146,13 @@ FRED = {
     "DFF":      ("Fed funds effective rate", "RATES · MONEY", "D", "lvl"),
     "SOFR":     ("SOFR", "RATES · MONEY", "D", "lvl"),
     "DFII10":   ("10-year TIPS real yield", "RATES · MONEY", "D", "lvl"),
+    "DFII5":    ("5-year TIPS real yield", "RATES · MONEY", "D", "lvl"),
+    "DGS2":     ("2-year Treasury yield", "RATES · MONEY", "D", "lvl"),
+    "DGS10":    ("10-year Treasury yield", "RATES · MONEY", "D", "lvl"),
+    "T10Y2Y":   ("10Y minus 2Y Treasury spread", "RATES · MONEY", "D", "lvl"),
+    "T10Y3M":   ("10Y minus 3M Treasury spread", "RATES · MONEY", "D", "lvl"),
+    "ECBDFR":   ("ECB deposit facility rate", "RATES · MONEY", "D", "lvl"),
+    "NFCICREDIT": ("NFCI credit subindex", "RATES · MONEY", "W", "lvl"),
     "M2SL":     ("M2 money stock", "RATES · MONEY", "M", "yoy"),
     "WALCL":    ("Fed balance sheet, total assets ($M)", "RATES · MONEY", "W", "lvl"),
     "NFCI":     ("Chicago Fed financial conditions (NFCI)", "RATES · MONEY", "W", "lvl"),
@@ -161,7 +169,8 @@ def macro():
     old = load("macro.json") or {}
     out = dict(old)
     changed = False
-    if FRED_KEY and age_h(old.get("fred"), "fetched_at") > 6:
+    missing = set(FRED) - set(((old.get("fred") or {}).get("series") or {}))   # a series just added (or failing) is retried hourly
+    if FRED_KEY and (age_h(old.get("fred"), "fetched_at") > (1 if missing else 6)):
         series, bad = {}, []
         for sid, (lab, grp, fq, tr) in FRED.items():
             try:

@@ -126,6 +126,8 @@ const EXTRAS = [
   { id: "crawl",    title: "NEWS CRAWL",                   src: BASE + "panels/news-ticker.html",          s: [12, 2], bare: true },
   { id: "tv",       title: "TV WALL",                      src: BASE + "panels/tv-wall.html",              s: [6, 10] },
   { id: "calendar", title: "ECO CALENDAR",                 src: BASE + "widgets/calendar.html",             s: [4, 10] },
+  { id: "regime",   title: "REGIME · RISK-ON / RISK-OFF",  src: BASE + "panels/regime.html",               s: [7, 24] },
+  { id: "xasset",   title: "XAST · CROSS-ASSET MONITOR",   src: BASE + "panels/xasset.html",               s: [5, 24] },
   { id: "screener", title: "EQUITY SCREENER",              src: BASE + "widgets/screener.html",             s: [6, 9] },
   { id: "ecomap",   title: "WORLD ECONOMICS",              src: BASE + "widgets/economic-map.html",         s: [6, 9] },
   { id: "world",    title: "WORLD MARKETS SUMMARY",        src: BASE + "widgets/world-market-summary.html", s: [6, 9] },
@@ -209,14 +211,21 @@ const PRESETS = {
     minis: [["TVC:GOLD", "GOLD"], ["TVC:SILVER", "SILVER"], ["TVC:USOIL", "WTI"], ["CAPITALCOM:NATURALGAS", "NAT GAS"], ["CAPITALCOM:COPPER", "COPPER"], ["AMEX:WEAT", "WHEAT"]],
     slots: { earn: ECO_CAL } },
 
-  MACRO: { label: "MACRO", lead: "FOREXCOM:SPXUSD", tech: "AMEX:SPY", side: ["CAPITALCOM:DXY", "DXY"],
-    groups: [
-      { name: "INDICES", syms: [["FOREXCOM:SPXUSD", "S&P 500"], ["FOREXCOM:NSXUSD", "Nasdaq 100"], ["FOREXCOM:DJI", "Dow 30"], ["CAPITALCOM:EU50", "Euro Stoxx 50"],
-                                ["XETR:DAX", "DAX"], ["EURONEXT:PX1", "CAC 40"], ["FOREXCOM:UKXGBP", "FTSE 100"], ["FOREXCOM:JPXJPY", "Japan 225"]] },
-      { name: "RATES", syms: [["FRED:DGS2", "US 2Y yield"], ["FRED:DGS10", "US 10Y yield"], ["FRED:DGS30", "US 30Y yield"], ["NASDAQ:IEF", "7-10Y Treasury ETF"], ["NASDAQ:TLT", "20Y+ Treasury ETF"]] },
-      { name: "RISK", syms: [["CAPITALCOM:VIX", "VIX"], ["CAPITALCOM:DXY", "Dollar index"], ["TVC:GOLD", "Gold"], ["TVC:USOIL", "WTI"], ["BITSTAMP:BTCUSD", "Bitcoin"]] }],
-    minis: [["CAPITALCOM:VIX", "VIX"], ["CAPITALCOM:DXY", "DXY"], ["FRED:DGS10", "US 10Y", "12M"], ["TVC:GOLD", "GOLD"], ["TVC:USOIL", "WTI"], ["FX_IDC:EURUSD", "EUR/USD"]],
-    slots: { earn: ECO_CAL } },
+  // MACRO: the top of the top-down chain. Regime read (curve, real rates, breakevens, dollar, oil, credit, conditions),
+  // cross-asset moves, the economic calendar (actual vs consensus) and US/world statistics. lv: layout version, so a
+  // MACRO layout saved before this screen was rebuilt starts fresh once.
+  MACRO: { label: "MACRO", lead: "FOREXCOM:SPXUSD", noTop: true, lv: 2, panels: L => {
+    const x = L && L.s ? { s: L.s, lb: L.lb || L.tk } : { s: "FOREXCOM:SPXUSD", lb: "SPX" };
+    return [
+      { id: "regime", title: "REGIME · RISK-ON / RISK-OFF", src: BASE + "panels/regime.html", d: [0, 0, 7, 24] },
+      { id: "xasset", title: "XAST · CROSS-ASSET MONITOR", src: BASE + "panels/xasset.html", d: [7, 0, 5, 24] },
+      { id: "calendar", title: "ECO CALENDAR · ACTUAL vs CONSENSUS", src: W("events", { importanceFilter: "0,1", countryFilter: "us,eu,de,fr,gb,jp,cn" }), d: [0, 24, 5, 14] },
+      { id: "ecst",  title: "ECST · ECONOMIC STATISTICS", src: BASE + "panels/macro.html#f=ECST", d: [5, 24, 4, 14] },
+      { id: "m10y",  title: "US 10Y", src: mini("FRED:DGS10", "12M"), d: [9, 24, 3, 7] },
+      { id: "mdxy",  title: "DXY", src: mini("CAPITALCOM:DXY", "12M"), d: [9, 31, 3, 7] },
+      { id: "chart", title: "CHART <" + x.lb + ">", src: chart(x.s), d: [0, 38, 7, 16] },
+      { id: "news",  title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [7, 38, 5, 16] }
+    ]; } },
 
   FX: { label: "FX", lead: "FX_IDC:EURUSD", tech: "FX:EURUSD", side: ["CAPITALCOM:DXY", "DXY"],
     groups: [
@@ -434,7 +443,9 @@ function loadLayout() {
   PANELS = panelsFor(tab());
   BY_ID = Object.fromEntries(PANELS.map(p => [p.id, p]));
   grid.removeAll();
-  const saved = ls.get(layoutKey());
+  let saved = ls.get(layoutKey());
+  const P = PRESETS[tab().base], lvKey = "mt-lv:" + cur;
+  if (P && P.lv && ls.get(lvKey) !== P.lv) { saved = null; ls.set(lvKey, P.lv); }   // the screen was rebuilt: start from its new default once
   grid.batchUpdate();
   if (Array.isArray(saved) && saved.length) saved.forEach(n => addPanel(n.id, { x: n.x, y: n.y, w: n.w, h: n.h }));
   else PANELS.filter(p => p.d).forEach(p => addPanel(p.id));
@@ -735,7 +746,8 @@ SymSearch.attach(document.getElementById("cmd"), {
 const symFind = (q, f) => SymSearch.search(q, 5, f);
 // Functions that open a panel the terminal already has
 const FN_OPEN = { HELP: "help", FL: "help", WM: "world", EQS: "screener", IMAP: "heatmap", FXC: "fx", TOP: "news", N: "news",
-  ECO: "calendar", EVTS: "earn", BTV: "tv", POLY: "poly", PIZZA: "pizza", GLOBE: "globe", WATCH: "watch" };
+  ECO: "calendar", EVTS: "earn", BTV: "tv", POLY: "poly", PIZZA: "pizza", GLOBE: "globe", WATCH: "watch",
+  REGIME: "regime", XAST: "xasset" };
 // Functions that build their own panel. Their panel id carries everything needed to rebuild them from a saved layout:
 // fn|CODE  or  fn|CODE|TRADINGVIEW-SYMBOL|LABEL
 const WEI_GROUPS = [

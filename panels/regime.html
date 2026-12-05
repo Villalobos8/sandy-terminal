@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Macro regime</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .read { display:flex; align-items:center; gap:10px; padding:6px 8px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .badge { font-weight:700; padding:3px 10px; letter-spacing:2px; color:#000; }
+  .badge.on { background:var(--up); } .badge.off { background:var(--dn); } .badge.mid { background:var(--amber); }
+  .meter { display:flex; gap:2px; }
+  .meter i { width:10px; height:10px; background:#222; display:block; }
+  .meter i.p { background:var(--up); } .meter i.n { background:var(--dn); } .meter i.z { background:#555; }
+  .why { color:var(--dim); font-size:var(--fs-ui); line-height:1.4; flex:1; min-width:200px; }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 8px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  td.s { text-align:center; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .amb { color:var(--amber); }
+  .two { display:grid; grid-template-columns:minmax(260px, 3fr) minmax(180px, 2fr); border-top:1px solid var(--line); }
+  .two > div { border-right:1px solid var(--rule); min-width:0; }
+  .cb td { padding:3px 8px; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui);
+    line-height:1.5; display:none; z-index:5; max-width:340px; white-space:normal; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg { vertical-align:middle; display:block; }
+  [data-tip] { cursor:help; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">REGIME</span>
+  <span id="name">MACRO RISK-ON / RISK-OFF</span>
+  <span id="status">LOADING…</span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandydata.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script>
+// REGIME: one screen for the macro backdrop: yield curve, real rates, breakevens, dollar, oil, credit and financial
+// conditions, each scored +1 (risk-on), 0 or −1 (risk-off) by a fixed, written-down rule; the sum gives the read.
+// Data: FRED series from the data job (rates.json hourly, macro.json every 6 hours: FRED's daily series update once a
+// day, after the US close) and two ETF price series from Alpaca through Sandy's relay (SPY trend, HYG against IEF).
+// The page re-reads everything every 15 minutes.
+const $ = id => document.getElementById(id);
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toFixed(d) : "—";
+const sgn = (n, d = 2, u = "") => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(d) + u : "—";
+const cls = n => !ok(n) || n === 0 ? "" : n > 0 ? "up" : "dn";
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+
+// Central bank decision days (announcement day). Sources: federalreserve.gov FOMC calendar (2027 schedule revised
+// 12 Nov 2026: the 26-27 Oct 2027 meeting is a strategy review, no decision) and ecb.europa.eu Governing Council calendar.
+const FOMC = ["2026-12-09", "2027-01-27", "2027-03-17", "2027-04-28", "2027-06-09", "2027-07-28", "2027-09-15", "2027-11-17", "2028-01-26"];
+const ECB  = ["2026-12-17", "2027-02-04", "2027-03-18", "2027-04-29", "2027-06-10", "2027-07-22", "2027-09-09", "2027-10-28", "2027-12-16"];
+
+// obs = [[date, value]…] oldest first. Value on or before a date N calendar days back from the last observation.
+const back = (obs, days) => {
+  if (!obs || !obs.length) return null;
+  const cut = new Date(new Date(obs[obs.length - 1][0]).getTime() - days * 864e5).toISOString().slice(0, 10);
+  for (let i = obs.length - 1; i >= 0; i--) if (obs[i][0] <= cut) return obs[i][1];
+  return null;
+};
+const last = obs => obs && obs.length ? obs[obs.length - 1][1] : null;
+const lastD = obs => obs && obs.length ? obs[obs.length - 1][0] : null;
+
+function spark(obs, w = 90, h = 18, zero = false) {
+  if (!obs || obs.length < 2) return '<span class="dim">—</span>';
+  const v = obs.map(o => o[1]);
+  let lo = Math.min(...v), hi = Math.max(...v);
+  if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  const r = hi - lo || 1, X = i => (i / (v.length - 1)) * (w - 2) + 1, Y = x => h - 2 - ((x - lo) / r) * (h - 4);
+  const col = v[v.length - 1] >= v[0] ? "var(--up)" : "var(--dn)";
+  const z = zero && lo < 0 && hi > 0 ? '<line x1="0" x2="' + w + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="#444" stroke-dasharray="2 2"/>' : "";
+  return '<svg width="' + w + '" height="' + h + '">' + z + '<polyline fill="none" stroke="' + col + '" stroke-width="1.2" points="' +
+    v.map((x, i) => X(i).toFixed(1) + "," + Y(x).toFixed(1)).join(" ") + '"/></svg>';
+}
+const tail = (obs, days) => { if (!obs || !obs.length) return obs; const c = new Date(new Date(lastD(obs)).getTime() - days * 864e5).toISOString().slice(0, 10); return obs.filter(o => o[0] >= c); };
+
+// Each signal: value shown, change columns, and a rule → { s: +1 | 0 | −1, why }.
+// kind "lvl": changes in the series' own unit (percentage points for rates); "pct": % changes.
+const SIGNALS = [
+  { id: "T10Y3M", n: "YIELD CURVE 10Y − 3M", g: "RATES", u: "pp", kind: "lvl", zero: true,
+    rule: (v) => v < 0 ? [-1, "inverted: short rates above long rates, the classic late-cycle warning"]
+               : v > 0.5 ? [1, "positively sloped (above +0.50pp): normal expansion shape"] : [0, "flat (0 to +0.50pp)"],
+    def: "10-year minus 3-month Treasury yield. Below 0 (inverted): −1. Above +0.50pp: +1. Between: 0." },
+  { id: "DFII10", n: "10Y REAL YIELD (TIPS)", g: "RATES", u: "%", kind: "lvl",
+    rule: (v, d1m) => d1m > 0.25 ? [-1, "real yields up more than 25bp in a month: financial conditions tightening"]
+                    : d1m < -0.25 ? [1, "real yields down more than 25bp in a month: easing"] : [0, "real yields stable over the month"],
+    def: "10-year TIPS yield. Up more than 25bp over one month: −1. Down more than 25bp: +1. Otherwise 0." },
+  { id: "T5YIE", n: "5Y BREAKEVEN INFLATION", g: "INFLATION", u: "%", kind: "lvl",
+    rule: v => v > 2.75 ? [-1, "above 2.75%: markets price an inflation problem"] : v < 1.75 ? [-1, "below 1.75%: markets price a deflation scare"]
+             : [1, "between 1.75% and 2.75%: inflation expectations anchored"],
+    def: "5-year nominal minus TIPS yield. Between 1.75% and 2.75%: +1 (anchored). Outside: −1." },
+  { id: "DTWEXBGS", n: "BROAD DOLLAR (TRADE-WEIGHTED)", g: "FX · COMMODITIES", u: "", kind: "pct",
+    rule: (v, d1m) => d1m > 2 ? [-1, "dollar up more than 2% in a month: global liquidity tightening"]
+                    : d1m < -2 ? [1, "dollar down more than 2% in a month: easier global liquidity"] : [0, "dollar range-bound over the month"],
+    def: "Fed broad trade-weighted dollar index. Up more than 2% over one month: −1. Down more than 2%: +1. Otherwise 0." },
+  { id: "DCOILWTICO", n: "WTI CRUDE ($/BBL)", g: "FX · COMMODITIES", u: "", kind: "pct",
+    rule: (v, d1m) => d1m > 15 ? [-1, "oil up more than 15% in a month: supply shock risk"]
+                    : d1m < -20 ? [-1, "oil down more than 20% in a month: demand scare"] : [0, "no oil shock"],
+    def: "WTI spot. Up more than 15% over one month (supply shock) or down more than 20% (demand scare): −1. Otherwise 0." },
+  { id: "NFCI", n: "FINANCIAL CONDITIONS (NFCI)", g: "CREDIT · CONDITIONS", u: "", kind: "lvl", zero: true,
+    rule: v => v > 0 ? [-1, "tighter than average (NFCI above 0)"] : v < -0.3 ? [1, "looser than average (NFCI below −0.30)"] : [0, "close to average"],
+    def: "Chicago Fed National Financial Conditions Index (0 = average, positive = tighter). Above 0: −1. Below −0.30: +1. Otherwise 0." },
+  { id: "NFCICREDIT", n: "CREDIT CONDITIONS (NFCI CREDIT)", g: "CREDIT · CONDITIONS", u: "", kind: "lvl", zero: true,
+    rule: v => v > 0 ? [-1, "credit tighter than average"] : v < -0.3 ? [1, "credit looser than average"] : [0, "credit close to average"],
+    def: "NFCI credit subindex (credit spreads, lending standards). Above 0: −1. Below −0.30: +1. Otherwise 0." },
+  { id: "HYIEF", n: "HY BONDS vs TREASURIES (HYG / IEF)", g: "CREDIT · CONDITIONS", u: "", kind: "pct", live: true,
+    rule: (v, d1m) => d1m > 0.5 ? [1, "high yield beat Treasuries by more than 0.5% over the month: spreads tightening"]
+                    : d1m < -1 ? [-1, "high yield lagged Treasuries by more than 1%: spreads widening"] : [0, "high yield in line with Treasuries"],
+    def: "Price ratio of the HYG high-yield ETF to the IEF 7-10Y Treasury ETF: a market-priced stand-in for high-yield spreads (ICE BofA spread series are copyrighted and not republished here). Ratio up more than 0.5% over one month: +1. Down more than 1%: −1. Otherwise 0." },
+  { id: "SPY200", n: "S&P 500 TREND (SPY vs 200-DAY)", g: "EQUITY TREND", u: "%", chg: "pp", kind: "lvl", live: true, zero: true,
+    rule: v => v > 0 ? [1, "SPY above its 200-day average: equity uptrend"] : [-1, "SPY below its 200-day average: equity downtrend"],
+    def: "SPY close against its 200-day simple moving average, in %. Above: +1. Below: −1." }
+];
+
+async function liveSeries() {
+  const out = {};
+  try {
+    const [spy, hyg, ief] = await Promise.all(["SPY", "HYG", "IEF"].map(t => SandyMkt.history(t, 420)));
+    if (spy.length > 200) {
+      const s = spy.map((b, i) => i < 199 ? null : [b.d, (b.c / (spy.slice(i - 199, i + 1).reduce((a, x) => a + x.c, 0) / 200) - 1) * 100]).filter(Boolean);
+      out.SPY200 = s;
+    }
+    const m = Object.fromEntries(ief.map(b => [b.d, b.c]));
+    out.HYIEF = hyg.filter(b => m[b.d]).map(b => [b.d, b.c / m[b.d] * 100]);
+  } catch (e) { out.err = e.message; }
+  return out;
+}
+
+function curveSvg(rates) {
+  const T = [["DGS1MO", "1M", 1 / 12], ["DGS3MO", "3M", .25], ["DGS6MO", "6M", .5], ["DGS1", "1Y", 1], ["DGS2", "2Y", 2], ["DGS3", "3Y", 3],
+             ["DGS5", "5Y", 5], ["DGS7", "7Y", 7], ["DGS10", "10Y", 10], ["DGS20", "20Y", 20], ["DGS30", "30Y", 30]];
+  const S = (rates && rates.series) || {};
+  const pts = T.filter(t => S[t[0]] && S[t[0]].length).map(t => ({ lb: t[1], x: t[2], now: S[t[0]][0].v, wk: S[t[0]][S[t[0]].length - 1].v,
+    d: S[t[0]][0].d, d0: S[t[0]][S[t[0]].length - 1].d }));
+  if (pts.length < 3) return '<div class="grp">YIELD CURVE</div><div class="dim" style="padding:6px 8px">Curve not available yet (rates.json).</div>';
+  const W = 330, H = 120, L = 28, R = 6, Tp = 8, B = 16;
+  const xs = x => L + (Math.sqrt(x) - Math.sqrt(1 / 12)) / (Math.sqrt(30) - Math.sqrt(1 / 12)) * (W - L - R);   // square-root maturity axis
+  const all = pts.flatMap(p => [p.now, p.wk]);
+  const lo = Math.floor(Math.min(...all) * 4) / 4 - 0.05, hi = Math.ceil(Math.max(...all) * 4) / 4 + 0.05;
+  const ys = v => Tp + (hi - v) / (hi - lo) * (H - Tp - B);
+  const line = (k, col, dash) => '<polyline fill="none" stroke="' + col + '" stroke-width="1.5"' + (dash ? ' stroke-dasharray="3 3"' : "") + ' points="' +
+    pts.map(p => xs(p.x).toFixed(1) + "," + ys(p[k]).toFixed(1)).join(" ") + '"/>';
+  let g = "";
+  for (let v = Math.ceil(lo * 4) / 4; v <= hi; v += 0.25)
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + ys(v) + '" y2="' + ys(v) + '" stroke="#1f1f1f"/><text x="' + (L - 3) + '" y="' + (ys(v) + 3) +
+         '" fill="#8a8a8a" font-size="9" text-anchor="end">' + v.toFixed(2) + "</text>";
+  pts.forEach(p => g += '<text x="' + xs(p.x) + '" y="' + (H - 4) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + p.lb + "</text>");
+  const dots = pts.map(p => '<circle cx="' + xs(p.x) + '" cy="' + ys(p.now) + '" r="2.2" fill="#ff9f1c" data-tip="<b>' + p.lb + "</b> " + p.now.toFixed(2) +
+    "% on " + p.d + "<br>" + p.wk.toFixed(2) + "% on " + p.d0 + " (" + sgn((p.now - p.wk) * 100, 0, "bp") + ')"/>').join("");
+  const s2 = S.DGS2 && S.DGS10 ? (S.DGS10[0].v - S.DGS2[0].v) * 100 : null, s3 = S.DGS3MO && S.DGS10 ? (S.DGS10[0].v - S.DGS3MO[0].v) * 100 : null;
+  return '<div class="grp">US TREASURY CURVE · ' + esc(pts[0].d) + ' <span class="dim">(solid) vs ' + esc(pts[0].d0) + ' (dashed)</span></div>' +
+    '<svg viewBox="0 0 ' + W + " " + H + '" width="100%" preserveAspectRatio="xMidYMid meet" style="max-height:170px">' + g +
+    line("wk", "#666", true) + line("now", "#ff9f1c") + dots + "</svg>" +
+    '<table><tr><td class="l dim">2s10s</td><td class="' + cls(s2) + '">' + sgn(s2, 0, "bp") + '</td><td class="l dim">3m10y</td><td class="' + cls(s3) + '">' + sgn(s3, 0, "bp") +
+    '</td><td class="l dim">FED FUNDS</td><td>' + (S.DFF && S.DFF[0] ? S.DFF[0].v.toFixed(2) + "%" : "—") + "</td></tr></table>";
+}
+
+function banks(fred) {
+  const today = new Date().toISOString().slice(0, 10);
+  const nx = list => list.find(d => d >= today);
+  const days = d => Math.round((new Date(d + "T12:00:00Z") - new Date(today + "T12:00:00Z")) / 864e5);
+  const fmt = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
+  const row = (n, d, rate) => '<tr><td class="l amb">' + n + '</td><td class="l">' + (d ? fmt(d) : "—") + "</td><td>" +
+    (d ? (days(d) === 0 ? '<span class="amb">TODAY</span>' : "in " + days(d) + "d") : "") + '</td><td class="dim">' + rate + "</td></tr>";
+  const dff = fred.DFF && last(fred.DFF.obs), dfr = fred.ECBDFR && last(fred.ECBDFR.obs);
+  return '<div class="grp">NEXT RATE DECISIONS</div><table class="cb">' +
+    row("FOMC", nx(FOMC), ok(dff) ? "EFFR " + dff.toFixed(2) + "%" : "") +
+    row("ECB", nx(ECB), ok(dfr) ? "DFR " + dfr.toFixed(2) + "%" : "") + "</table>" +
+    '<div class="dim" style="padding:3px 8px;font-size:var(--fs-ui);line-height:1.4">Data releases with consensus, actual and prior: ECO CALENDAR panel.</div>';
+}
+
+async function render() {
+  $("status").textContent = "LOADING…";
+  let macro, rates;
+  try { [macro, rates] = await Promise.all([SandyData.json("macro.json", 15), SandyData.json("rates.json", 15)]); }
+  catch (e) { $("status").textContent = e.message; return; }
+  const fred = (macro && macro.fred && macro.fred.series) || {};
+  const live = await liveSeries();
+  let score = 0, n = 0, rows = "", grp = "";
+  for (const S of SIGNALS) {
+    const obs = S.live ? live[S.id] : fred[S.id] && fred[S.id].obs;
+    if (S.g !== grp) { grp = S.g; rows += '<tr><td colspan="6" class="l grp">' + grp + "</td></tr>"; }
+    const v = last(obs);
+    const ch = days => { const b = back(obs, days); return ok(v) && ok(b) ? (S.kind === "pct" ? (v / b - 1) * 100 : v - b) : null; };
+    const d1w = ch(7), d1m = ch(30);
+    let s = null, why = "";
+    if (ok(v)) { [s, why] = S.rule(v, d1m); n++; score += s; }
+    else why = S.live ? "price data unavailable" + (live.err ? ": " + live.err : "") : "waiting for the data job to fetch this FRED series";
+    const fmtC = x => S.kind === "pct" ? sgn(x, 1, "%") : S.chg === "pp" ? sgn(x, 1, "pp") : S.u === "%" || S.u === "pp" ? sgn(x * 100, 0, "bp") : sgn(x, 2);
+    const shown = num(v, 2) + (ok(v) && S.u === "%" ? "%" : ok(v) && S.u === "pp" ? "pp" : "");
+    const sTxt = s == null ? '<span class="dim">n/a</span>' : s > 0 ? '<span class="up">ON +1</span>' : s < 0 ? '<span class="dn">OFF −1</span>' : '<span class="dim">0</span>';
+    rows += '<tr><td class="l" data-tip="<b>' + esc(S.n) + "</b><br>" + esc(S.def) + (S.live ? "" : "<br>FRED " + S.id + (obs ? ", last " + lastD(obs) : "")) + '">' + esc(S.n) + "</td>" +
+      "<td>" + shown + '</td><td class="' + cls(d1w) + '">' + fmtC(d1w) + '</td><td class="' + cls(d1m) + '">' +
+      fmtC(d1m) + "</td><td>" + spark(tail(obs, 180), 90, 18, S.zero) + '</td><td class="s" data-tip="' + esc(why) + '">' + sTxt + "</td></tr>";
+  }
+  const read = score >= 2 ? ["RISK-ON", "on"] : score <= -2 ? ["RISK-OFF", "off"] : ["NEUTRAL", "mid"];
+  const meter = SIGNALS.map(S => { const obs = S.live ? live[S.id] : fred[S.id] && fred[S.id].obs, v = last(obs); if (!ok(v)) return "<i></i>";
+    const b = back(obs, 30), d1m = ok(b) ? (S.kind === "pct" ? (v / b - 1) * 100 : v - b) : null, s = S.rule(v, d1m)[0];
+    return '<i class="' + (s > 0 ? "p" : s < 0 ? "n" : "z") + '" data-tip="<b>' + esc(S.n) + "</b> " + (s > 0 ? "+1" : s < 0 ? "−1" : "0") + '"></i>'; }).join("");
+  $("view").innerHTML =
+    '<div class="read"><span class="badge ' + read[1] + '">' + read[0] + '</span><span class="amb">SCORE ' + sgn(score, 0) + " / " + n + '</span><span class="meter">' + meter +
+    '</span><span class="why">Sum of ' + n + " signals, each +1 risk-on, 0 or −1 risk-off. +2 or more: RISK-ON. −2 or less: RISK-OFF. Hover a row for its rule.</span></div>" +
+    '<table><tr><th class="l">SIGNAL</th><th>LAST</th><th>1W</th><th>1M</th><th>6M</th><th>READ</th></tr>' + rows + "</table>" +
+    '<div class="two"><div>' + curveSvg(rates) + "</div><div>" + banks(fred) + "</div></div>";
+  const t = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  $("status").textContent = "UPDATED " + t + " · NEXT IN 15 MIN";
+  $("src").innerHTML = "Rates, breakevens, dollar, oil, NFCI: " + A("https://fred.stlouisfed.org/", "FRED, Federal Reserve Bank of St. Louis") +
+    " (data job: curve hourly, other series every 6h; FRED daily series post once a day after the US close" +
+    (macro && macro.fred ? ", fetched " + esc(macro.fred.fetched_at.slice(0, 16).replace("T", " ")) + " UTC" : "") + "). SPY, HYG, IEF: " +
+    A(SandyMkt.SOURCE.url, "Alpaca") + " IEX daily bars. Rate decisions: " + A("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", "Fed") + ", " +
+    A("https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html", "ECB") + ". Rules are Sandy's own, not a forecast.";
+}
+render();
+setInterval(render, 15 * 60e3);
+</script>
+</body>
+</html>

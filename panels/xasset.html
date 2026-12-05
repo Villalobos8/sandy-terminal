@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Cross-asset monitor</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 6px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  td.grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); text-align:left; }
+  td.tk { color:var(--dim); font-size:var(--fs-ui); }
+  .go { cursor:pointer; } .go:hover td.l { color:var(--amber); text-decoration:underline; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  svg { vertical-align:middle; display:block; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">XAST</span>
+  <span id="name">CROSS-ASSET MONITOR</span>
+  <span id="status">LOADING…</span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandydata.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script>
+// Cross-asset monitor: equities, bonds, FX, commodities and crypto with last, 1D, 1W, 1M and YTD moves.
+//   stk  US-listed ETFs: Alpaca daily bars (IEX) + latest trade through Sandy's relay, refreshed every 2 minutes
+//   y    Treasury yields: FRED (data job: macro.json history + rates.json, hourly); moves in basis points
+//   fx   ECB reference rates via Frankfurter (one fix a day, about 16:00 CET)
+//   cry  Alpaca crypto bars and latest trades (public, no key), refreshed every 2 minutes
+// A click on an ETF row opens its chart in the terminal (GP).
+const $ = id => document.getElementById(id);
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const sgn = (n, d = 2, u = "") => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(d) + u : "—";
+const cls = n => !ok(n) || Math.abs(n) < 1e-9 ? "" : n > 0 ? "up" : "dn";
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+$("view").addEventListener("click", e => { const g = e.target.closest("[data-cmd]"); if (g) runInTerminal(g.dataset.cmd); });
+
+const GROUPS = [
+  ["EQUITIES", [["stk", "SPY", "S&P 500"], ["stk", "QQQ", "Nasdaq 100"], ["stk", "IWM", "Russell 2000"], ["stk", "EZU", "Eurozone"],
+                ["stk", "EWJ", "Japan"], ["stk", "EEM", "Emerging markets"], ["stk", "FXI", "China large caps"]]],
+  ["BONDS", [["y", "DGS2", "US 2Y yield"], ["y", "DGS10", "US 10Y yield"], ["stk", "TLT", "Treasuries 20Y+"], ["stk", "IEF", "Treasuries 7-10Y"],
+             ["stk", "LQD", "IG corporate"], ["stk", "HYG", "High yield"], ["stk", "EMB", "EM sovereign $"]]],
+  ["FX", [["fx", "EURUSD", "EUR/USD"], ["fx", "USDJPY", "USD/JPY"], ["fx", "GBPUSD", "GBP/USD"], ["fx", "USDCHF", "USD/CHF"],
+          ["fx", "USDCNY", "USD/CNY"], ["fx", "AUDUSD", "AUD/USD"], ["stk", "UUP", "Dollar bullish ETF"]]],
+  ["COMMODITIES", [["stk", "GLD", "Gold"], ["stk", "SLV", "Silver"], ["stk", "USO", "WTI oil"], ["stk", "BNO", "Brent oil"],
+                   ["stk", "UNG", "Natural gas"], ["stk", "CPER", "Copper"], ["stk", "DBA", "Agriculture"]]],
+  ["CRYPTO", [["cry", "BTC/USD", "Bitcoin"], ["cry", "ETH/USD", "Ether"], ["cry", "SOL/USD", "Solana"]]]
+];
+const yStart = () => (new Date().getUTCFullYear() - 1) + "-11-15";   // enough history for YTD (last close of the previous year)
+const iso = d => d.toISOString().slice(0, 10);
+
+// ---------- loaders: each returns { obs: [[date, close]…] oldest first, px, d1 (1-day move or null), t (as-of) } ----------
+async function stk(t) {
+  const [h, q] = await Promise.all([SandyMkt.history(t, 420), SandyMkt.quote(t).catch(() => null)]);
+  const obs = h.map(b => [b.d, b.c]);
+  if (q && q.px && obs.length) {
+    const lastD = obs[obs.length - 1][0];
+    if (q.t && q.t > lastD) obs.push([q.t, q.px]); else obs[obs.length - 1] = [lastD, q.px];
+  }
+  return { obs, d1: q && ok(q.pct) ? q.pct : null, t: q && q.t };
+}
+let cryCache = null;
+async function cryptoAll(syms) {
+  const B = "https://data.alpaca.markets/v1beta3/crypto/us/";
+  const qs = "symbols=" + encodeURIComponent(syms.join(","));
+  const [bars, trades] = await Promise.all([
+    fetch(B + "bars?" + qs + "&timeframe=1Day&limit=10000&start=" + yStart()).then(r => r.ok ? r.json() : Promise.reject(new Error("CRYPTO " + r.status))),
+    fetch(B + "latest/trades?" + qs).then(r => r.ok ? r.json() : null).catch(() => null)]);
+  const out = {};
+  for (const s of syms) {
+    const obs = ((bars.bars || {})[s] || []).map(b => [String(b.t).slice(0, 10), +b.c]);
+    const tr = trades && trades.trades && trades.trades[s];
+    if (tr && obs.length) { const d = String(tr.t).slice(0, 10); if (d > obs[obs.length - 1][0]) obs.push([d, +tr.p]); else obs[obs.length - 1][1] = +tr.p; }
+    out[s] = { obs, t: tr ? String(tr.t).slice(0, 16).replace("T", " ") + " UTC" : null };
+  }
+  return out;
+}
+let fxCache = null, fxAt = 0;
+async function fxAll() {
+  if (fxCache && Date.now() - fxAt < 30 * 60e3) return fxCache;
+  const r = await fetch("https://api.frankfurter.dev/v1/" + yStart() + "..?base=USD&symbols=EUR,JPY,GBP,CHF,CNY,AUD");
+  if (!r.ok) throw new Error("FX " + r.status);
+  const j = await r.json(), days = Object.keys(j.rates || {}).sort();
+  const pair = { EURUSD: x => 1 / x.EUR, USDJPY: x => x.JPY, GBPUSD: x => 1 / x.GBP, USDCHF: x => x.CHF, USDCNY: x => x.CNY, AUDUSD: x => 1 / x.AUD };
+  fxCache = Object.fromEntries(Object.entries(pair).map(([k, f]) => [k, { obs: days.map(d => [d, f(j.rates[d])]).filter(o => ok(o[1])), t: days[days.length - 1] + " ECB" }]));
+  fxAt = Date.now();
+  return fxCache;
+}
+async function yields() {
+  const [m, r] = await Promise.all([SandyData.json("macro.json", 15).catch(() => null), SandyData.json("rates.json", 15).catch(() => null)]);
+  const out = {};
+  for (const id of ["DGS2", "DGS10"]) {
+    const hist = ((((m || {}).fred || {}).series || {})[id] || {}).obs || [];
+    const recent = (((r || {}).series || {})[id] || []).map(o => [o.d, o.v]).reverse();
+    const by = Object.fromEntries(hist.concat(recent));
+    const obs = Object.keys(by).sort().map(d => [d, by[d]]);
+    out[id] = { obs, t: obs.length ? obs[obs.length - 1][0] : null, partial: !hist.length };
+  }
+  return out;
+}
+
+// ---------- moves ----------
+const at = (obs, cut) => { for (let i = obs.length - 1; i >= 0; i--) if (obs[i][0] <= cut) return obs[i][1]; return null; };
+function moves(o, bp) {
+  const obs = o.obs || [];
+  if (!obs.length) return null;
+  const [dl, v] = obs[obs.length - 1], prev = obs.length > 1 ? obs[obs.length - 2][1] : null;
+  const ago = n => at(obs, iso(new Date(new Date(dl).getTime() - n * 864e5)));
+  const ytd0 = at(obs, (+dl.slice(0, 4) - 1) + "-12-31");
+  const ch = b => ok(b) && ok(v) ? (bp ? (v - b) * 100 : (v / b - 1) * 100) : null;
+  return { v, d1: o.d1 != null && !bp ? o.d1 : ch(prev), w1: ch(ago(7)), m1: ch(ago(30)), ytd: ch(ytd0), spark: obs.filter(x => x[0] >= iso(new Date(new Date(dl).getTime() - 92 * 864e5))) };
+}
+function spark(obs, w = 70, h = 14) {
+  if (!obs || obs.length < 2) return "";
+  const v = obs.map(o => o[1]), lo = Math.min(...v), hi = Math.max(...v), r = hi - lo || 1;
+  const col = v[v.length - 1] >= v[0] ? "var(--up)" : "var(--dn)";
+  return '<svg width="' + w + '" height="' + h + '"><polyline fill="none" stroke="' + col + '" stroke-width="1.1" points="' +
+    v.map((x, i) => ((i / (v.length - 1)) * (w - 2) + 1).toFixed(1) + "," + (h - 1.5 - ((x - lo) / r) * (h - 3)).toFixed(1)).join(" ") + '"/></svg>';
+}
+const fmtV = (v, kind, tk) => !ok(v) ? "—" : kind === "y" ? v.toFixed(2) + "%" : kind === "fx" ? v.toFixed(/JPY/.test(tk) ? 2 : 4)
+  : v >= 1000 ? v.toLocaleString("en-US", { maximumFractionDigits: 0 }) : v.toFixed(2);
+
+async function render() {
+  $("status").textContent = "UPDATING…";
+  const errs = [];
+  const cry = GROUPS.flatMap(g => g[1]).filter(r => r[0] === "cry").map(r => r[1]);
+  const [cr, fx, ys] = await Promise.all([
+    cryptoAll(cry).catch(e => (errs.push(e.message), {})), fxAll().catch(e => (errs.push(e.message), {})), yields().catch(e => (errs.push(e.message), {}))]);
+  const stks = GROUPS.flatMap(g => g[1]).filter(r => r[0] === "stk").map(r => r[1]);
+  const st = {};
+  await Promise.all(stks.map(t => stk(t).then(d => st[t] = d).catch(e => { st[t] = { obs: [] }; if (!errs.includes(e.message)) errs.push(e.message); })));
+  let html = '<table><tr><th class="l">ASSET</th><th class="l"></th><th>LAST</th><th>1D</th><th>1W</th><th>1M</th><th>YTD</th><th>3M</th></tr>';
+  for (const [g, rows] of GROUPS) {
+    html += '<tr><td colspan="8" class="grp">' + g + (g === "BONDS" ? ' <span class="dim">· yields in bp</span>' : "") + "</td></tr>";
+    for (const [kind, tk, n] of rows) {
+      const src = kind === "stk" ? st[tk] : kind === "cry" ? cr[tk] : kind === "fx" ? fx[tk] : ys[tk];
+      const m = src ? moves(src, kind === "y") : null;
+      const f = x => kind === "y" ? sgn(x, 0) : sgn(x, 2, "%");
+      const cmd = kind === "stk" ? ' class="go" data-cmd="' + tk + ' US EQUITY GP"' : "";
+      html += "<tr" + cmd + ' title="' + esc(n + (src && src.t ? " · as of " + src.t : "") + (src && src.partial ? " · 1M/YTD after the next data-job run" : "")) + '"><td class="l">' + esc(n) +
+        '</td><td class="l tk">' + esc(tk.replace("/", "")) + "</td>" + (m ? "<td>" + fmtV(m.v, kind, tk) + "</td>" +
+        ["d1", "w1", "m1", "ytd"].map(k => '<td class="' + cls(m[k]) + '">' + f(m[k]) + "</td>").join("") + "<td>" + spark(m.spark) + "</td>"
+        : '<td colspan="6" class="dim">no data</td>') + "</tr>";
+    }
+  }
+  $("view").innerHTML = html + "</table>";
+  const t = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  $("status").textContent = (errs.length ? "PARTIAL: " + errs[0] + " · " : "") + "UPDATED " + t + " · EVERY 2 MIN";
+  $("src").innerHTML = "ETFs: " + A(SandyMkt.SOURCE.url, "Alpaca") + " IEX feed, every 2 min (1D against the prior close). Crypto: Alpaca, every 2 min (1D against the 00:00 UTC close). " +
+    "FX: " + A("https://www.frankfurter.app/", "Frankfurter") + " / ECB reference rates, one fix a day. Yields: " + A("https://fred.stlouisfed.org/", "FRED") + ", one print a day.";
+}
+render();
+setInterval(render, 2 * 60e3);
+</script>
+</body>
+</html>
