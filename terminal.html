@@ -310,6 +310,19 @@ const PRESETS = {
       { id: "chart", title: "CHART <" + x.lb + ">", src: chart(x.s), d: [4, 58, 8, 14] }
     ]; } },
 
+  // ALT DATA: alternative data. The tab's stock (ALT: attention history, what its past attention spikes did next, Congress
+  // trades in it), every covered stock ranked by abnormal attention (ATTN), Congress trades and clusters (CONG), air travel (TSA).
+  ALTDATA: { label: "ALT DATA", lead: "NASDAQ:NVDA", noTop: true, lv: 1, panels: L => {
+    const x = L && L.s ? { s: L.s, lb: L.lb || L.tk } : { s: "NASDAQ:NVDA", lb: "NVDA US" };
+    const fp = (code, d) => Object.assign(fnPanel(code === "ALT" ? ["fn", code, x.s, x.lb].join("|") : "fn|" + code), { d });
+    return [
+      fp("ATTN", [0, 0, 6, 20]),
+      fp("ALT",  [6, 0, 6, 20]),
+      fp("CONG", [0, 20, 7, 18]),
+      fp("TSA",  [7, 20, 5, 18]),
+      { id: "chart", title: "CHART <" + x.lb + ">", src: chart(x.s), d: [0, 38, 12, 14] }
+    ]; } },
+
   FX: { label: "FX", lead: "FX_IDC:EURUSD", tech: "FX:EURUSD", side: ["CAPITALCOM:DXY", "DXY"],
     groups: [
       { name: "MAJORS", syms: [["FX_IDC:EURUSD", "EUR/USD"], ["FX_IDC:GBPUSD", "GBP/USD"], ["FX_IDC:USDJPY", "USD/JPY"], ["FX_IDC:USDCHF", "USD/CHF"],
@@ -1021,6 +1034,11 @@ const FN_PANELS = {
   PORT: () => calc("PORT", null, "PORTFOLIO RISK AND RETURN", [7, 20]),
   OSA:  () => calc("OSA", null, "OPTION SCENARIOS", [8, 18]),
   IVR:  x => ({ title: "IVR <" + x.lb + "> · IV RANK AND PERCENTILE", src: BASE + "panels/ivr.html#s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [6, 16] }),
+  // Alternative data: panels/alt.html, fed by the data job's alt/*.json
+  ALT:  x => ({ title: "ALT <" + x.lb + "> · ATTENTION · CONGRESS", src: BASE + "panels/alt.html#f=ALT&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [7, 20] }),
+  ATTN: () => ({ title: "ATTN · ABNORMAL ATTENTION", src: BASE + "panels/alt.html#f=ATTN", s: [7, 18] }),
+  CONG: () => ({ title: "CONG · CONGRESS TRADES", src: BASE + "panels/alt.html#f=CONG", s: [8, 18] }),
+  TSA:  () => ({ title: "TSA · AIR-TRAVEL DEMAND", src: BASE + "panels/alt.html#f=TSA", s: [6, 18] }),
   BOOK: () => ({ title: "BOOK · PORTFOLIO NET GREEKS", src: BASE + "panels/book.html", s: [8, 18] }),
   ALRT: () => ({ title: "ALRT · ALERTS", src: BASE + "panels/alerts.html", s: [5, 16] }),
   MRR:  () => ({ title: "MRR · US MOVERS",                   src: W("hotlists", { exchange: "US", dateRange: "1D", showChart: true, showSymbolLogo: true, showFloatingTooltip: false, largeChartUrl: "" }), s: [4, 14] })

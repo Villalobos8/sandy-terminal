@@ -2,6 +2,8 @@ name: Probe alt-data sources (temporary)
 on:
   push:
     branches: [alt-data-probe]
+permissions:
+  contents: write
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -11,8 +13,11 @@ jobs:
       - uses: actions/setup-python@v6
         with: { python-version: '3.12' }
       - run: pip install -q pypdf
-      - name: Run the alt-data feeds once against an empty output folder
+      - name: Run the alt-data feeds twice (second run = cached round) and publish the sample on alt-data-sample
         run: |
           mkdir -p out
           python .github/scripts/altdata.py out
+          rm -f out/alt/attention.json out/alt/congress.json
+          python .github/scripts/altdata.py out
           python .github/probe/alt_report.py out
+          cd out/alt && git init -q && git checkout -q -b alt-data-sample && git add -A && git -c user.name=probe -c user.email=actions@users.noreply.github.com commit -qm sample && git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" alt-data-sample

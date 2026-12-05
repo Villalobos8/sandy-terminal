@@ -96,6 +96,16 @@ Q_TICK = ('SELECT ?item ?tick ?art ?cik WHERE { ?item p:P414 ?st . ?st ps:P414 ?
           '?art schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> . OPTIONAL { ?item wdt:P5531 ?cik } }')
 
 
+# Hand-checked English Wikipedia articles for covered companies that Wikidata can't tie to a ticker (no CIK on the item,
+# or two items sharing one). Each was checked against the company's SEC name; the job still drops any that 404s.
+WIKI_HAND = {"XOM": "ExxonMobil", "BLK": "BlackRock", "PYPL": "PayPal", "DELL": "Dell_Technologies", "HPQ": "HP_Inc.",
+             "FITB": "Fifth_Third_Bank", "IBKR": "Interactive_Brokers", "PDD": "PDD_Holdings", "RDDT": "Reddit", "RKLB": "Rocket_Lab",
+             "TT": "Trane_Technologies", "APA": "APA_Corporation", "ARES": "Ares_Management", "TRGP": "Targa_Resources",
+             "TPL": "Texas_Pacific_Land_Corporation", "LITE": "Lumentum", "PODD": "Insulet", "SNDK": "Sandisk", "CRWV": "CoreWeave",
+             "INVH": "Invitation_Homes", "BE": "Bloom_Energy", "TKO": "TKO_Group_Holdings", "WPM": "Wheaton_Precious_Metals",
+             "BHP": "BHP", "FER": "Ferrovial"}
+
+
 def wikimap(universe):
     """ticker → {title, qid, how}: CIK-verified first, ticker-on-exchange second. Unmatched names are reported, never guessed."""
     def q(s): return json.loads(get(WD + urllib.parse.quote(s), headers={"Accept": "application/sparql-results+json"}, timeout=120))["results"]["bindings"]
@@ -126,13 +136,16 @@ def wikimap(universe):
                 (k, v), = ok.items(); out[t] = {"title": v, "qid": k, "how": "ticker on exchange (no CIK on Wikidata)"}
             else: miss.append(t)
         else: miss.append(t)
+    for t in list(miss):
+        if t in WIKI_HAND: out[t] = {"title": WIKI_HAND[t], "qid": "", "how": "hand-checked title"}; miss.remove(t)
     return out, sorted(miss)
 
 
 def pv(title, access, start, end):
     u = ("https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/%s/user/%s/daily/%s/%s"
          % (access, urllib.parse.quote(title.replace(" ", "_"), safe=""), start.strftime("%Y%m%d"), end.strftime("%Y%m%d")))
-    try: items = json.loads(get(u))["items"]
+    time.sleep(0.05)
+    try: items = json.loads(get(u, tries=5))["items"]
     except urllib.error.HTTPError as e:
         if e.code == 404: return {}
         raise
@@ -171,10 +184,10 @@ def attention():
         allv = [a.get(k) for k in days]; desk = [d.get(k) for k in days]
         return t, allv, desk
     rows, fails, n_ok = [], [], 0
-    with cf.ThreadPoolExecutor(6) as ex:
+    with cf.ThreadPoolExecutor(3) as ex:
         for fut in cf.as_completed([ex.submit(one, t) for t in wmap]):
             try: t, allv, desk = fut.result()
-            except Exception as e: fails.append(str(e)[:80]); continue
+            except Exception as e: fails.append("%s: %s" % (type(e).__name__, str(e)[:60])); continue
             if sum(1 for x in allv if x) < 200: continue          # too little history to judge anything
             n_ok += 1
             mob = [None if a is None else a - (d or 0) for a, d in zip(allv, desk)]
@@ -190,7 +203,7 @@ def attention():
             h1 = sorted(x for x in allv[:90] if x is not None); h2 = sorted(x for x in allv[-90:] if x is not None)
             brk = bool(h1 and h2 and h2[len(h2) // 2] > 8 * max(1, h1[len(h1) // 2]))
             flags = []
-            if base < 300: flags.append("low traffic")
+            if base < 100: flags.append("low traffic")
             if brk: flags.append("history break (renamed article?)")
             if z >= 3 and not (zd is not None and zm is not None and zd >= 2.5 and zm >= 2.5): flags.append("one channel only (possible automated traffic)")
             rows.append([t, wmap[t]["title"], allv[i], round(base), round(allv[i] / base, 2) if base else None, round(z, 2),
@@ -202,7 +215,7 @@ def attention():
         "source": "Wikimedia pageviews API (en.wikipedia, user agents only), CC0; ticker → article via Wikidata (CC0), checked by SEC CIK",
         "cols": ["ticker", "article", "views", "baseline", "ratio", "z", "z_desktop", "z_mobile", "z_prev2_max", "trend_7d_vs_90d", "flags"],
         "method": "z = (ln(1+views) − median) / (1.4826·MAD + 0.05) over days −60…−8; confirmed when desktop and mobile both ≥ 2.5",
-        "coverage": {"universe": len(universe), "mapped": len(wmap), "with_history": n_ok, "unmatched": miss, "fetch_errors": len(fails)},
+        "coverage": {"universe": len(universe), "mapped": len(wmap), "with_history": n_ok, "unmatched": miss, "fetch_errors": len(fails), "error_samples": fails[:3]},
         "rows": rows})
     log("Attention ok: %d of %d covered stocks, top %s" % (n_ok, len(universe), [(r[0], r[5]) for r in rows[:5]]))
 
@@ -358,7 +371,7 @@ def senate(cache, budget):
             ty = clean(td[6]); tt = "P" if ty.startswith("Purchase") else "SP" if "Partial" in ty else "S" if ty.startswith("Sale") else "E" if ty.startswith("Exchange") else ty[:12]
             lo, hi = amount(clean(td[7]))
             own = clean(td[2]); own = {"Self": "", "Spouse": "SP", "Joint": "JT", "Child": "DC", "Dependent Child": "DC"}.get(own, own[:12])
-            at = clean(td[5]); atc = "ST" if at in ("Stock",) else "OP" if "Option" in at else at[:16]
+            at = clean(td[5]); atc = "ST" if at in ("Stock",) else "OP" if "Option" in at else at[:32]
             rows.append({"o": own, "tk": tick, "a": asset[:120], "at": atc, "tt": tt, "td": mdy(clean(td[1])), "nd": "", "lo": lo, "hi": hi,
                          "d": clean(td[8])[:160] if len(td) > 8 else ""})
         rec.update(s="ok" if rows else "unparsed", r=rows)
