@@ -92,6 +92,7 @@ def universe():
     return u
 
 # ------------------------------------------------------------------------------------------------ FINRA short interest
+SI_TRIED = []
 SI_URL = "https://cdn.finra.org/equity/otcmarket/biweekly/shrt%s.csv"
 def si_dates(known):
     """Settlement dates with a published file: FINRA's files page names the latest; earlier ones come from the API's date list."""
@@ -109,16 +110,31 @@ def si_dates(known):
     cut = (NOW - dt.timedelta(days=380)).strftime("%Y-%m-%d")
     return sorted(d for d in found if d >= cut)
 
+def si_candidates(tried):
+    """Weekdays that can be FINRA settlement dates (mid-month: 10th–16th; month end: last 6 days) over the last year,
+    except those already tried more than three weeks ago (a file is out about 7 business days after settlement)."""
+    out, d0 = [], NOW.date() - dt.timedelta(days=375)
+    d = NOW.date() - dt.timedelta(days=6)
+    while d >= d0:
+        last = (d.replace(day=28) + dt.timedelta(days=4)).replace(day=1) - dt.timedelta(days=1)
+        if d.weekday() < 5 and (10 <= d.day <= 16 or d.day > last.day - 6) and d.isoformat() not in tried: out.append(d.isoformat())
+        d -= dt.timedelta(days=1)
+    return out
+
 def short_interest(u, prev):
     """→ {ticker: [[settle, short shares, avg daily volume, days to cover, revised], …]} oldest first, one year."""
     hist = {t: [r for r in (prev.get(t) or {}).get("si", [])] for t in u}
     have = {r[0] for rows in hist.values() for r in rows}
     files = (prev.get("_meta") or {}).get("si_files", [])
-    for d in si_dates(files):
+    tried = set((prev.get("_meta") or {}).get("si_tried", []))
+    old_enough = (NOW - dt.timedelta(days=21)).strftime("%Y-%m-%d")
+    for d in sorted(set(si_dates(files)) | set(si_candidates(tried))):
         if d in files: continue
-        try: raw = get(SI_URL % d.replace("-", ""), timeout=120).decode("utf8", "replace")
+        try: raw = get(SI_URL % d.replace("-", ""), timeout=120, tries=1).decode("utf8", "replace")
         except urllib.error.HTTPError as e:
-            if e.code == 404: continue
+            if e.code in (403, 404):
+                if d < old_enough: tried.add(d)
+                continue
             warn("FINRA short interest %s: %s" % (d, e)); continue
         except Exception as e: warn("FINRA short interest %s: %s" % (d, e)); continue
         delim = "|" if raw.count("|") > raw.count(",") else ","
@@ -139,6 +155,7 @@ def short_interest(u, prev):
         if n: files.append(d); log("FINRA short interest %s: %d covered tickers" % (d, n))
         else: warn("FINRA short interest %s: no covered tickers (format change?)" % d)
     cut = (NOW - dt.timedelta(days=380)).strftime("%Y-%m-%d")
+    SI_TRIED[:] = sorted(x for x in tried if x >= cut)
     return {t: sorted(r for r in rows if r[0] >= cut) for t, rows in hist.items()}, sorted(set(files))[-30:]
 
 # ------------------------------------------------------------------------------------------------ FINRA Reg SHO daily short-sale volume
@@ -245,27 +262,33 @@ def merge_filer(Q, cik, name, acc, filed, rows, amend):
     for c, x in agg.items(): Q["h"].setdefault(c, {})[cik] = x
     Q["filers"][cik] = [name, acc, filed]
 
-def crawl_quarter(period, want, deadline):
-    """Read every 13F-HR(/A) for one period from EDGAR's quarterly form index; resumes from 13f/<period>.json.gz."""
-    Q = load(os.path.join("13f", period + ".json.gz")) or {"period": period, "filers": {}, "h": {}, "done": [], "complete": False}
-    done = set(Q["done"])
-    pe = dt.date.fromisoformat(period)
-    # filings for this period arrive in the following quarter (deadline +45 days) and, late or amended, the one after
-    idx_q = []
-    for k in (1, 2):
-        m = pe.month + 3 * k; y = pe.year + (m - 1) // 12; m = (m - 1) % 12 + 1
-        if dt.date(y, m, 1) <= NOW.date(): idx_q.append((y, (m - 1) // 3 + 1))
-    todo = []
-    for y, q in idx_q:
+def crawl(periods, want, deadline):
+    """Read every 13F-HR(/A) filed in the form-index quarters that follow these periods, once each, and file each under its
+    own period (from the filing's periodOfReport). Resumes from 13f/<period>.json.gz and 13f/done.json.gz."""
+    Qs = {pd: load(os.path.join("13f", pd + ".json.gz")) or {"period": pd, "filers": {}, "h": {}} for pd in periods}
+    st = load(os.path.join("13f", "done.json.gz")) or {"done": []}
+    done = set(st["done"])
+    for Q in Qs.values(): done |= set(Q.pop("done", []))           # older working files kept their own list
+    idx_q = set()
+    for pd in periods:
+        pe = dt.date.fromisoformat(pd)
+        for k in (1, 2):    # filings arrive in the next quarter (45-day deadline); late and amended ones in the one after
+            m = pe.month + 3 * k; y = pe.year + (m - 1) // 12; m = (m - 1) % 12 + 1
+            if dt.date(y, m, 1) <= NOW.date(): idx_q.add((y, (m - 1) // 3 + 1))
+    todo, idx_ok = [], True
+    for y, q in sorted(idx_q):
         try: idx = get("https://www.sec.gov/Archives/edgar/full-index/%d/QTR%d/form.idx" % (y, q), sec=True, timeout=180).decode("latin-1")
-        except Exception as e: warn("EDGAR form index %d Q%d: %s" % (y, q, e)); continue
+        except Exception as e: warn("EDGAR form index %d Q%d: %s" % (y, q, e)); idx_ok = False; continue
         for line in idx.splitlines():
             if line.startswith("13F-HR ") or line.startswith("13F-HR/A "):
                 m = re.match(r"^(13F-HR(?:/A)?)\s+(.*?)\s+(\d+)\s+(\d{4}-\d{2}-\d{2})\s+(edgar/\S+\.txt)\s*$", line)
                 if m: todo.append((m.group(4), m.group(1), m.group(2), m.group(3), m.group(5)))
     todo = [x for x in sorted(todo) if x[4] not in done]       # oldest first, so amendments land after their originals
-    log("13F %s: %d filings to read, %d read before" % (period, len(todo), len(done)))
+    log("13F %s: %d filings to read, %d read before" % ("/".join(periods), len(todo), len(done)))
     n = skipped = 0
+    def checkpoint():
+        for pd, Q in Qs.items(): save(os.path.join("13f", pd + ".json.gz"), Q)
+        save(os.path.join("13f", "done.json.gz"), {"done": sorted(done)})
     for filed, form, name, cik, path in todo:
         if time.time() > deadline: break
         try: txt = get("https://www.sec.gov/Archives/" + path, sec=True, timeout=120).decode("utf8", "replace")
@@ -275,35 +298,32 @@ def crawl_quarter(period, want, deadline):
             continue
         done.add(path)
         prd = re.search(r"<(?:\w+:)?periodOfReport>\s*(\d{2})-(\d{2})-(\d{4})", txt)
-        if not prd or "%s-%s-%s" % (prd.group(3), prd.group(1), prd.group(2)) != period: skipped += 1; continue
+        pd = "%s-%s-%s" % (prd.group(3), prd.group(1), prd.group(2)) if prd else None
         rtype = (re.search(r"<(?:\w+:)?reportType>\s*([^<]+?)\s*<", txt) or [None, ""])[1].upper()
-        if "NOTICE" in rtype: skipped += 1; continue
+        if pd not in Qs or "NOTICE" in rtype: skipped += 1; continue
         amend = None
         if form.endswith("/A"):
             at = (re.search(r"<(?:\w+:)?amendmentType>\s*([^<]+?)\s*<", txt) or [None, ""])[1].upper()
             amend = "NEW HOLDINGS" if "NEW" in at else "RESTATEMENT"
         mgr = (re.search(r"<(?:\w+:)?filingManager>.*?<(?:\w+:)?name>\s*([^<]+?)\s*<", txt, re.S) or [None, name])[1]
         acc = path.rsplit("/", 1)[-1][:-4]
-        merge_filer(Q, cik, mgr, acc, filed, parse_info(txt, want), amend)
+        merge_filer(Qs[pd], cik, mgr, acc, filed, parse_info(txt, want), amend)
         n += 1
-        if n % 500 == 0:
-            Q["done"] = sorted(done); save(os.path.join("13f", period + ".json.gz"), Q); log("13F %s: %d read" % (period, n))
-    Q["done"] = sorted(done)
+        if n % 1000 == 0: checkpoint(); log("13F: %d read" % n)
     left = len([x for x in todo if x[4] not in done])
-    # complete once nothing is left from a form index that covers the whole filing window (the 45-day deadline has passed)
-    Q["complete"] = left == 0 and len(idx_q) >= 1
-    Q["left"] = left; Q["updated"] = STAMP
-    save(os.path.join("13f", period + ".json.gz"), Q)
-    log("13F %s: %d read this run (%d not holdings reports), %d left, %d filers" % (period, n, skipped, left, len(Q["filers"])))
-    return Q
+    for pd, Q in Qs.items():
+        # complete once every index that can hold its filings has been read through (the deadline passed before the newest one)
+        Q["complete"] = left == 0 and idx_ok
+        Q["left"] = left; Q["updated"] = STAMP
+    checkpoint()
+    log("13F: %d read this run (%d other periods or notices), %d left; filers %s" % (n, skipped, left, {pd: len(Q["filers"]) for pd, Q in Qs.items()}))
+    return Qs
 
 def own13f(u, deadline):
     if not SEC_CONTACT: warn("SEC_CONTACT secret missing: 13F and fails-to-deliver skipped"); return None
     want = {x["cusip"]: t for t, x in u.items() if x.get("cusip")}
     qs = quarters()
-    Qs = {}
-    for period in qs:
-        Qs[period] = crawl_quarter(period, set(want), deadline)
+    Qs = crawl(qs, set(want), deadline)
     if len(Qs) < 2: return None
     cur, prv = Qs[qs[0]], Qs[qs[1]]
     out = {}
@@ -351,7 +371,7 @@ if __name__ == "__main__":
         try: ftd, ftd_files = fails(u, prev)
         except Exception as e: warn("fails-to-deliver crashed: %s: %s" % (type(e).__name__, e))
     meta = dict(prev["_meta"])
-    if si is not None: meta["si_files"] = si_files
+    if si is not None: meta["si_files"] = si_files; meta["si_tried"] = SI_TRIED
     if sv is not None: meta["sv_days"] = sv_days
     if ftd is not None: meta["ftd_files"] = ftd_files
     t = {}
