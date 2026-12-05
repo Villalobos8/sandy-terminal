@@ -19,6 +19,8 @@ Official or openly licensed. The data job may fetch these and publish trimmed fi
 | **BLS / BEA** (via Data.gov) | CPI, jobs, GDP, PCE | Free; BEA needs a key |
 | **IMF** (DataMapper, World Economic Outlook) | Country macro: GDP, inflation, unemployment, debt, fiscal and current-account balances: `ECST`, `CRP` | ✅ `macro.json`, daily. Free, no key |
 | **World Bank, OECD, ECB, Eurostat** | Country and euro-area macro, rates, FX references | Free, no key |
+| **Frankfurter** (ECB euro reference rates) | FX levels and moves in `XAST` | ✅ read by the page directly (open API, no key, browser reads allowed), one fix a day around 16:00 CET |
+| **Alpaca crypto market data** | Bitcoin, ether, solana daily bars and latest trades in `XAST` | ✅ read by the page directly (the crypto endpoints need no key) |
 | **Nasdaq Trader** symbol directory | US listings for search | ✅ in use |
 | **PizzINT, Polymarket** | Pizza index, prediction markets | ✅ in use; PizzINT is the site's own feed, not a published API |
 

@@ -175,7 +175,7 @@ function curveSvg(rates) {
   for (let v = Math.ceil(lo * 4) / 4; v <= hi; v += 0.25)
     g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + ys(v) + '" y2="' + ys(v) + '" stroke="#1f1f1f"/><text x="' + (L - 3) + '" y="' + (ys(v) + 3) +
          '" fill="#8a8a8a" font-size="9" text-anchor="end">' + v.toFixed(2) + "</text>";
-  pts.forEach(p => g += '<text x="' + xs(p.x) + '" y="' + (H - 4) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + p.lb + "</text>");
+  pts.filter(p => !/^(1M|6M|3Y|7Y)$/.test(p.lb)).forEach(p => g += '<text x="' + xs(p.x) + '" y="' + (H - 4) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + p.lb + "</text>");
   const dots = pts.map(p => '<circle cx="' + xs(p.x) + '" cy="' + ys(p.now) + '" r="2.2" fill="#ff9f1c" data-tip="<b>' + p.lb + "</b> " + p.now.toFixed(2) +
     "% on " + p.d + "<br>" + p.wk.toFixed(2) + "% on " + p.d0 + " (" + sgn((p.now - p.wk) * 100, 0, "bp") + ')"/>').join("");
   const s2 = S.DGS2 && S.DGS10 ? (S.DGS10[0].v - S.DGS2[0].v) * 100 : null, s3 = S.DGS3MO && S.DGS10 ? (S.DGS10[0].v - S.DGS3MO[0].v) * 100 : null;
@@ -217,7 +217,7 @@ async function render() {
     let s = null, why = "";
     if (ok(v)) { [s, why] = S.rule(v, d1m); n++; score += s; }
     else why = S.live ? "price data unavailable" + (live.err ? ": " + live.err : "") : "waiting for the data job to fetch this FRED series";
-    const fmtC = x => S.kind === "pct" ? sgn(x, 1, "%") : S.chg === "pp" ? sgn(x, 1, "pp") : S.u === "%" || S.u === "pp" ? sgn(x * 100, 0, "bp") : sgn(x, 2);
+    const fmtC = x => !ok(x) ? "—" : S.kind === "pct" ? sgn(x, 1, "%") : S.chg === "pp" ? sgn(x, 1, "pp") : S.u === "%" || S.u === "pp" ? sgn(x * 100, 0, "bp") : sgn(x, 2);
     const shown = num(v, 2) + (ok(v) && S.u === "%" ? "%" : ok(v) && S.u === "pp" ? "pp" : "");
     const sTxt = s == null ? '<span class="dim">n/a</span>' : s > 0 ? '<span class="up">ON +1</span>' : s < 0 ? '<span class="dn">OFF −1</span>' : '<span class="dim">0</span>';
     rows += '<tr><td class="l" data-tip="<b>' + esc(S.n) + "</b><br>" + esc(S.def) + (S.live ? "" : "<br>FRED " + S.id + (obs ? ", last " + lastD(obs) : "")) + '">' + esc(S.n) + "</td>" +
