@@ -1,6 +1,6 @@
 // Sandy positioning: dealer gamma exposure (GEX) and unusual options activity (FLOW) for one US underlying, from its option chain.
 //
-//   SandyPos.load("SPY", { days: 90, span: 0.3, r: 0.04 })  → the chain in a window of expiries and strikes, with own IVs (below)
+//   SandyPos.load("SPY", { days: 1200, span: 1, r: 0.04 })  → the chain (default: every listed expiry, strikes 0 to 2× spot) with own IVs
 //   SandyPos.gex(book, { sign: "classic" | "unsigned" })     → GEX by strike and by expiry, the profile over spot, flip, walls
 //   SandyPos.flow(book, { minVol: 100 })                     → contracts by premium traded, unusual flags, call/put totals
 //   SandyPos.normalVol(book, contracts)                      → 20-session average daily volume of those contracts
@@ -99,21 +99,21 @@
 
   // ---------- Load the chain in a window ----------
   async function load(t, opt = {}) {
-    const days = opt.days || 90, span = opt.span || 0.3, r = ok(opt.r) ? opt.r : 0.04, now = opt.now || Date.now();
+    const days = opt.days || 1200, span = opt.span || 1, r = ok(opt.r) ? opt.r : 0.04, now = opt.now || Date.now();
     const key = [t, days, span].join("|"), c = ss.get(key, 5 * 60e3);
     if (c) return finish(c, r, now);
     if (!mem[key]) mem[key] = (async () => {
       const q = await M.quote(t);
       if (!q || !q.px) throw new Error("NO PRICE FOR " + t);
       const gte = iso(new Date(now)), lte = iso(new Date(now + days * 864e5));
-      const kLo = (q.px * (1 - span)).toFixed(2), kHi = (q.px * (1 + span)).toFixed(2);
+      const kLo = Math.max(0, q.px * (1 - span)).toFixed(2), kHi = (q.px * (1 + span)).toFixed(2);
       const [snaps, cons, all] = await Promise.all([
         pages("data/v1beta1/options/snapshots/" + sym(t) + "?feed=indicative&limit=1000&expiration_date_gte=" + gte + "&expiration_date_lte=" + lte +
           "&strike_price_gte=" + kLo + "&strike_price_lte=" + kHi, "snapshots"),
         pages("paper/v2/options/contracts?underlying_symbols=" + sym(t) + "&status=active&limit=10000&expiration_date_gte=" + gte + "&expiration_date_lte=" + lte +
           "&strike_price_gte=" + kLo + "&strike_price_lte=" + kHi, "option_contracts"),
         // every listed contract, for the coverage line (open interest outside the window)
-        pages("paper/v2/options/contracts?underlying_symbols=" + sym(t) + "&status=active&limit=10000&expiration_date_gte=" + gte, "option_contracts").catch(() => null)]);
+        pages("paper/v2/options/contracts?underlying_symbols=" + sym(t) + "&status=active&limit=10000&expiration_date_gte=" + gte + "&expiration_date_lte=" + iso(new Date(now + 1500 * 864e5)), "option_contracts").catch(() => null)]);
       const oi = new Map(cons.map(x => [x.symbol, [+x.open_interest || 0, x.open_interest_date || null]]));
       const rows = Object.entries(snaps).map(([s, o]) => {
         const p = M.occ(s); if (!p) return null;
