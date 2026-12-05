@@ -88,6 +88,12 @@
     { c: "IVR",    n: "IV rank and IV percentile: 30-day implied volatility against its last year, vs realised", g: "TRADE · RISK", st: "live", sec: true },
     { c: "BOOK",   n: "Portfolio net Greeks: holdings and option lines priced live, beta-weighted delta, IV rank", g: "TRADE · RISK", st: "live" },
     { c: "ALRT",   n: "Alerts: price, day move, IV rank, IV, earnings date (runs while Sandy is open)", g: "TRADE · RISK", st: "live" },
+    // Quant tools (panels/quant.html, statistics in assets/sandyquant.js)
+    { c: "VRP",    n: "Volatility risk premium: implied vol vs forecast realised, past premium, monthly short-straddle record", g: "QUANT", st: "live", sec: true },
+    { c: "PAIR",   n: "Pairs trade: cointegration, hedge ratio, half-life, z-score, walk-forward backtest (e.g. KO PEP PAIR)", g: "QUANT", st: "live", sec: true, multi: 2 },
+    { c: "FACT",   n: "Factor exposure: market, size, value, momentum, quality, low vol, sector (security or watchlist portfolio)", g: "QUANT", st: "live", sec: true },
+    { c: "SEAS",   n: "Seasonality: monthly returns, turn of month, option expiry, pre-holiday, weekdays, with false-discovery control", g: "QUANT", st: "live", sec: true },
+    { c: "RBT",    n: "Regime backtest: a security's returns under MACRO's risk-on / risk-off read, as known at the time", g: "QUANT", st: "live", sec: true },
     // Needs paid data
     { c: "PEBD",   n: "P/E bands",                           g: "PAID DATA", st: "paid" },
     { c: "EEG",    n: "Estimate revisions over time",        g: "PAID DATA", st: "paid" },

@@ -10,6 +10,7 @@
 #   members.json     index members from ETF holdings filed with the SEC (N-PORT) + OpenFIGI tickers, daily
 #   sectors.json     S&P 500 members by sector from the Select Sector SPDR ETFs' N-PORT holdings, daily
 #   edgar/*.json     SEC XBRL company facts for S&P 500, Nasdaq-100 and screen stocks, each refreshed daily
+#   regime-hist.json FRED series of the MACRO regime as first published (ALFRED initial releases), daily, for RBT
 #   filings.json     live SEC filings stream (EDGAR latest filings) for those companies, every ~10 minutes
 #                    (needs the SEC_CONTACT secret: the contact email the SEC asks automated clients to send)
 # and publishes them on the "data" branch (one commit, replaced each round).
@@ -172,6 +173,8 @@ jobs:
 
             # Step-5 feeds: Damodaran CRP, FRED/IMF macro, index members, SEC company facts (each keeps its last good file)
             python .github/scripts/feeds.py out || echo "::warning::feeds.py failed"
+            # RBT (quant tools): FRED regime series as first published (ALFRED), once a day
+            python .github/scripts/regime_hist.py out || echo "::warning::regime_hist.py failed"
             ls -la out | head -20; echo "edgar files: $(ls out/edgar 2>/dev/null | wc -l)"
 
           }
