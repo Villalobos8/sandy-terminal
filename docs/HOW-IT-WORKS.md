@@ -34,8 +34,9 @@ Key pieces inside `terminal.html`, in order:
 | `PRESETS` | The sector screens. Most use the template (see below); `INTEL` lists its own panels. |
 | `presetPanels(P)` | The template: ticker tape, chart, overview, technicals, side chart, quotes, news, earnings, six minis. `slots` swaps a template panel. |
 | `TOP` | Boxes placed at the top of every screen: hours, breaking markets, news crawl, PizzINT, globe. |
-| `panelsFor(screen)` | Combines `TOP` + the screen + `EXTRAS`, shifts the screen below the top block, applies the linked security. |
-| Layout storage | One saved layout per screen (`mt-layout-v4`, `mt-layout-v4:DEFENSE`, …). Only panel ids and positions are stored. |
+| Tabs (`TABS`, `cur`, `tab()`) | `mt-tabs-v1` = `{ tabs: [{ id, name, base }], cur }`. `base` is a screen (`MAIN`, `DEFENSE`…) or `NEW` (security workspace from `starterPanels`: chart, symbol info, technicals, news, DES). A tab opened from a screen has the screen name as id, so its keys are the pre-tab ones. `switchTab`, `newTab`, `openScreen` (`+ SCREEN`, `BI`), `renameTab`, `closeTab`, `tabCommands` (`TAB …`, `LAYOUT …`). First load with tabs: MAIN plus every screen with a saved layout or link, opened on the last screen shown. |
+| `panelsFor(tab)` | Combines `TOP` + the tab's screen + `EXTRAS` (or the starter for `NEW`), shifts the screen below the top block, applies the tab's security. |
+| Layout storage | One live layout per tab (`mt-layout-v4` for MAIN, `mt-layout-v4:<TAB ID>`). Only panel ids and positions are stored. Named layouts: `mt-saved:<TAB ID>` = `{ NAME: { nodes, link, at } }` (`layoutSave`, `layoutLoad`, `layoutDel`). |
 | Command line | `assets/symsearch.js` for securities, `assets/functions.js` for the Bloomberg grammar (`SandyFn.parse`), plus `functions()` for the suggestion list (command line, function codes, screens, panels, commands). Picking a security calls `linkTo()`; a command calls `runCommand()`. |
 | Functions | `FN_OPEN` maps function codes to existing panels (`ECO` → calendar…); `FN_PANELS` builds the panels a function creates (charts, `DES`, the `company.html` and `calc.html` functions…). `fnPanel(id)` rebuilds them from a saved layout. Panels talk to the terminal by `postMessage` (same site only): `{ sandy: "run", cmd }` runs a command (HELP, company pages, OVME → OSA); `{ sandy: "repoint", it }` swaps the sending function panel for the same function on another security, in the same place. |
 
@@ -51,7 +52,7 @@ The grid has 12 columns. Row height is set so that 38 rows fill the visible heig
 
 **Function panels** have ids of the form `fn|CODE` or `fn|CODE|TRADINGVIEW-SYMBOL|LABEL` (e.g. `fn|GP|XETR:SIE|SIE GY`), so they are saved and restored like any panel without extra storage. `GV` puts up to four symbols in the id, comma-separated, with labels joined by ` vs ` (`fn|GV|NASDAQ:NVDA,NASDAQ:AMD|NVDA US vs AMD US`).
 
-**Linked security.** Picking a security in the command line stores `{ s, tk, lb }` under `mt-link:<screen>` (`lb` is the Bloomberg-style label, e.g. `NVDA US`). `panelsFor` then rewrites the `chart`, `tech` and `info` panels of that screen to that symbol. The `<TICKER> ×` button in the top bar unlinks.
+**Linked security (one per tab).** Picking a security in the command line, typing one with a function (`MSFT US EQUITY GP`) or re-pointing a function panel stores `{ s, tk, lb }` under `mt-link:<tab id>` (`lb` is the Bloomberg-style label, e.g. `NVDA US`). `panelsFor` rewrites the tab's `chart`, `tech` and `info` panels, and `followLink` swaps every single-security function panel (`fn|CODE|SYMBOL|LABEL`) for the same function on the new security, in place; `GV` changes its first name and keeps the rest. Screen panels that show a fixed set (quotes, overview, minis, tapes) stay as they are. The `<TICKER> ×` button in the top bar unlinks.
 
 ## 2. Panels (`panels/`)
 
@@ -126,9 +127,11 @@ Everything personal stays in the browser (per site address, per browser; Notion 
 
 | Key | Contents |
 |---|---|
-| `mt-layout-v4`, `mt-layout-v4:<SCREEN>` | Saved layout per screen (ids and positions) |
-| `mt-preset` | Last screen |
-| `mt-link:<SCREEN>` | Linked security for that screen |
+| `mt-tabs-v1` | Tabs (id, name, base screen) and the current tab |
+| `mt-layout-v4`, `mt-layout-v4:<TAB ID>` | Live layout per tab (ids and positions); screen tabs use the screen name as id |
+| `mt-saved:<TAB ID>` | Named layouts of that tab |
+| `mt-link:<TAB ID>` | The tab's security |
+| `mt-preset` | Last screen before tabs (read once, to open the right tab) |
 | `mt-watch-v1` | Watchlist and holdings |
 | `mt-finnhub-key` | Optional Finnhub key |
 | `mt-poly-v1` | Polymarket filter, topic and sort |

@@ -17,7 +17,24 @@
     background:transparent; border:1px solid #000; padding:0 6px; height:16px; cursor:pointer; }
   .bar select option { background:var(--bg); color:var(--txt); font-weight:400; }
   .bar button.on { background:#000; color:var(--amber); }
-  .bar #preset { background:#000; color:var(--amber); max-width:150px; }
+  /* Tab bar: one tab per workspace, each with its own layout, saved layouts and linked security */
+  .tabs { flex:0 0 18px; display:flex; align-items:stretch; gap:1px; padding:0 6px 0 0; background:#000; border-bottom:1px solid var(--amber);
+    font-size:var(--fs-ui); letter-spacing:var(--ls); white-space:nowrap; overflow:hidden; }
+  #tablist { display:flex; gap:1px; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; min-width:0; }
+  #tablist::-webkit-scrollbar { display:none; }
+  .tab { display:flex; align-items:center; gap:5px; padding:0 6px 0 8px; color:var(--amber); background:var(--hdr); cursor:pointer; user-select:none; }
+  .tab:hover { color:#fff; }
+  .tab.on { background:var(--amber); color:#000; font-weight:700; }
+  .tab i { font-style:normal; color:var(--dim); } .tab.on i { color:#000; font-weight:400; }
+  .tab .tx { color:var(--dim); padding:0 2px; visibility:hidden; } .tab:hover .tx, .tab.on .tx { visibility:visible; }
+  .tab .tx:hover { color:#fff; } .tab.on .tx { color:#000; } .tab .tx.sure { color:#ff4d4d; visibility:visible; }
+  .tab input { font:inherit; font-weight:700; background:#000; color:var(--amber); border:1px solid var(--amber); width:110px; height:14px; padding:0 3px;
+    text-transform:uppercase; letter-spacing:var(--ls); }
+  .tabs button, .tabs select { font:inherit; color:var(--amber); background:#000; border:1px solid var(--rule); padding:0 6px; margin:1px 0; cursor:pointer; }
+  .tabs button:hover, .tabs select:hover { border-color:var(--amber); }
+  .tabs select option { background:var(--bg); color:var(--txt); }
+  .tabs .sp { flex:1; min-width:6px; }
+  .tabs #preset { max-width:150px; margin-right:4px; } .tabs #layouts { max-width:170px; }
   .bar #add { max-width:120px; }
   .bar #cmd { font:inherit; font-weight:400; background:#000; color:var(--amber); border:1px solid #000; height:16px; padding:0 6px;
     width:300px; min-width:120px; flex:0 1 300px; letter-spacing:var(--ls); text-transform:uppercase; }
@@ -57,12 +74,18 @@
 <div class="bar">
   SANDY <span style="font-weight:400">· TERMINAL</span>
   <input id="cmd" placeholder="NVDA US EQUITY GP <GO> · HELP" title="SECURITY MARKET YELLOW-KEY FUNCTION, then Enter. HELP lists every function.">
-  <span id="link" title="Charts are linked to this security. Click to unlink."></span>
-  <select id="preset" title="Screen preset"></select>
+  <span id="link" title="Every panel of this tab follows this security. Click to unlink."></span>
   <select id="add"><option value="">+ PANEL</option></select>
   <button id="lock">LOCK</button>
-  <button id="reset" title="Restore this screen's default layout">RESET</button>
+  <button id="reset" title="Restore this tab's default layout">RESET</button>
   <span id="msg"></span>
+</div>
+<div class="tabs">
+  <div id="tablist"></div>
+  <button id="newtab" title="New tab (TAB NEW name)">+</button>
+  <span class="sp"></span>
+  <select id="preset" title="Open a sector screen in its own tab"></select>
+  <select id="layouts" title="Layouts saved in this tab (LAYOUT SAVE name)"></select>
 </div>
 <div id="wrap"><div class="grid-stack" id="grid"></div></div>
 
@@ -265,23 +288,40 @@ const TOP = [
   { id: "pizza",    title: "PIZZINT · PENTAGON PIZZA INDEX", src: BASE + "panels/pizza.html",     d: [0, 3, 4, 11] },
   { id: "globe",    title: "GLOBE · WORLD EVENTS · WEATHER", src: BASE + "panels/intel-globe.html", d: [4, 3, 8, 11] }
 ];
-function panelsFor(name) {
-  const topIds = new Set(TOP.map(p => p.id));
-  const own = name === "MAIN" ? MAIN : presetPanels(PRESETS[name]);
-  // The screen's own news crawl (and pizza, on INTEL) now live in the top block: drop them, close the
-  // crawl's gap, and place the rest of the screen below the top block.
-  const crawl = own.find(p => p.id === "crawl" && p.d);
-  const gapFrom = crawl ? crawl.d[1] + crawl.d[3] : Infinity, gap = crawl ? crawl.d[3] : 0;
-  const screen = own.filter(p => !topIds.has(p.id)).map(p => {
-    if (!p.d) return p;
-    const y = (p.d[1] >= gapFrom ? p.d[1] - gap : p.d[1]) + TOP_ROWS;
-    return Object.assign({}, p, { d: [p.d[0], y, p.d[2], p.d[3]] });
-  });
-  const base = TOP.concat(screen);
-  const ids = new Set(base.map(p => p.id));
-  let all = base.concat(EXTRAS.filter(p => !ids.has(p.id)));
-  // A security picked in the command line drives this screen's chart, technicals and symbol info.
-  const L = ls.get(linkKey(name));
+// A new tab (base "NEW") starts as a security workspace: chart, quote, technicals, news, plus DES when the tab has a security.
+function starterPanels(L) {
+  const own = [
+    { id: "chart", title: "CHART <SPX> · GP",  src: BASE + "widgets/advanced-chart.html",      d: [0, 0, 7, 22] },
+    { id: "info",  title: "SYMBOL INFO <SPX>", src: BASE + "widgets/symbol-info.html",         d: [7, 0, 5, 6] },
+    { id: "tech",  title: "TECHNICALS <SPY>",  src: BASE + "widgets/technical-analysis.html",  d: [7, 6, 5, 16] },
+    { id: "news",  title: "NEWS WIRE",         src: BASE + "panels/news-wire.html",           d: [0, 22, 5, 16] }
+  ];
+  if (L && L.s) { const id = ["fn", "DES", L.s, L.lb || L.tk].join("|"), p = fnPanel(id); if (p) own.push(Object.assign(p, { d: [5, 22, 7, 16] })); }
+  return own;
+}
+function panelsFor(t) {
+  const name = t.base, L = ls.get(linkKey(t.id));
+  let all;
+  if (name === "NEW") {
+    const own = starterPanels(L), ids = new Set(own.map(p => p.id));
+    all = own.concat(EXTRAS.filter(p => !ids.has(p.id)));
+  } else {
+    const topIds = new Set(TOP.map(p => p.id));
+    const own = name === "MAIN" ? MAIN : presetPanels(PRESETS[name]);
+    // The screen's own news crawl (and pizza, on INTEL) now live in the top block: drop them, close the
+    // crawl's gap, and place the rest of the screen below the top block.
+    const crawl = own.find(p => p.id === "crawl" && p.d);
+    const gapFrom = crawl ? crawl.d[1] + crawl.d[3] : Infinity, gap = crawl ? crawl.d[3] : 0;
+    const screen = own.filter(p => !topIds.has(p.id)).map(p => {
+      if (!p.d) return p;
+      const y = (p.d[1] >= gapFrom ? p.d[1] - gap : p.d[1]) + TOP_ROWS;
+      return Object.assign({}, p, { d: [p.d[0], y, p.d[2], p.d[3]] });
+    });
+    const base = TOP.concat(screen);
+    const ids = new Set(base.map(p => p.id));
+    all = base.concat(EXTRAS.filter(p => !ids.has(p.id)));
+  }
+  // The tab's security drives its chart, technicals and symbol info (function panels follow it too: see followLink).
   if (L && L.s) {
     const over = {
       chart: { title: "CHART <" + (L.lb || L.tk) + ">", src: chart(L.s) },
@@ -294,10 +334,10 @@ function panelsFor(name) {
   }
   return all;
 }
-const linkKey = name => "mt-link:" + name;
+const linkKey = id => "mt-link:" + id;
 
 
-// ---------- Layout storage (one saved layout per screen) ----------
+// ---------- Layout storage (one live layout per tab) ----------
 const ROWS = 38;                 // every default layout fills exactly 38 rows of the visible height
 const KEY = "mt-layout-v4";      // bumped when default layouts change, so old saved layouts start fresh
 const PKEY = "mt-preset";
@@ -306,10 +346,34 @@ const ls = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
   del(k) { try { localStorage.removeItem(k); } catch (e) {} }
 };
-let preset = ls.get(PKEY);
-if (!PRESET_NAMES.includes(preset)) preset = "MAIN";
+// ---------- Tabs: each tab has its own layout, linked security and saved layouts ----------
+// mt-tabs-v1 = { tabs: [{ id, name, base }], cur }. base is a screen (MAIN, DEFENSE…) or NEW (security workspace).
+// A tab opened from a screen keeps the screen's name as its id, so its storage keys are the pre-tab ones
+// (mt-layout-v4[:SCREEN], mt-link:SCREEN): layouts saved before tabs existed carry over unchanged.
+const TKEY = "mt-tabs-v1";
+const screenLabel = n => n === "MAIN" ? "MAIN" : PRESETS[n].label;
+let TABS = [], cur = "MAIN";
+(function initTabs() {
+  const st = ls.get(TKEY);
+  if (st && Array.isArray(st.tabs))
+    TABS = st.tabs.filter(t => t && typeof t.id === "string" && (t.base === "NEW" || PRESET_NAMES.includes(t.base)))
+                  .map(t => ({ id: t.id, name: String(t.name || t.id).slice(0, 24), base: t.base }));
+  if (TABS.length) { cur = st.cur; }
+  else {
+    // First visit with tabs: MAIN, plus every screen that already has a saved layout or a linked security, plus the last screen shown.
+    const last = ls.get(PKEY);
+    const used = n => n === "MAIN" || n === last || ls.get(n === "MAIN" ? KEY : KEY + ":" + n) || ls.get(linkKey(n));
+    TABS = PRESET_NAMES.filter(used).map(n => ({ id: n, name: screenLabel(n), base: n }));
+    cur = PRESET_NAMES.includes(last) ? last : "MAIN";
+  }
+  if (!TABS.some(t => t.id === cur)) cur = TABS[0].id;
+})();
+const tab = () => TABS.find(t => t.id === cur);
+const saveTabs = () => ls.set(TKEY, { tabs: TABS, cur });
+saveTabs();
 let PANELS = [], BY_ID = {}, busy = false;
-const layoutKey = () => preset === "MAIN" ? KEY : KEY + ":" + preset;
+const layoutKey = (id = cur) => id === "MAIN" ? KEY : KEY + ":" + id;
+const savedKey = (id = cur) => "mt-saved:" + id;     // named layouts of a tab: { NAME: { nodes, link, at } }
 
 const wrap = document.getElementById("wrap");
 const cell = () => Math.max(18, Math.floor((wrap.clientHeight - 1) / ROWS));
@@ -345,7 +409,7 @@ function refreshMenu() {
 
 function loadLayout() {
   busy = true;
-  PANELS = panelsFor(preset);
+  PANELS = panelsFor(tab());
   BY_ID = Object.fromEntries(PANELS.map(p => [p.id, p]));
   grid.removeAll();
   const saved = ls.get(layoutKey());
@@ -362,10 +426,121 @@ grid.on("change", save);
 grid.on("dragstart resizestart", () => document.body.classList.add("dragging"));
 grid.on("dragstop resizestop", () => { document.body.classList.remove("dragging"); save(); });
 
+// ---------- Tab bar ----------
+const tabList = document.getElementById("tablist");
+function renderTabs() {
+  tabList.innerHTML = TABS.map((t, i) => '<div class="tab' + (t.id === cur ? " on" : "") + '" data-id="' + esc(t.id) + '" title="' +
+    esc(t.name) + (t.base !== "NEW" ? " · " + esc(screenLabel(t.base)) + " screen" : "") + ' · double-click to rename"><i>' + (i + 1) + '</i><span class="tn">' + esc(t.name) +
+    '</span>' + (TABS.length > 1 ? '<span class="tx" title="Close tab">×</span>' : "") + '</div>').join("");
+  const on = tabList.querySelector(".tab.on");
+  if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+function switchTab(id) {
+  if (!TABS.some(t => t.id === id) || id === cur) return;   // the active tab is left alone, so a double-click can rename it
+  cur = id; saveTabs(); loadLayout();
+  renderTabs(); renderLayouts(); showLink();
+}
+const newId = () => { let i = TABS.length + 1; while (TABS.some(t => t.id === "t" + i)) i++; return "t" + i; };
+const cleanName = s => String(s || "").toUpperCase().replace(/[<>"]/g, "").replace(/\s+/g, " ").trim().slice(0, 24);
+function addTab(t, at) {
+  TABS.splice(at === undefined ? TABS.findIndex(x => x.id === cur) + 1 : at, 0, t);
+  saveTabs(); switchTab(t.id);
+}
+// A new tab starts on the current tab's security, so it opens straight onto that name.
+function newTab(name) {
+  const id = newId(), L = ls.get(linkKey(cur));
+  if (L && L.s) ls.set(linkKey(id), L);
+  addTab({ id, name: cleanName(name) || (L && L.s ? cleanName(L.lb || L.tk) : "TAB " + (TABS.length + 1)), base: "NEW" });
+  say("TAB " + tab().name + " · TYPE A TICKER: EVERY PANEL IN THIS TAB FOLLOWS IT");
+}
+// A screen opens in its own tab (or goes to the tab that already shows it).
+function openScreen(n) {
+  const has = TABS.find(t => t.id === n) || TABS.find(t => t.base === n);
+  if (has) return switchTab(has.id);
+  addTab({ id: TABS.some(t => t.id === n) ? newId() : n, name: screenLabel(n), base: n }, TABS.length);
+}
+function renameTab(id, name) {
+  const t = TABS.find(x => x.id === id), nm = cleanName(name);
+  if (!t || !nm) return renderTabs();
+  t.name = nm; saveTabs(); renderTabs();
+}
+function closeTab(id) {
+  const i = TABS.findIndex(t => t.id === id);
+  if (i < 0 || TABS.length < 2) return;
+  const name = TABS[i].name;
+  TABS.splice(i, 1);
+  [layoutKey(id), linkKey(id), savedKey(id)].forEach(k => ls.del(k));
+  if (id === cur) cur = TABS[Math.min(i, TABS.length - 1)].id, loadLayout();
+  saveTabs(); renderTabs(); renderLayouts(); showLink();
+  say("TAB " + name + " CLOSED");
+}
+tabList.addEventListener("click", e => {
+  const el = e.target.closest(".tab");
+  if (!el || el.querySelector("input")) return;
+  const x = e.target.closest(".tx");
+  if (x) {   // two clicks to close: the first one arms it for 3 seconds
+    if (x.classList.contains("sure")) return closeTab(el.dataset.id);
+    x.classList.add("sure"); x.textContent = "CLOSE?"; setTimeout(() => { x.classList.remove("sure"); x.textContent = "×"; }, 3000);
+    return;
+  }
+  switchTab(el.dataset.id);
+});
+tabList.addEventListener("dblclick", e => {
+  const el = e.target.closest(".tab");
+  if (!el || e.target.closest(".tx") || el.querySelector("input")) return;
+  const id = el.dataset.id, t = TABS.find(x => x.id === id), span = el.querySelector(".tn");
+  const inp = document.createElement("input");
+  inp.value = t.name; inp.maxLength = 24;
+  span.replaceWith(inp); inp.focus(); inp.select();
+  let done = false;
+  const finish = ok => { if (done) return; done = true; ok ? renameTab(id, inp.value) : renderTabs(); };
+  inp.addEventListener("keydown", k => { if (k.key === "Enter") finish(true); if (k.key === "Escape") finish(false); k.stopPropagation(); });
+  inp.addEventListener("blur", () => finish(true));
+});
+document.getElementById("newtab").addEventListener("click", () => newTab());
+
 const presetSel = document.getElementById("preset");
-presetSel.innerHTML = PRESET_NAMES.map(n => '<option value="' + n + '">' + (n === "MAIN" ? "MAIN" : PRESETS[n].label) + '</option>').join("");
-presetSel.value = preset;
-presetSel.addEventListener("change", () => { preset = presetSel.value; ls.set(PKEY, preset); loadLayout(); showLink(); });
+presetSel.innerHTML = '<option value="">+ SCREEN</option>' + PRESET_NAMES.map(n => '<option value="' + n + '">' + screenLabel(n) + '</option>').join("");
+presetSel.addEventListener("change", () => { const n = presetSel.value; presetSel.value = ""; if (n) openScreen(n); });
+
+// ---------- Saved layouts (per tab): panels, positions and the tab's security, under a name ----------
+const layoutsSel = document.getElementById("layouts");
+const savedLayouts = () => { const v = ls.get(savedKey()); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
+function renderLayouts() {
+  const names = Object.keys(savedLayouts());
+  layoutsSel.innerHTML = '<option value="">LAYOUTS' + (names.length ? " (" + names.length + ")" : "") + '</option>' +
+    names.map(n => '<option value="L:' + esc(n) + '">LOAD ' + esc(n) + '</option>').join("") +
+    '<option value="SAVE">SAVE CURRENT AS…</option>' +
+    names.map(n => '<option value="D:' + esc(n) + '">DELETE ' + esc(n) + '</option>').join("");
+}
+function layoutSave(name) {
+  const nm = cleanName(name);
+  if (!nm) return say("LAYOUT SAVE · TYPE A NAME AFTER IT, E.G. LAYOUT SAVE EARNINGS");
+  const all = savedLayouts();
+  all[nm] = { nodes: grid.save(false).map(n => ({ id: n.id, x: n.x, y: n.y, w: n.w, h: n.h })), link: ls.get(linkKey(cur)), at: new Date().toISOString() };
+  ls.set(savedKey(), all); renderLayouts();
+  say("LAYOUT " + nm + " SAVED IN TAB " + tab().name + " · LAYOUT " + nm + " BRINGS IT BACK");
+}
+function layoutLoad(name) {
+  const nm = cleanName(name), L = savedLayouts()[nm];
+  if (!L || !Array.isArray(L.nodes)) return say("NO LAYOUT " + nm + " IN TAB " + tab().name);
+  ls.set(layoutKey(), L.nodes);
+  if (L.link && L.link.s) ls.set(linkKey(cur), L.link); else ls.del(linkKey(cur));
+  loadLayout(); showLink();
+  say("LAYOUT " + nm + " LOADED");
+}
+function layoutDel(name) {
+  const nm = cleanName(name), all = savedLayouts();
+  if (!all[nm]) return say("NO LAYOUT " + nm + " IN TAB " + tab().name);
+  delete all[nm]; ls.set(savedKey(), all); renderLayouts();
+  say("LAYOUT " + nm + " DELETED");
+}
+layoutsSel.addEventListener("change", () => {
+  const v = layoutsSel.value; layoutsSel.value = "";
+  if (v === "SAVE") { const c = document.getElementById("cmd"); c.value = "LAYOUT SAVE "; c.focus(); return say("TYPE A NAME, THEN ENTER"); }
+  if (v.startsWith("L:")) layoutLoad(v.slice(2));
+  if (v.startsWith("D:")) layoutDel(v.slice(2));
+});
 
 document.getElementById("add").addEventListener("change", e => {
   const id = e.target.value;
@@ -387,19 +562,19 @@ lockBtn.addEventListener("click", () => {
 });
 
 document.getElementById("reset").addEventListener("click", resetScreen);
-function resetScreen() { ls.del(layoutKey()); ls.del(linkKey(preset)); loadLayout(); save(); showLink(); }
+function resetScreen() { ls.del(layoutKey()); ls.del(linkKey(cur)); loadLayout(); save(); showLink(); say("TAB " + tab().name + " BACK TO ITS DEFAULT LAYOUT"); }
 
 // ---------- Command line ----------
 const msgEl = document.getElementById("msg"), linkEl = document.getElementById("link");
 let msgTimer = null;
 function say(t) { msgEl.textContent = t; clearTimeout(msgTimer); msgTimer = setTimeout(() => msgEl.textContent = "", 4000); }
 function showLink() {
-  const L = ls.get(linkKey(preset));
+  const L = ls.get(linkKey(cur));
   linkEl.classList.toggle("on", !!(L && L.s));
   linkEl.textContent = L && L.s ? "<" + (L.lb || L.tk) + "> ×" : "";
 }
 function refreshLinked() {
-  PANELS = panelsFor(preset);
+  PANELS = panelsFor(tab());
   BY_ID = Object.fromEntries(PANELS.map(p => [p.id, p]));
   ["chart", "tech", "info"].forEach(id => {
     const node = grid.engine.nodes.find(n => n.id === id), p = BY_ID[id];
@@ -410,22 +585,83 @@ function refreshLinked() {
   });
   refreshMenu(); showLink();
 }
-function linkTo(it) {
-  const lb = SandyFn.label(it);
-  ls.set(linkKey(preset), { s: it.s, tk: it.tk, lb });
-  refreshLinked();
-  if (!grid.engine.nodes.some(n => n.id === "chart")) { addPanel("chart"); save(); refreshMenu(); }
-  say("<" + lb + "> " + (it.n || "") + " → CHART · TECHNICALS · INFO");
+// Every function panel of the tab that shows one security (GP, DES, FA, ANR, OMON, WACC…) is swapped, in place,
+// for the same function on the tab's security. GV keeps its comparison list and changes its first name.
+function followLink(sec, lb) {
+  let n = 0;
+  busy = true;
+  grid.engine.nodes.slice().forEach(node => {
+    const id = node.id;
+    if (typeof id !== "string" || id.indexOf("fn|") !== 0) return;
+    const [, code, s, l] = id.split("|"), f = SandyFn.BY_CODE[code];
+    if (s === undefined || !f || !f.sec || !FN_PANELS[code]) return;
+    let ns = sec.s, nl = lb;
+    if (s.includes(",")) {
+      const ss = s.split(","), ll = String(l || "").split(" vs ");
+      ss[0] = sec.s; ll[0] = lb;
+      if (ss.slice(1).includes(sec.s)) return;   // already in the comparison
+      ns = ss.join(","); nl = ll.join(" vs ");
+    }
+    const nid = ["fn", code, ns, nl].join("|");
+    if (nid === id) return;
+    const pos = { x: node.x, y: node.y, w: node.w, h: node.h };
+    grid.removeWidget(node.el);
+    if (!grid.engine.nodes.some(m => m.id === nid)) addPanel(nid, pos);
+    n++;
+  });
+  busy = false;
+  if (n) { save(); refreshMenu(); }
+  return n;
 }
-linkEl.addEventListener("click", () => { ls.del(linkKey(preset)); refreshLinked(); say("CHARTS BACK TO THE SCREEN DEFAULT"); });
+function linkTo(it, quiet) {
+  const lb = SandyFn.label(it);
+  ls.set(linkKey(cur), { s: it.s, tk: it.tk, lb });
+  refreshLinked();
+  const moved = followLink(it, lb);
+  if (!quiet && !grid.engine.nodes.some(n => n.id === "chart")) { addPanel("chart"); save(); refreshMenu(); }
+  const shown = grid.engine.nodes.filter(n => ["chart", "tech", "info"].includes(n.id)).length + moved;
+  if (!quiet) say("<" + lb + "> " + (it.n || "") + " → " + shown + " PANEL" + (shown === 1 ? "" : "S") + " IN TAB " + tab().name);
+}
+linkEl.addEventListener("click", () => { ls.del(linkKey(cur)); refreshLinked(); say("TAB " + tab().name + " UNLINKED · CHARTS BACK TO THE DEFAULT"); });
 
 const n0 = s => String(s).toLowerCase();
-const goScreen = n => { presetSel.value = n; presetSel.dispatchEvent(new Event("change")); };
+const goScreen = n => openScreen(n);
 const screenItem = (n, tk) => { const label = n === "MAIN" ? "MAIN" : PRESETS[n].label;
   return { group: "SCREENS", tk: tk || n, n: label + " screen", t: "SCREEN", run: () => goScreen(n) }; };
+// TAB and LAYOUT commands: TAB 2 · TAB MACRO · TAB NEW EARNINGS · TAB RENAME AI WATCH · TAB CLOSE ·
+// LAYOUT SAVE EARNINGS · LAYOUT EARNINGS · LAYOUT DEL EARNINGS
+function tabCommands(Q) {
+  const m = Q.trim().toUpperCase().match(/^(TABS?|LAYOUTS?)(?:\s+(.*))?$/);
+  if (!m) return null;
+  const rest = (m[2] || "").trim(), out = [];
+  const item = (tk, n, run) => out.push({ group: "TABS", tk, n, t: "CMD", exact: true, run });
+  if (m[1].startsWith("TAB")) {
+    const w = rest.split(" ")[0], arg = rest.slice(w.length).trim();
+    if (w === "NEW") item("TAB NEW" + (arg ? " " + cleanName(arg) : ""), "Open a new tab" + (arg ? " called " + cleanName(arg) : ""), () => newTab(arg));
+    else if (w === "RENAME") { if (arg) item("TAB RENAME " + cleanName(arg), "Rename tab " + tab().name + " to " + cleanName(arg), () => { renameTab(cur, arg); say("TAB RENAMED " + tab().name); }); }
+    else if (w === "CLOSE" && !arg) { if (TABS.length > 1) item("TAB CLOSE", "Close tab " + tab().name + " (its layouts go with it)", () => closeTab(cur)); }
+    else {
+      if (!rest) item("TAB NEW", "Open a new tab", () => newTab());
+      TABS.forEach((t, i) => { if (!rest || String(i + 1) === rest || t.name.startsWith(rest) || t.id === rest)
+        item("TAB " + (i + 1), "Go to tab " + t.name + (t.id === cur ? " (this tab)" : ""), () => switchTab(t.id)); });
+      if (rest && !/^\d+$/.test(rest)) item("TAB NEW " + cleanName(rest), "Open a new tab called " + cleanName(rest), () => newTab(rest));
+    }
+  } else {
+    const w = rest.split(" ")[0], arg = rest.slice(w.length).trim(), names = Object.keys(savedLayouts());
+    if (w === "SAVE") item("LAYOUT SAVE " + (cleanName(arg) || "<NAME>"), arg ? "Save this tab's layout and security as " + cleanName(arg) : "Type a name after SAVE", () => layoutSave(arg));
+    else if (w === "DEL" || w === "DELETE") names.filter(n => n.startsWith(cleanName(arg))).forEach(n => item("LAYOUT DEL " + n, "Delete layout " + n + " from this tab", () => layoutDel(n)));
+    else {
+      names.filter(n => n.startsWith(cleanName(rest))).forEach(n => item("LAYOUT " + n, "Load layout " + n + " in this tab", () => layoutLoad(n)));
+      if (!out.length) item("LAYOUT SAVE " + (cleanName(rest) || "<NAME>"), rest ? "Save this tab's layout and security as " + cleanName(rest) : "Save this tab's layout under a name", () => layoutSave(rest));
+    }
+  }
+  return out;
+}
 function functions(q) {
   const k = n0(q.trim());
   if (!k) return [];
+  const tc = tabCommands(q);
+  if (tc) return tc;
   const Q = q.trim().toUpperCase(), oneWord = !/\s/.test(Q);
   const hit = (code, name) => n0(code).startsWith(k) || n0(name).split(/[\s·<>/]+/).some(w => w && w.startsWith(k));
   const out = [];
@@ -447,7 +683,11 @@ function functions(q) {
     n: (shown.has(p.id) ? "Go to " : "Open ") + p.title, t: "PANEL", exact: p.id.toUpperCase() === Q,
     run: () => { if (!shown.has(p.id)) { addPanel(p.id); save(); refreshMenu(); }
                  const node = grid.engine.nodes.find(x => x.id === p.id); if (node && node.el) node.el.scrollIntoView({ behavior: "smooth", block: "nearest" }); } }));
-  [["LOCK", "Lock or unlock the layout", () => lockBtn.click()], ["RESET", "Restore this screen's default layout", resetScreen]
+  TABS.forEach((t, i) => { if (t.id !== cur && hit(t.name, t.name + " tab")) out.push({ group: "TABS", tk: "TAB " + (i + 1), n: "Go to tab " + t.name, t: "TAB",
+    exact: t.name === Q, run: () => switchTab(t.id) }); });
+  [["LOCK", "Lock or unlock the layout", () => lockBtn.click()], ["RESET", "Restore this tab's default layout", resetScreen],
+   ["TAB", "New tab, or go to a tab (TAB 2, TAB NEW name, TAB RENAME name)", () => newTab()],
+   ["LAYOUT", "Save or load a layout in this tab (LAYOUT SAVE name)", () => { const c = document.getElementById("cmd"); setTimeout(() => { c.value = "LAYOUT SAVE "; c.focus(); }, 0); }]
   ]
     .forEach(([c, d, f]) => { if (hit(c, d)) out.push({ group: "COMMANDS", tk: c, n: d, t: "CMD", run: f, exact: c === Q }); });
   return out.slice(0, 8);
@@ -463,7 +703,10 @@ SymSearch.attach(document.getElementById("cmd"), {
     return fn.concat(sec);
   },
   onPick: it => { if (it.run) it.run(); else linkTo(it); document.getElementById("cmd").blur(); },
-  onEnter: v => { const p = SandyFn.parse(v, symFind); if (p.fn || p.sec || p.refused || p.error) runCommand(p); else say("NO MATCH FOR " + v.toUpperCase()); }
+  onEnter: v => {
+    const tc = tabCommands(v);
+    if (tc) { if (tc[0]) tc[0].run(); else say("TAB 2 · TAB NEW NAME · TAB RENAME NAME · TAB CLOSE · LAYOUT SAVE NAME · LAYOUT NAME · LAYOUT DEL NAME"); return; }
+    const p = SandyFn.parse(v, symFind); if (p.fn || p.sec || p.refused || p.error) runCommand(p); else say("NO MATCH FOR " + v.toUpperCase()); }
 });
 
 // ---------- Functions (Bloomberg-style commands; catalogue and grammar in assets/functions.js, design in docs/FUNCTIONS.md) ----------
@@ -562,9 +805,9 @@ function fnPanel(id) {
 }
 // The security a function uses when none is typed: the screen's linked one, else the screen's lead symbol.
 function linkedSec() {
-  const L = ls.get(linkKey(preset));
+  const L = ls.get(linkKey(cur));
   if (L && L.s) return { s: L.s, tk: L.tk, lb: L.lb || L.tk, n: "" };
-  const s = (PRESETS[preset] && PRESETS[preset].lead) || "FOREXCOM:SPXUSD";
+  const s = (PRESETS[tab().base] && PRESETS[tab().base].lead) || "FOREXCOM:SPXUSD";
   return { s, tk: short(s), lb: s === "FOREXCOM:SPXUSD" ? "SPX" : short(s), n: "" };
 }
 const STATUS = f => f.st === "live" ? "LIVE" : f.st === "paid" ? "PAID DATA" : "STEP " + f.step;
@@ -614,6 +857,8 @@ function runCommand(p) {
     if (fr) fr.src = fr.src.split("#")[0].split("?")[0] + "?t=" + Date.now() + "#f=MEMB";   // a new query reloads the page
   }
   if (f.sec && !p.sec && p.error) return say(p.error);
+  // A security typed with a function becomes the tab's security, so every panel of the tab follows it.
+  if (f.sec && p.sec && !(p.secs && p.secs.length > 1) && f.c !== "MEMB") linkTo(p.sec, true);
   let sec = f.sec ? (p.sec || linkedSec()) : null;
   if (p.secs && p.secs.length > 1) sec = { s: p.secs.map(x => x.s).join(","), lb: p.secs.map(x => SandyFn.label(x)).join(" vs "), n: "" };
   const lb = sec ? (sec.lb || SandyFn.label(sec)) : "";
@@ -622,7 +867,7 @@ function runCommand(p) {
   say(f.c + (lb ? " <" + lb + ">" : "") + " · " + (sec && sec.n ? sec.n : f.n).toUpperCase() + (p.dropped ? " · FIRST " + f.multi + " ONLY" : ""));
 }
 // Panels talk to the terminal by message (same site only): HELP and the company pages run commands,
-// and a function panel can re-point itself to another security (the panel is swapped in place).
+// and a function panel can re-point itself to another security (the whole tab follows it).
 window.addEventListener("message", e => {
   if (e.origin !== location.origin || !e.data) return;
   if (e.data.sandy === "run") return runCommand(SandyFn.parse(String(e.data.cmd || ""), symFind));
@@ -632,12 +877,8 @@ window.addEventListener("message", e => {
     const code = node.id.split("|")[1], f = SandyFn.BY_CODE[code], it = e.data.it;
     if (!f || !f.sec || !FN_PANELS[code]) return;
     const sec = { s: String(it.s), tk: String(it.tk || it.s.split(":").pop()), ex: String(it.ex || it.s.split(":")[0]), t: String(it.t || "EQ"), n: String(it.n || "") };
-    const lb = SandyFn.label(sec), id = ["fn", code, sec.s, lb].join("|");
-    if (grid.engine.nodes.some(n => n.id === id)) return showPanel(id);
-    const pos = { x: node.x, y: node.y, w: node.w, h: node.h };
-    grid.removeWidget(node.el);
-    addPanel(id, pos); save(); refreshMenu();
-    say(code + " <" + lb + "> · " + (sec.n || f.n).toUpperCase());
+    // Re-pointing one panel re-points the whole tab: every panel follows the tab's security.
+    linkTo(sec);
   }
 });
 
@@ -646,7 +887,7 @@ window.addEventListener("resize", () => grid.cellHeight(cell()));
 
 
 loadLayout();
-showLink();
+renderTabs(); renderLayouts(); showLink();
 </script>
 </body>
 </html>

@@ -12,8 +12,10 @@ Sandy is the name of the wider platform; this repository is its terminal. Other 
 
 | Area | What it does |
 |---|---|
-| **Command line** (top bar) | Bloomberg grammar: `SECURITY MARKET YELLOW-KEY FUNCTION <GO>`, e.g. `NVDA US EQUITY GP`, `SIE GY GIP`, `SPX INDEX GP`, `WEI`, `DEFENSE BI`. Each function opens as its own panel. A bare ticker links the screen's chart, technicals and symbol info. `HELP` lists every function. |
-| **Screens (presets)** | MAIN, INTEL, Industrial manufacturing, Commodities, Macro, FX, Defense, Energy, Mining, Quantum, Cryptography, AI. Each remembers its own layout. |
+| **Command line** (top bar) | Bloomberg grammar: `SECURITY MARKET YELLOW-KEY FUNCTION <GO>`, e.g. `NVDA US EQUITY GP`, `SIE GY GIP`, `SPX INDEX GP`, `WEI`, `DEFENSE BI`. Each function opens as its own panel. A ticker becomes the tab's security: every panel of the tab follows it (chart, technicals, symbol info and every function panel such as `GP`, `DES`, `FA`). `HELP` lists every function. |
+| **Tabs** | A tab bar under the command line. Each tab has its own layout, its own security and its own saved layouts. `+` (or `TAB NEW name`) opens a security workspace; `+ SCREEN` opens a sector screen in a tab; double-click a tab to rename it, × twice to close it. `TAB 2`, `TAB MACRO`, `TAB RENAME name`, `TAB CLOSE`. |
+| **Saved layouts** | `LAYOUTS` menu or `LAYOUT SAVE name`, `LAYOUT name`, `LAYOUT DEL name`: a named copy of the tab's panels, positions and security. |
+| **Screens (presets)** | MAIN, INTEL, Industrial manufacturing, Commodities, Macro, FX, Defense, Energy, Mining, Quantum, Cryptography, AI. Each opens in its own tab. |
 | **Panels** | Every box can be dragged by its title bar, resized from its corner, closed with `×`, and re-added from `+ PANEL` or the command line. |
 | **Top of every screen** | Market hours (13 exchanges), breaking prediction markets, news crawl, PizzINT Pentagon Pizza Index, globe (world events / weather / wind). |
 | **Calculators** | `WACC`, `DDM`, `OVME` (Black-Scholes-Merton and Greeks), `OSA` (option book scenarios), `YAS` (bond yield, duration, spread to Treasuries), `TVM`, `PORT`, `DUPONT`, `RATIO`. Prefilled from Finnhub, SEC 10-K figures and the FRED Treasury curve; every input stays editable and says where its number came from. |
@@ -27,7 +29,7 @@ Sandy is the name of the wider platform; this repository is its terminal. Other 
 
 - **Open it:** the live link above, or embed it in Notion (`/embed` → paste the link) and drag the block to full height (Notion caps embeds at about 1100 px). One embed is all you need: every other view is a panel you add with `+ PANEL` or the command line.
 - **Find anything:** start typing in the command line. Arrow keys move, Enter picks, Esc closes. Type `HELP` for the function directory.
-- **Arrange a screen:** drag and resize panels; the layout is saved per screen in your browser. `RESET` restores the default; `LOCK` freezes it.
+- **Arrange a tab:** drag and resize panels; the layout is saved per tab in your browser. `RESET` restores the tab's default; `LOCK` freezes it; `LAYOUT SAVE name` keeps a named copy.
 - **Watchlist / portfolio:** use the search box in the WATCHLIST panel; in EDIT add holdings (security → quantity → average cost).
 - **Optional live prices:** paste a free key from finnhub.io/register in WATCHLIST › EDIT. It stays in your browser only.
 - **Bloomberg TV stopped?** Bloomberg changes its stream ID. Click **BBG LINK** on the TV wall and paste the current YouTube link.
