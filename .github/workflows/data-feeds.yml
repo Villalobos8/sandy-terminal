@@ -8,6 +8,7 @@
 #   crp.json         Damodaran country and equity risk premiums, checked daily
 #   macro.json       FRED US macro series (6-hourly) + IMF World Economic Outlook by country (daily)
 #   members.json     index members from ETF holdings filed with the SEC (N-PORT) + OpenFIGI tickers, daily
+#   sectors.json     S&P 500 members by sector from the Select Sector SPDR ETFs' N-PORT holdings, daily
 #   edgar/*.json     SEC XBRL company facts for S&P 500, Nasdaq-100 and screen stocks, each refreshed daily
 #                    (needs the SEC_CONTACT secret: the contact email the SEC asks automated clients to send)
 # and publishes them on the "data" branch (one commit, replaced each round).

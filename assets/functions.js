@@ -58,6 +58,8 @@
     { c: "EM",     n: "Earnings actuals vs estimates",       g: "COMPANY",   st: "live", sec: true },
     { c: "SURP",   n: "Earnings surprises",                  g: "COMPANY",   st: "live", sec: true },
     { c: "RV",     n: "Relative valuation (peers)",          g: "COMPANY",   st: "live", sec: true },
+    { c: "PEER",   n: "Peer comparison: valuation, growth, margins, returns, rebased price chart", g: "COMPANY", st: "live", sec: true },
+    { c: "SCRN",   n: "Sector screener: S&P 500 sector by valuation, growth, momentum, IV", g: "COMPANY", st: "live", sec: true },
     { c: "RVC",    n: "Relative valuation bubble chart",     g: "COMPANY",   st: "live", sec: true },
     { c: "SPLC",   n: "Competitors (peers)",                 g: "COMPANY",   st: "live", sec: true },
     { c: "INS",    n: "Insider transactions",                g: "COMPANY",   st: "live", sec: true },

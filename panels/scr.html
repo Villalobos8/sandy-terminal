@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Sector screener</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:5px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  header button, header input, header select { font:inherit; background:#000; color:var(--dim); border:1px solid var(--line); padding:1px 6px; letter-spacing:var(--ls); }
+  header button, header select { cursor:pointer; } header button:hover { color:var(--txt); }
+  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  header input { color:var(--txt); flex:1; min-width:180px; outline:none; text-transform:uppercase; } header input:focus { border-color:var(--amber); }
+  header input.bad { border-color:var(--dn); }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 6px; border-bottom:1px solid var(--line); white-space:nowrap; cursor:pointer; }
+  th:hover, th.on { color:var(--amber); } th small { color:#555; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 6px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  td.go { cursor:pointer; } td.go:hover { color:var(--amber); text-decoration:underline; }
+  tr.me td { color:var(--amber); }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  #bar { height:2px; background:var(--amber); width:0; transition:width .3s; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">SCRN</span>
+  <select id="sec" title="Sector (S&amp;P 500 members, from the sector SPDR ETF holdings)"></select>
+  <span id="presets"></span>
+  <input id="q" placeholder="FILTER e.g. FPE<20 REV>10 3M>0 IV<40" title="Conditions on column codes, all must hold. Codes: CAP PE FPE EVE PS REV EPS NM ROE 3M 6M 1Y YTD OFFHI IV">
+  <button id="iv" title="Load 30-day at-the-money implied volatility for the names passing the filter (first 30)">LOAD IV</button>
+  <span id="status"></span>
+</header>
+<div id="bar"></div>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandydata.js"></script>
+<script src="../assets/sandyfund.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script>
+// SCRN: screen one S&P 500 sector by valuation, growth, profitability, momentum and implied volatility.
+//   scr.html#sec=XLK&t=MSFT     (t: the tab's security, highlighted and used to pick the sector)
+// Universe: holdings of the sector's Select Sector SPDR ETF from its SEC N-PORT filing (data job, sectors.json).
+// Metrics: Finnhub key metrics (one call per stock, kept 12 hours in this browser; a first load of a sector takes about a
+// minute and a half on Finnhub's free plan). IV: 30-day at-the-money implied volatility solved from Alpaca's indicative
+// option quotes, on demand for the names passing the filter.
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const ME = (H.get("t") || "").toUpperCase();
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 1) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const pc = (n, d = 1) => ok(n) ? num(n, d) + "%" : "—";
+const sp = (n, d = 1) => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" : "") + '">' + (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) + "%</span>" : "—";
+const mil = m => !ok(m) ? "—" : Math.abs(m) >= 1e6 ? num(m / 1e6, 2) + "T" : Math.abs(m) >= 1e3 ? num(m / 1e3, 1) + "B" : num(m, 0) + "M";
+const mult = n => ok(n) && n > 0 ? num(n, 1) : ok(n) ? '<span class="dim">neg</span>' : "—";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const ss = { get(k, ms) { try { const v = JSON.parse(sessionStorage.getItem(k)); return v && Date.now() - v.at < ms ? v.d : null; } catch (e) { return null; } },
+             set(k, d) { try { sessionStorage.setItem(k, JSON.stringify({ at: Date.now(), d })); } catch (e) {} } };
+
+// [code, label, value(row), format, tip]
+const COLS = [
+  ["W", "WGT", r => r.w, x => num(x, 2), "weight in the sector ETF, %"],
+  ["CAP", "MKT CAP", r => r.m.cap, mil, "market cap, US$ (filter in $bn: CAP>50)"],
+  ["PE", "P/E", r => r.m.pe, mult, "price / earnings, TTM"], ["FPE", "FWD P/E", r => r.m.fpe, mult, "price / next-year consensus EPS"],
+  ["EVE", "EV/EBITDA", r => r.m.evEbitda, mult, "TTM"], ["PS", "P/S", r => r.m.ps, mult, "price / sales, TTM"],
+  ["REV", "REV GR", r => r.m.rg, sp, "revenue growth, TTM vs year before"], ["EPS", "EPS GR", r => r.m.eg, sp, "EPS growth, TTM vs year before"],
+  ["NM", "NET MGN", r => r.m.nm, pc, "net margin, TTM"], ["ROE", "ROE", r => r.m.roe, pc, "return on equity, TTM"],
+  ["3M", "3M", r => r.m.r13w, sp, "price return, 13 weeks"], ["6M", "6M", r => r.m.r26w, sp, "price return, 26 weeks"],
+  ["1Y", "1Y", r => r.m.r52w, sp, "price return, 52 weeks"], ["YTD", "YTD", r => r.m.rytd, sp, "price return, year to date"],
+  ["OFFHI", "OFF HIGH", r => r.offhi, x => ok(x) ? num(x, 1) + "%" : "—", "% below the 52-week high"],
+  ["IV", "IV30", r => r.iv, x => ok(x) ? num(x, 1) + "%" : '<span class="dim">·</span>', "30-day at-the-money implied volatility (LOAD IV)"]
+];
+const BY = Object.fromEntries(COLS.map(c => [c[0], c]));
+const PRESETS = { ALL: "", VALUE: "FPE<18 PE<25 EVE<14", GROWTH: "REV>15 EPS>15", MOMENTUM: "3M>5 6M>10 OFFHI<10", QUALITY: "NM>15 ROE>20", "HIGH IV": "IV>40", "LOW IV": "IV<25" };
+let SEC = H.get("sec") || store.get("sandy-scrn-sec", null), Q = store.get("sandy-scrn-q", ""), SORT = store.get("sandy-scrn-sort", ["CAP", -1]), ROWS = [], META = null;
+
+$("presets").innerHTML = Object.keys(PRESETS).map(p => '<button data-p="' + p + '">' + p + "</button>").join(" ");
+const markPreset = () => document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("on", PRESETS[b.dataset.p] === Q));
+document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { Q = PRESETS[b.dataset.p]; $("q").value = Q; store.set("sandy-scrn-q", Q); markPreset(); draw(); });
+$("q").value = Q; markPreset();
+$("q").oninput = e => { Q = e.target.value.toUpperCase(); store.set("sandy-scrn-q", Q); markPreset(); draw(); };
+$("view").addEventListener("click", e => {
+  const g = e.target.closest("[data-cmd]"); if (g) return runInTerminal(g.dataset.cmd);
+  const th = e.target.closest("th[data-k]"); if (th) { const k = th.dataset.k; SORT = SORT[0] === k ? [k, -SORT[1]] : [k, ["PE", "FPE", "EVE", "PS", "OFFHI"].includes(k) ? 1 : -1]; store.set("sandy-scrn-sort", SORT); draw(); }
+});
+
+function parse(q) {
+  const out = [], bad = [];
+  q.split(/[\s,]+/).filter(Boolean).forEach(t => {
+    const m = /^([A-Z0-9]+)(<=|>=|<|>|=)(-?[\d.]+)(B|T)?$/.exec(t);
+    if (!m || !BY[m[1]]) return bad.push(t);
+    let v = +m[3]; if (m[1] === "CAP") v *= m[4] === "T" ? 1e6 : 1e3;   // CAP in $bn (or 1.5T), metrics in $m
+    out.push([BY[m[1]][2], m[2], v]);
+  });
+  return { out, bad };
+}
+const pass = (r, conds) => conds.every(([g, op, v]) => { const x = g(r); if (!ok(x)) return false;
+  return op === "<" ? x < v : op === ">" ? x > v : op === "<=" ? x <= v : op === ">=" ? x >= v : x === v; });
+
+async function init() {
+  try { META = await SandyData.json("sectors.json", 60); } catch (e) { $("status").textContent = e.message; return; }
+  if (!META || !META.sectors || !Object.keys(META.sectors).length) {
+    $("view").innerHTML = '<div class="note">Sector members are not published yet: the data job builds <b>sectors.json</b> from the sector ETFs\' SEC filings within an hour of this page going live.</div>';
+    return;
+  }
+  const secs = Object.entries(META.sectors).sort((a, b) => a[1].n.localeCompare(b[1].n));
+  if (ME && !H.get("sec")) { const f = secs.find(([, s]) => s.m.some(x => x[0] === ME)); if (f) SEC = f[0]; }
+  if (!SEC || !META.sectors[SEC]) SEC = secs[0][0];
+  $("sec").innerHTML = secs.map(([k, s]) => '<option value="' + k + '">' + esc(s.n.toUpperCase()) + " · " + k + " (" + s.m.filter(x => x[0]).length + ")</option>").join("");
+  $("sec").value = SEC;
+  $("sec").onchange = () => { SEC = $("sec").value; store.set("sandy-scrn-sec", SEC); load(); };
+  load();
+}
+let gen = 0;
+async function load() {
+  const my = ++gen, S = META.sectors[SEC];
+  ROWS = S.m.filter(x => x[0] && /^[A-Z.]{1,6}$/.test(x[0])).map(([t, n, w]) => ({ t, n, w, m: {}, iv: (ss.get("sandy-iv:" + t, 30 * 60e3) || {}).v }));
+  draw();
+  let done = 0, fail = 0;
+  for (const r of ROWS.slice().sort((a, b) => (b.t === ME) - (a.t === ME) || b.w - a.w)) {   // biggest weights first, so the top of the table fills first
+    if (my !== gen) return;
+    try { r.m = await SandyFund.metrics(r.t); } catch (e) { fail++; r.err = e.message; if (/RATE|KEY|UNREACHABLE/.test(e.message)) $("status").textContent = e.message; }
+    done++;
+    $("bar").style.width = (done / ROWS.length * 100) + "%";
+    if (done % 5 === 0 || done === ROWS.length) { $("status").textContent = "METRICS " + done + "/" + ROWS.length + (fail ? " · " + fail + " FAILED" : ""); draw(); }
+  }
+  if (my !== gen) return;
+  // % off the 52-week high: Finnhub's 52-week high against Alpaca's last price
+  await Promise.all(ROWS.map(async r => { try { const q = await SandyMkt.quote(r.t); if (q && ok(r.m.hi52) && r.m.hi52 > 0) r.offhi = (1 - q.px / r.m.hi52) * 100; } catch (e) {} }));
+  if (my !== gen) return;
+  setTimeout(() => $("bar").style.width = "0", 600);
+  $("status").textContent = ROWS.length + " NAMES" + (fail ? " · " + fail + " FAILED" : "") + " · METRICS DAILY";
+  draw();
+}
+
+function draw() {
+  if (!META) return;
+  const { out, bad } = parse(Q);
+  $("q").classList.toggle("bad", bad.length > 0);
+  $("q").title = bad.length ? "Not understood: " + bad.join(" ") : "Conditions on column codes, all must hold. Codes: " + COLS.map(c => c[0]).join(" ");
+  const shown = ROWS.filter(r => pass(r, out));
+  const [sk, sd] = SORT, g = (BY[sk] || BY.CAP)[2];
+  shown.sort((a, b) => { const x = g(a), y = g(b); return !ok(x) ? 1 : !ok(y) ? -1 : (x - y) * sd; });
+  const S = META.sectors[SEC];
+  let h = '<table><tr><th class="l">#</th><th class="l">TICKER</th><th class="l">NAME</th>' + COLS.map(c => '<th data-k="' + c[0] + '" title="' + esc(c[0] + ": " + c[4]) + '"' + (c[0] === sk ? ' class="on"' : "") + ">" +
+    c[1] + (c[0] === sk ? (sd < 0 ? " ▼" : " ▲") : "") + "</th>").join("") + "</tr>";
+  shown.forEach((r, i) => h += "<tr" + (r.t === ME ? ' class="me"' : "") + '><td class="l dim">' + (i + 1) + '</td><td class="l go" data-cmd="' + esc(r.t) + ' US EQUITY" title="Point the tab at ' + esc(r.t) + '">' + esc(r.t) +
+    '</td><td class="l" title="' + esc(r.n) + '">' + esc(String(r.n).slice(0, 22)) + "</td>" + COLS.map(c => "<td>" + c[3](c[2](r)) + "</td>").join("") + "</tr>");
+  h += "</table>";
+  h += '<div class="note"><b>' + shown.length + "</b> of " + ROWS.length + " " + esc(S.n.toLowerCase()) + " names pass" + (out.length ? " " + esc(Q) : "") + ". " +
+       "Filter with column codes and &lt; &gt; &lt;= &gt;=, all conditions must hold (CAP in $bn: CAP&gt;50). A missing value fails its condition. Click a ticker to point the tab at it.</div>";
+  $("view").innerHTML = h;
+  $("src").innerHTML = "Universe: " + esc(S.n) + " Select Sector SPDR (" + SEC + ") holdings as of " + esc(S.asof || "") + ", " + A("https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=" + "0001064641&type=NPORT-P", "SEC N-PORT") +
+    ". Metrics: " + A(SandyFund.SOURCE.url, "Finnhub") + " (kept 12 h in this browser). OFF HIGH and IV: " + A(SandyMkt.SOURCE.url, "Alpaca") + " (indicative option quotes, 15-min delayed).";
+}
+
+// IV30: nearest expiry 14+ days out to 30 days, ATM IV solved from mid prices (Black-Scholes-Merton), r from the FRED 1-month bill
+let R1 = 0.04;
+SandyData.json("rates.json", 60).then(d => { const v = d && d.series && d.series.DGS1MO && d.series.DGS1MO[0]; if (v) R1 = Math.log(1 + v.v / 100); }).catch(() => {});
+async function iv30(r) {
+  const c = ss.get("sandy-iv:" + r.t, 30 * 60e3); if (c) return c.v;
+  const [exps, q] = await Promise.all([SandyMkt.expirations(r.t), SandyMkt.quote(r.t)]);
+  if (!exps.length || !q || !q.px) return null;
+  const e = exps.map(x => [x, SandyMkt.yearFrac(x) * 365]).filter(x => x[1] >= 14).sort((a, b) => Math.abs(a[1] - 30) - Math.abs(b[1] - 30))[0];
+  if (!e) return null;
+  const rows = await SandyMkt.chain(r.t, e[0]), T = SandyMkt.yearFrac(e[0]);
+  const v = SandyMkt.atmIV(rows, q.px, T, R1, ok(r.m.dy) ? r.m.dy / 100 : 0);
+  const out = ok(v) ? v * 100 : null;
+  ss.set("sandy-iv:" + r.t, { v: out });
+  return out;
+}
+$("iv").onclick = async () => {
+  const { out } = parse(Q.replace(/\bIV[<>=]+[\d.]+/g, ""));   // IV conditions apply after loading
+  const todo = ROWS.filter(r => pass(r, out) && !ok(r.iv)).sort((a, b) => b.w - a.w).slice(0, 30);
+  let done = 0;
+  $("iv").disabled = true;
+  for (let i = 0; i < todo.length; i += 3) {
+    await Promise.all(todo.slice(i, i + 3).map(async r => { try { r.iv = await iv30(r); } catch (e) {} done++; }));
+    $("status").textContent = "IV " + done + "/" + todo.length; draw();
+  }
+  $("iv").disabled = false;
+  $("status").textContent = todo.length ? "IV LOADED FOR " + todo.length + " NAMES · 30-MIN CACHE" : "IV ALREADY LOADED";
+};
+init();
+</script>
+</body>
+</html>

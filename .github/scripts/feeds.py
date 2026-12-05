@@ -8,6 +8,7 @@ only when its file is older than its own interval, so a 10-minute round is cheap
   crp.json             Damodaran country and equity risk premiums (yearly dataset, checked daily)
   macro.json           FRED US macro series (public-domain series only) + IMF World Economic Outlook by country
   members.json         Index members from ETF holdings filed with the SEC (form N-PORT), tickers from OpenFIGI
+  sectors.json         S&P 500 members by sector: holdings of the 11 Select Sector SPDR ETFs (N-PORT), tickers from OpenFIGI
   edgar/<TICKER>.json  SEC XBRL company facts, trimmed to the statement lines Sandy uses (needs SEC_CONTACT)
   edgar/index.json     Which companies are covered and when each was fetched
 
@@ -310,6 +311,56 @@ def members():
     save("members.json", out)
 
 
+# Sector members: holdings of the 11 Select Sector SPDR ETFs (one series each of the Select Sector SPDR Trust), the
+# S&P 500 split by GICS sector. Same N-PORT route as members(); tickers come from the shared OpenFIGI cache.
+SECTOR_TRUST = 1064641
+SECTOR_ETFS = {"XLK": ("Technology", "S000006415"), "XLC": ("Communication services", "S000062095"), "XLY": ("Consumer discretionary", "S000006408"),
+               "XLP": ("Consumer staples", "S000006409"), "XLE": ("Energy", "S000006410"), "XLF": ("Financials", "S000006411"),
+               "XLV": ("Health care", "S000006412"), "XLI": ("Industrials", "S000006413"), "XLB": ("Materials", "S000006414"),
+               "XLRE": ("Real estate", "S000051152"), "XLU": ("Utilities", "S000006416")}
+
+
+def nport(cik, series):
+    """Latest public N-PORT of one fund series → (accession, filed, as-of date, [(isin, name, weight %, country)…])."""
+    atom = sec_get("https://www.sec.gov/cgi-bin/browse-edgar?" + urllib.parse.urlencode(
+        {"action": "getcompany", "CIK": series, "type": "NPORT-P", "dateb": "", "owner": "include", "count": 10, "output": "atom"})).decode()
+    acc = re.search(r"<accession-num[^>]*>([^<]+)<", atom).group(1).strip()
+    filed = (re.search(r"<filing-date>([^<]+)<", atom) or [None, None])[1]
+    return acc, filed, lambda: _nport_rows(cik, acc)
+
+
+def _nport_rows(cik, acc):
+    x = sec_get("https://www.sec.gov/Archives/edgar/data/%d/%s/primary_doc.xml" % (cik, acc.replace("-", "")), timeout=120).decode("utf8", "replace")
+    asof = (re.search(r"<repPdDate>([^<]+)<", x) or [None, None])[1]
+    rows = []
+    for blk in re.findall(r"<invstOrSec>(.*?)</invstOrSec>", x, re.S):
+        g = lambda t: (re.search(r"<%s>([^<]*)</%s>" % (t, t), blk) or [None, ""])[1]
+        if g("assetCat") != "EC": continue
+        isin = (re.search(r'<isin value="([^"]+)"', blk) or [None, None])[1]
+        rows.append((isin, g("name"), rnd(g("pctVal"), 4), g("invCountry")))
+    return asof, rows
+
+
+def sectors():
+    if not SEC_CONTACT: return
+    old = load("sectors.json") or {}
+    if age_h(old) < 24 and all(k in (old.get("sectors") or {}) for k in SECTOR_ETFS): return
+    out = {"fetched_at": STAMP, "source": "SEC EDGAR form N-PORT holdings of the Select Sector SPDR ETFs; tickers from OpenFIGI",
+           "sectors": dict(old.get("sectors") or {})}
+    for etf, (name, series) in SECTOR_ETFS.items():
+        try:
+            acc, filed, rows_of = nport(SECTOR_TRUST, series)
+            if (old.get("sectors") or {}).get(etf, {}).get("acc") == acc: continue
+            asof, rows = rows_of()
+            fig = figi_map([r[0] for r in rows if r[0]])
+            mem = [[(fig.get(i) or [None])[0] if i else None, n, w] for i, n, w, c in sorted(rows, key=lambda r: -(r[2] or 0))]
+            out["sectors"][etf] = {"n": name, "acc": acc, "asof": asof, "filed": filed, "count": len(mem), "cols": ["ticker", "name", "weight_pct"], "m": mem}
+            log("Sector %s ok: %d holdings as of %s" % (etf, len(mem), asof))
+        except Exception as e:
+            warn("Sector members %s failed, keeping previous list: %s" % (etf, e))
+    save("sectors.json", out)
+
+
 # SEC XBRL company facts, trimmed. Each line merges several us-gaap tags, first match wins per period,
 # because companies switch tags over the years (e.g. Revenues → RevenueFromContractWithCustomer...).
 # kind: "d" = duration (income and cash flow), "i" = instant (balance sheet)
@@ -540,7 +591,7 @@ def edgar():
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    for feed in (crp, macro, members, edgar):
+    for feed in (crp, macro, members, sectors, edgar):
         try: feed()
         except Exception as e: warn("%s feed crashed: %s: %s" % (feed.__name__, type(e).__name__, e))
     save("feeds-status.json", {"fetched_at": STAMP, "sec_contact_set": bool(SEC_CONTACT),

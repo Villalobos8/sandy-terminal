@@ -248,6 +248,23 @@ const PRESETS = {
       { id: "screener", title: "EQUITY SCREENER", src: BASE + "widgets/screener.html", d: [6, 38, 6, 14] }
     ]; } },
 
+  // PEERS: the third level of the top-down chain. The tab's company against its competitors (PEER), its sector screened
+  // by valuation, growth, momentum and IV (SCRN), the valuation bubble chart (RVC), analyst views and earnings history.
+  // Every function panel follows the tab's security (MSFT until one is typed).
+  PEERS: { label: "PEERS", lead: "NASDAQ:MSFT", noTop: true, lv: 1, panels: L => {
+    const x = L && L.s ? { s: L.s, lb: L.lb || L.tk } : { s: "NASDAQ:MSFT", lb: "MSFT US" };
+    const fp = (code, d) => Object.assign(fnPanel(["fn", code, x.s, x.lb].join("|")), { d });
+    return [
+      fp("PEER", [0, 0, 8, 20]),
+      { id: "chart", title: "CHART <" + x.lb + ">", src: chart(x.s), d: [8, 0, 4, 12] },
+      { id: "info",  title: "SYMBOL INFO <" + x.lb + ">", src: W("symbol-info", { symbol: x.s }), d: [8, 12, 4, 8] },
+      fp("SCRN", [0, 20, 8, 18]),
+      fp("RVC",  [8, 20, 4, 18]),
+      fp("ANR",  [0, 38, 4, 14]),
+      fp("EM",   [4, 38, 4, 14]),
+      { id: "news", title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [8, 38, 4, 14] }
+    ]; } },
+
   FX: { label: "FX", lead: "FX_IDC:EURUSD", tech: "FX:EURUSD", side: ["CAPITALCOM:DXY", "DXY"],
     groups: [
       { name: "MAJORS", syms: [["FX_IDC:EURUSD", "EUR/USD"], ["FX_IDC:GBPUSD", "GBP/USD"], ["FX_IDC:USDJPY", "USD/JPY"], ["FX_IDC:USDCHF", "USD/CHF"],
@@ -837,6 +854,8 @@ const FN_PANELS = {
   EVT:  x => co("EVT", x, "EVENTS", [5, 14]),
   BETA: x => co("BETA", x, "BETA", [4, 9]),
   RV:   x => co("RV", x, "RELATIVE VALUATION", [8, 12]),
+  PEER: x => ({ title: "PEER <" + x.lb + "> · PEER COMPARISON", src: BASE + "panels/peers.html#s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [8, 20] }),
+  SCRN: x => ({ title: "SCRN <" + x.lb + "> · SECTOR SCREENER", src: BASE + "panels/scr.html#t=" + encodeURIComponent(/^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA):/.test(x.s) ? short(x.s).replace(/_/g, ".") : ""), s: [8, 18] }),
   RVC:  x => co("RVC", x, "VALUATION BUBBLES", [6, 14]),
   SPLC: x => co("SPLC", x, "COMPETITORS", [6, 11]),
   IPOTRA: () => ({ title: "IPOTRA · IPO MONITOR", src: BASE + "panels/company.html#f=IPOTRA", s: [6, 14] }),

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Peer comparison</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  header button, header input, header select { font:inherit; background:#000; color:var(--dim); border:1px solid var(--line); padding:1px 6px; letter-spacing:var(--ls); }
+  header button, header select { cursor:pointer; } header button:hover { color:var(--txt); }
+  header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  header input { color:var(--txt); width:70px; outline:none; text-transform:uppercase; } header input:focus { border-color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(130px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile small { color:var(--dim); font-size:var(--fs-ui); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; cursor:pointer; }
+  th:hover, th.on { color:var(--amber); }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 7px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  tr.me td { color:var(--amber); }
+  tr.med td, tr.rank td { color:var(--dim); border-top:1px solid var(--line); }
+  td.go { cursor:pointer; } td.go:hover { color:var(--amber); text-decoration:underline; }
+  td.x { color:#555; cursor:pointer; width:12px; } td.x:hover { color:var(--dn); }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  .leg { display:flex; flex-wrap:wrap; gap:2px 12px; padding:4px 8px; font-size:var(--fs-ui); }
+  .leg span { cursor:pointer; } svg text { font-family:var(--font); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">PEER</span>
+  <span id="name"></span>
+  <span id="tabs"></span>
+  <input id="add" placeholder="+ PEER" title="Add a US ticker to the group, then Enter">
+  <button id="reset" title="Back to Finnhub's peer list">RESET</button>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandyfund.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script>
+// PEER: one company against its competitors, following the tab's security.
+//   peers.html#s=NASDAQ:MSFT&lb=MSFT US
+// Views: VALUATION, GROWTH, MARGINS, RETURNS (Finnhub key metrics, TTM unless noted) and CHART (prices rebased to 100, Alpaca).
+// Every cell is shaded by its rank inside the group (green = best of the group: cheapest multiple, fastest growth,
+// widest margin, best return). Tiles on top give the company's average rank per view.
+// The group is Finnhub's peers (same industry); add or remove names, kept per company in this browser.
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const S = H.get("s") || "NASDAQ:MSFT", LB = H.get("lb") || S.split(":").pop();
+const [EX, TK0] = S.split(":");
+const T = /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(EX) ? TK0.replace(/_/g, ".") : null;
+$("name").textContent = LB;
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 1) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const pc = (n, d = 1) => ok(n) ? num(n, d) + "%" : "—";
+const sp = (n, d = 1) => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) + "%" : "—";
+const mil = m => !ok(m) ? "—" : Math.abs(m) >= 1e6 ? num(m / 1e6, 2) + "T" : Math.abs(m) >= 1e3 ? num(m / 1e3, 1) + "B" : num(m, 0) + "M";
+const mult = n => ok(n) && n > 0 ? num(n, 1) + "×" : ok(n) ? '<span class="dim">neg</span>' : "—";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const median = a => { const v = a.filter(ok).sort((x, y) => x - y); if (!v.length) return null; const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+                del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+
+// [key, label, format, better: -1 lower is better (multiples) | 1 higher is better | 0 no shading, tip]
+const VIEWS = {
+  VALUATION: [["cap", "MKT CAP", mil, 0], ["pe", "P/E", mult, -1, "price / earnings, TTM"], ["fpe", "FWD P/E", mult, -1, "price / next-year consensus EPS"],
+              ["evEbitda", "EV/EBITDA", mult, -1, "enterprise value / EBITDA, TTM"], ["ps", "P/S", mult, -1, "price / sales, TTM"],
+              ["pfcf", "P/FCF", mult, -1, "price / free cash flow, TTM"], ["pb", "P/B", mult, -1, "price / book, latest quarter"], ["dy", "DIV YLD", x => pc(x, 2), 1, "dividend yield, TTM"]],
+  GROWTH:    [["rg", "REV TTM", sp, 1, "revenue growth, TTM vs year before"], ["rg3", "REV 3Y", sp, 1, "revenue growth, 3-year annual rate"], ["rg5", "REV 5Y", sp, 1, "revenue growth, 5-year annual rate"],
+              ["eg", "EPS TTM", sp, 1, "EPS growth, TTM vs year before"], ["eg3", "EPS 3Y", sp, 1, "EPS growth, 3-year annual rate"]],
+  MARGINS:   [["gm", "GROSS", pc, 1, "gross margin, TTM"], ["om", "OPERATING", pc, 1, "operating margin, TTM"], ["nm", "NET", pc, 1, "net margin, TTM"],
+              ["roe", "ROE", pc, 1, "return on equity, TTM"], ["roi", "ROIC", pc, 1, "return on invested capital, TTM"], ["de", "DEBT/EQ", x => num(x, 2), -1, "total debt / equity, latest quarter"]],
+  RETURNS:   [["r5d", "5D", sp, 1], ["rmtd", "MTD", sp, 1], ["r13w", "3M", sp, 1], ["r26w", "6M", sp, 1], ["r52w", "1Y", sp, 1], ["rytd", "YTD", sp, 1], ["beta", "BETA", x => num(x, 2), 0, "beta against the S&P 500"]],
+  CHART: null
+};
+let VIEW = store.get("sandy-peer-view", "VALUATION"), SORT = null, RANGE = store.get("sandy-peer-range", 182), ROWS = [], HL = null;
+const groupKey = "sandy-peers:" + T;
+$("tabs").innerHTML = Object.keys(VIEWS).map(v => '<button data-v="' + v + '">' + v + "</button>").join(" ");
+const markTabs = () => document.querySelectorAll("[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === VIEW));
+document.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { VIEW = b.dataset.v; SORT = null; store.set("sandy-peer-view", VIEW); markTabs(); draw(); });
+markTabs();
+$("add").onkeydown = e => { if (e.key !== "Enter") return; const t = e.target.value.trim().toUpperCase().replace(/\s+US$/, ""); e.target.value = "";
+  if (!/^[A-Z.]{1,6}$/.test(t) || !T) return; const g = store.get(groupKey, null) || ROWS.map(r => r.t); if (!g.includes(t)) { g.push(t); store.set(groupKey, g); load(); } };
+$("reset").onclick = () => { store.del(groupKey); load(); };
+$("view").addEventListener("click", e => {
+  const x = e.target.closest("[data-del]");
+  if (x) { const g = (store.get(groupKey, null) || ROWS.map(r => r.t)).filter(t => t !== x.dataset.del); store.set(groupKey, g); ROWS = ROWS.filter(r => r.t !== x.dataset.del); draw(); return; }
+  const g = e.target.closest("[data-cmd]"); if (g) runInTerminal(g.dataset.cmd);
+  const th = e.target.closest("th[data-k]");
+  if (th) { const k = th.dataset.k; SORT = SORT && SORT[0] === k ? [k, -SORT[1]] : [k, -1]; draw(); }
+  const rb = e.target.closest("[data-range]"); if (rb) { RANGE = +rb.dataset.range; store.set("sandy-peer-range", RANGE); draw(); }
+});
+
+// percentile of each value inside the group, 0 (worst) … 1 (best)
+function ranks(rows, k, better) {
+  const v = rows.map(r => r.m[k]).map(x => better < 0 && ok(x) && x <= 0 ? null : x);   // negative multiples rank nowhere
+  const s = v.filter(ok).sort((a, b) => a - b);
+  return v.map(x => !ok(x) || s.length < 2 ? null : (better > 0 ? s.indexOf(x) : s.length - 1 - s.lastIndexOf(x)) / (s.length - 1));
+}
+const shade = p => p == null ? "" : "background:rgba(" + (p >= .5 ? "46,189,133," + ((p - .5) * .5).toFixed(2) : "242,54,69," + ((.5 - p) * .5).toFixed(2)) + ")";
+
+async function load() {
+  if (!T) { $("view").innerHTML = '<div class="note">PEER covers US-listed stocks (Finnhub\'s free plan). Type a US security in the command line, e.g. <b>MSFT US EQUITY</b>.</div>'; return; }
+  $("status").textContent = "LOADING PEERS…";
+  let group;
+  try { group = store.get(groupKey, null) || (await SandyFund.peers(T)).slice(0, 12); }
+  catch (e) { $("status").textContent = e.message; return; }
+  if (!group.includes(T)) group.unshift(T);
+  ROWS = group.map(t => ({ t, me: t === T, m: {}, p: {} }));
+  draw();
+  let done = 0;
+  await Promise.all(ROWS.map(async r => {
+    try { [r.m, r.p] = await Promise.all([SandyFund.metrics(r.t), SandyFund.profile(r.t)]); } catch (e) { r.err = e.message; }
+    $("status").textContent = "LOADING " + (++done) + "/" + ROWS.length;
+    if (VIEW !== "CHART") draw();
+  }));
+  const at = Math.min(...ROWS.map(r => r.m.at || Date.now()));
+  $("status").textContent = (ROWS.some(r => r.err) ? "SOME NAMES FAILED · " : "") + "DATA AS OF " + new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + " · DAILY";
+  draw();
+}
+
+function tiles() {
+  const me = ROWS.find(r => r.me); if (!me) return "";
+  const n = ROWS.length;
+  return '<div class="tiles">' + ["VALUATION", "GROWTH", "MARGINS", "RETURNS"].map(v => {
+    const ps = VIEWS[v].filter(c => c[3]).map(c => ranks(ROWS, c[0], c[3])[ROWS.indexOf(me)]).filter(p => p != null);
+    if (!ps.length) return '<div class="tile"><i>' + v + "</i><b>—</b></div>";
+    const p = ps.reduce((a, b) => a + b, 0) / ps.length, word = p >= .67 ? "TOP THIRD" : p <= .33 ? "BOTTOM THIRD" : "MIDDLE";
+    return '<div class="tile" data-tip="Average rank of ' + esc(T) + " over the " + v.toLowerCase() + " columns, against " + (n - 1) + ' peers (100 = best of the group)"><i>' + v +
+      '</i><b class="' + (p >= .67 ? "up" : p <= .33 ? "dn" : "") + '">' + Math.round(p * 100) + "</b> <small>" + word + "</small></div>";
+  }).join("") + "</div>";
+}
+
+function draw() {
+  if (!T) return;
+  if (VIEW === "CHART") return chart();
+  const cols = VIEWS[VIEW];
+  const R = Object.fromEntries(cols.map(c => [c[0], ranks(ROWS, c[0], c[3])]));
+  let rows = ROWS.map((r, i) => Object.assign({ i }, r));
+  const [sk, sd] = SORT || [cols[0][0], -1];
+  rows.sort((a, b) => { const x = a.m[sk], y = b.m[sk]; return !ok(x) ? 1 : !ok(y) ? -1 : (x - y) * sd; });
+  let h = tiles() + '<table><tr><th class="l"></th><th class="l">TICKER</th><th class="l">NAME</th>' + cols.map(c => '<th data-k="' + c[0] + '"' + (c[0] === sk ? ' class="on"' : "") +
+    (c[4] ? ' data-tip="' + esc(c[4]) + '"' : "") + ">" + c[1] + (c[0] === sk ? (sd < 0 ? " ▼" : " ▲") : "") + "</th>").join("") + "</tr>";
+  rows.forEach(r => h += "<tr" + (r.me ? ' class="me"' : "") + ">" + (r.me ? "<td></td>" : '<td class="x" data-del="' + esc(r.t) + '" title="Remove from the group">×</td>') +
+    '<td class="l go" data-cmd="' + esc(r.t) + ' US EQUITY" data-tip="Point the tab at ' + esc(r.t) + '">' + esc(r.t) + '</td><td class="l" title="' + esc(r.p.ind || "") + '">' +
+    esc((r.p.n || (r.err ? "error: " + r.err : "…")).slice(0, 24)) + "</td>" +
+    cols.map(c => '<td style="' + (c[3] ? shade(R[c[0]][r.i]) : "") + '">' + c[2](r.m[c[0]]) + "</td>").join("") + "</tr>");
+  const others = ROWS.filter(r => !r.me), meI = ROWS.findIndex(r => r.me);
+  h += '<tr class="med"><td></td><td class="l">MEDIAN</td><td class="l">' + others.length + " peers excl. " + esc(T) + "</td>" +
+       cols.map(c => "<td>" + c[2](median(others.map(r => r.m[c[0]]).filter(x => !(c[3] < 0 && x <= 0)))) + "</td>").join("") + "</tr>";
+  h += '<tr class="rank"><td></td><td class="l">' + esc(T) + ' RANK</td><td class="l">1 = best</td>' + cols.map(c => {
+    const v = ROWS.map(r => r.m[c[0]]).filter(x => ok(x) && !(c[3] < 0 && x <= 0)), x = ROWS[meI] && ROWS[meI].m[c[0]];
+    if (!c[3] || !ok(x) || (c[3] < 0 && x <= 0)) return "<td>—</td>";
+    return "<td>" + (v.filter(y => c[3] > 0 ? y > x : y < x).length + 1) + "/" + v.length + "</td>"; }).join("") + "</tr></table>";
+  h += '<div class="note">Shading: rank inside the group, green best, red worst (lower is better for multiples and debt; negative multiples are not ranked). ' +
+       "Click a ticker to point the tab at it, × to drop it, + PEER to add one.</div>";
+  $("view").innerHTML = h;
+  $("src").innerHTML = "Key metrics, profile and peers: " + A(SandyFund.SOURCE.url, "Finnhub") + " (TTM unless noted; kept 12 hours in this browser). Peers: Finnhub's same-industry list" +
+    (store.get(groupKey, null) ? ", edited by you" : "") + ".";
+}
+
+async function chart() {
+  const days = RANGE;
+  $("view").innerHTML = tiles() + '<div class="note">LOADING PRICES…</div>';
+  const H = {};
+  await Promise.all(ROWS.map(async r => { try { H[r.t] = await SandyMkt.history(r.t, days + 10); } catch (e) { H[r.t] = []; } }));
+  if (VIEW !== "CHART") return;
+  const cut = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+  const lines = ROWS.map(r => { const b = (H[r.t] || []).filter(x => x.d >= cut); return b.length > 1 ? { r, pts: b.map(x => [x.d, x.c / b[0].c * 100]) } : null; }).filter(Boolean);
+  const box = $("view"), W = Math.max(box.clientWidth - 4, 300), Hh = Math.max(box.clientHeight - 110, 180), m = { l: 40, r: 50, t: 10, b: 20 };
+  if (!lines.length) { box.innerHTML = tiles() + '<div class="note">No price history (Alpaca relay).</div>'; return; }
+  const all = lines.flatMap(l => l.pts.map(p => p[1])), lo = Math.min(...all, 100), hi = Math.max(...all, 100);
+  const dates = [...new Set(lines.flatMap(l => l.pts.map(p => p[0])))].sort(), di = Object.fromEntries(dates.map((d, i) => [d, i]));
+  const X = d => m.l + di[d] / Math.max(1, dates.length - 1) * (W - m.l - m.r), Y = v => m.t + (hi - v) / (hi - lo || 1) * (Hh - m.t - m.b);
+  let s = '<svg width="' + W + '" height="' + Hh + '">';
+  const step = Math.pow(10, Math.floor(Math.log10((hi - lo) / 4 || 1))) * ([1, 2, 5].find(k => (hi - lo) / (k * Math.pow(10, Math.floor(Math.log10((hi - lo) / 4 || 1)))) <= 5) || 10);
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
+    s += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="' + (Math.abs(v - 100) < 1e-9 ? "#555" : "#1a1a1a") + '"/><text x="' + (m.l - 4) + '" y="' + (Y(v) + 3) + '" fill="#8a8a8a" font-size="9" text-anchor="end">' + +v.toFixed(2) + "</text>";
+  [0, .25, .5, .75, 1].forEach(f => { const d = dates[Math.round(f * (dates.length - 1))]; s += '<text x="' + X(d) + '" y="' + (Hh - 5) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + d.slice(2) + "</text>"; });
+  lines.sort((a, b) => (a.r.me ? 1 : 0) - (b.r.me ? 1 : 0)).forEach(l => {
+    const end = l.pts[l.pts.length - 1][1], col = l.r.me ? "#ff9f1c" : "#8a8a8a";
+    s += '<g data-tk="' + esc(l.r.t) + '" data-tip="<b>' + esc(l.r.t) + "</b> " + sp(end - 100) + " over the period" + '"><polyline fill="none" stroke="' + col + '" stroke-opacity="' + (l.r.me ? 1 : .55) +
+      '" stroke-width="' + (l.r.me ? 2 : 1.1) + '" points="' + l.pts.map(p => X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(" ") + '"/>' +
+      '<text x="' + (W - m.r + 3) + '" y="' + (Y(end) + 3) + '" fill="' + col + '" font-size="9">' + esc(l.r.t) + "</text></g>";
+  });
+  s += "</svg>";
+  const leg = lines.slice().sort((a, b) => b.pts[b.pts.length - 1][1] - a.pts[a.pts.length - 1][1]).map(l => { const e = l.pts[l.pts.length - 1][1] - 100;
+    return '<span data-hl="' + esc(l.r.t) + '" style="color:' + (l.r.me ? "var(--amber)" : "var(--txt)") + '">' + esc(l.r.t) + ' <span class="' + (e >= 0 ? "up" : "dn") + '">' + sp(e) + "</span></span>"; }).join("");
+  box.innerHTML = tiles() + '<div class="leg">' + [[91, "3M"], [182, "6M"], [365, "1Y"], [730, "2Y"]].map(([d, l]) => '<span data-range="' + d + '" style="color:' + (d === days ? "var(--amber)" : "var(--dim)") + '">' + l + "</span>").join(" ") +
+    '<span class="dim">· rebased to 100 ·</span>' + leg + "</div>" + s;
+  box.querySelectorAll("[data-hl]").forEach(sp2 => sp2.onmouseenter = () => box.querySelectorAll("g[data-tk]").forEach(g => g.style.opacity = g.dataset.tk === sp2.dataset.hl ? 1 : .15));
+  box.querySelector(".leg").onmouseleave = () => box.querySelectorAll("g[data-tk]").forEach(g => g.style.opacity = 1);
+  $("src").innerHTML = "Prices: " + A(SandyMkt.SOURCE.url, "Alpaca") + " IEX daily bars, split- and dividend-adjusted, rebased to 100 at the start of the period. Group: " +
+    A(SandyFund.SOURCE.url, "Finnhub") + " peers" + (store.get(groupKey, null) ? ", edited by you" : "") + ".";
+}
+load();
+setInterval(() => { if (VIEW !== "CHART") load(); }, 30 * 60e3);
+</script>
+</body>
+</html>
