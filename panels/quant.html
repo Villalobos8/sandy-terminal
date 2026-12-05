@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Quant tools</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  #bar { display:flex; gap:10px; align-items:center; padding:3px 8px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; color:var(--dim); }
+  #bar:empty { display:none; }
+  #bar select, #bar input { background:#111; color:var(--txt); border:1px solid var(--line); font-family:var(--font); font-size:var(--fs-ui); padding:1px 3px; }
+  #bar button { background:#111; color:var(--amber); border:1px solid var(--line); font-family:var(--font); font-size:var(--fs-ui); cursor:pointer; padding:1px 6px; }
+  #bar button.on { background:var(--amber); color:#000; }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile.hero b { color:var(--amber); font-weight:700; } .tile small { color:var(--dim); font-size:var(--fs-ui); }
+  .verdict { display:flex; gap:10px; align-items:center; padding:5px 8px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  .badge { font-weight:700; padding:2px 9px; letter-spacing:2px; color:#000; background:var(--amber); }
+  .badge.on { background:var(--up); } .badge.off { background:var(--dn); } .badge.na { background:#555; color:var(--txt); }
+  .why { color:var(--dim); font-size:var(--fs-ui); line-height:1.45; flex:1; min-width:220px; }
+  .why b { color:var(--txt); font-weight:400; }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 7px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  tr.cur td { background:#1d1708; }
+  td.hm { font-size:var(--fs-ui); padding:1px 4px; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .amb { color:var(--amber); } .warn { color:var(--amber); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .flag { padding:4px 8px; color:var(--amber); font-size:var(--fs-ui); line-height:1.5; border-bottom:1px solid var(--rule); }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; max-width:380px; white-space:normal; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg text { font-family:var(--font); }
+  [data-tip] { cursor:help; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand" id="brand">QUANT</span>
+  <span id="name"></span>
+  <span class="dim" id="what"></span>
+  <span id="status"></span>
+</header>
+<div id="bar"></div>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandydata.js"></script>
+<script src="../assets/sandyfund.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script src="../assets/sandyvol.js"></script>
+<script src="../assets/sandyquant.js"></script>
+<script>
+// Quant tools (build step 6), one page for five functions, from #f=CODE&s=SYMBOL[,SYMBOL2]&lb=LABEL:
+//   VRP   volatility risk premium: 30-day implied vol now against a HAR forecast of realised vol to the same expiry
+//         (earnings jump added separately); history of implied vs the realised vol that followed; monthly short straddle record
+//   PAIR  pairs: Engle-Granger cointegration, hedge ratio, half-life, z-score, walk-forward backtest with costs (two securities)
+//   FACT  factor exposure: market, size, value, momentum, quality, low volatility and sector from ETF spreads; Newey-West t-stats;
+//         the tab's security or the WATCHLIST portfolio
+//   SEAS  seasonality: monthly returns by year, turn of month, option expiry, pre-holiday and weekday effects, with
+//         Benjamini-Hochberg control of false discoveries across every test shown
+//   RBT   regime backtest: returns of a security under MACRO's risk-on / neutral / risk-off read, rebuilt day by day from
+//         data as it was published (regime-hist.json from the data job), traded the day after the read is known
+// Prices: Alpaca consolidated (SIP) daily bars from January 2016 through Sandy's relay, adjusted for splits and dividends
+// (raw traded prices where option strikes are involved). Statistics: assets/sandyquant.js (tested against statsmodels and scipy).
+const $ = id => document.getElementById(id);
+const M = SandyMkt, Q = SandyQuant, V = SandyVol;
+const HSH = new URLSearchParams(location.hash.slice(1));
+const F = (HSH.get("f") || "VRP").toUpperCase(), S = HSH.get("s") || "", LB = HSH.get("lb") || S.split(",").map(x => x.split(":").pop()).join(" vs ");
+const US = /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA|NYSEARCA)$/;
+const tick = s => { const [ex, tk] = String(s || "").includes(":") ? s.split(":") : ["NYSE", s]; return US.test(ex) && tk ? tk.replace(/_/g, ".").toUpperCase() : null; };
+const SYMS = S ? S.split(",") : [], TS = SYMS.map(tick), T = TS[0];
+const NAMES = { VRP: "VOLATILITY RISK PREMIUM", PAIR: "PAIRS · COINTEGRATION", FACT: "FACTOR EXPOSURE", SEAS: "SEASONALITY", RBT: "REGIME BACKTEST" };
+$("brand").textContent = F; $("name").textContent = LB; $("what").textContent = NAMES[F] || "";
+const ok = Q.ok;
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const pct = (n, d = 1) => ok(n) ? num(n * 100, d) + "%" : "—";
+const sg = (n, d = 1, u = "") => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" : "") + '">' + (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) + u + "</span>" : "—";
+const sgp = (n, d = 1) => ok(n) ? sg(n * 100, d, "%") : "—";
+const pv = p => !ok(p) ? "—" : p < 0.001 ? "<0.001" : num(p, 3);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const iso = d => d.toISOString().slice(0, 10);
+const addD = Q.addD;
+const tile = (lab, val, sub, tip, hero) => '<div class="tile' + (hero ? " hero" : "") + '"' + (tip ? ' data-tip="' + esc(tip) + '"' : "") + "><i>" + lab + "</i><b>" + val + "</b>" + (sub ? " <small>" + sub + "</small>" : "") + "</div>";
+const ls = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+             set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+const status = t => $("status").textContent = t;
+
+// ---------------------------------------------------------------- prices
+// New York date and minutes after midnight, to drop today's bar while the session (and the 15-minute delay) is still running
+function ny() {
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
+  const g = k => (p.find(x => x.type === k) || {}).value;
+  return { d: g("year") + "-" + g("month") + "-" + g("day"), m: +g("hour") * 60 + +g("minute") };
+}
+const SINCE = "2016-01-01";
+const backDays = since => Math.ceil((Date.now() - Date.parse(since)) / 864e5) + 3;
+// Daily bars since January 2016: consolidated tape (SIP); IEX only as a fallback, flagged (IEX history is patchy before mid-2020)
+async function px(t, adj = "all", since = SINCE) {
+  let b, feed = "SIP";
+  try { b = await M.history(t, backDays(since), { feed: "sip", adj }); }
+  catch (e) { if (e instanceof M.NotSetUp) throw e; b = await M.history(t, backDays(since), { feed: "iex", adj }); feed = "IEX"; }
+  const n = ny();
+  if (b.length && b[b.length - 1].d === n.d && n.m < 16 * 60 + 45) b = b.slice(0, -1);   // today's bar is still forming
+  b.feed = feed; b.t = t;
+  return b;
+}
+// The last trading day whose close should be available now (weekdays; holidays show as a one-day lag, not an error)
+function expectedLast() {
+  const n = ny(); let d = n.d, w = new Date(d + "T12:00:00Z").getUTCDay();
+  if (w === 0 || w === 6 || n.m < 16 * 60 + 45) { do { d = addD(d, -1); w = new Date(d + "T12:00:00Z").getUTCDay(); } while (w === 0 || w === 6); }
+  return d;
+}
+// Data checks on one series against a reference calendar (SPY's trading days): missing days, frozen closes, extreme moves
+function quality(b, refDates) {
+  const q = { t: b.t, feed: b.feed, n: b.length, first: b.length ? b[0].d : null, last: b.length ? b[b.length - 1].d : null, missing: 0, stale: 0, jumps: [] };
+  if (!b.length) return q;
+  if (refDates) { const have = new Set(b.map(x => x.d)); q.missing = refDates.filter(d => d >= q.first && d <= q.last && !have.has(d)).length; }
+  let run = 1; for (let i = 1; i < b.length; i++) { run = b[i].c === b[i - 1].c ? run + 1 : 1; q.stale = Math.max(q.stale, run); const r = b[i].c / b[i - 1].c - 1; if (Math.abs(r) > 0.25) q.jumps.push([b[i].d, r]); }
+  const exp = expectedLast(); q.lagDays = Math.round((Date.parse(exp) - Date.parse(q.last)) / 864e5);
+  return q;
+}
+function qualityNote(qs) {
+  const bad = [];
+  qs.forEach(q => {
+    if (!q || !q.n) { bad.push((q && q.t) + ": no price history"); return; }
+    if (q.feed !== "SIP") bad.push(q.t + ": consolidated prices unavailable, using IEX-only bars (patchy before mid-2020)");
+    if (q.missing > Math.max(3, q.n * 0.005)) bad.push(q.t + ": " + q.missing + " trading days missing against SPY's calendar");
+    if (q.stale >= 5) bad.push(q.t + ": the close did not change for " + q.stale + " days in a row (illiquid or suspended)");
+    if (q.lagDays > 4) bad.push(q.t + ": last close " + q.last + " is " + q.lagDays + " days old");
+    q.jumps.slice(-2).forEach(([d, r]) => bad.push(q.t + ": " + (r > 0 ? "+" : "") + (r * 100).toFixed(0) + "% on " + d + " (check for a corporate action)"));
+  });
+  return bad.length ? '<div class="flag">DATA CHECK · ' + bad.map(esc).join(" · ") + "</div>" : "";
+}
+const dataLine = qs => qs.filter(q => q && q.n).map(q => q.t + " " + q.first + " → " + q.last + " (" + q.n + " days, " + q.feed + ")").join(" · ");
+const srcPrices = '<a href="https://alpaca.markets/" target="_blank" rel="noopener">Alpaca</a> consolidated (SIP) daily bars, split- and dividend-adjusted';
+// Simple returns of several series on their common dates → { dates, R: { t: [...] } }
+function commonReturns(list) {
+  const maps = list.map(b => new Map(b.map(x => [x.d, x.c])));
+  const dates = list[0].map(x => x.d).filter(d => maps.every(m => m.has(d)));
+  const R = {}; list.forEach((b, j) => R[b.t] = dates.slice(1).map((d, i) => maps[j].get(d) / maps[j].get(dates[i]) - 1));
+  return { dates: dates.slice(1), R };
+}
+
+// ---------------------------------------------------------------- charts
+// series: [{ pts: [[date, y]…], col, dash, w, dots }]; opts: { h, lines: [{ y, col, dash, lab }], fmt, marks: [{ d, y, col, tip }] }
+function chart(series, opts = {}) {
+  const all = series.flatMap(s => s.pts).filter(p => ok(p[1]));
+  if (all.length < 2) return '<div class="note">Not enough data to draw.</div>';
+  const W = Math.max(320, $("view").clientWidth - 6), H = opts.h || 150, L = 44, R = 8, Tp = 8, B = 18;
+  const xs = all.map(p => Date.parse(p[0])), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  let ys = all.map(p => p[1]).concat((opts.lines || []).map(l => l.y)); let lo = Math.min(...ys), hi = Math.max(...ys);
+  if (hi === lo) { hi += 1; lo -= 1; } const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+  const X = d => L + (Date.parse(d) - x0) / Math.max(1, x1 - x0) * (W - L - R), Y = v => Tp + (hi - v) / (hi - lo) * (H - Tp - B);
+  const fmt = opts.fmt || (v => num(v, 1));
+  let g = "";
+  const step = (() => { const r = (hi - lo) / 4, m = Math.pow(10, Math.floor(Math.log10(r))); return [1, 2, 2.5, 5, 10].map(k => k * m).find(k => k >= r) || r; })();
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step)
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#1c1c1c"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" fill="#8a8a8a" font-size="9" text-anchor="end">' + fmt(v) + "</text>";
+  const y0 = new Date(x0).getUTCFullYear(), y1 = new Date(x1).getUTCFullYear(), span = (x1 - x0) / 864e5;
+  if (span > 500) for (let y = y0 + 1; y <= y1; y++) { const d = y + "-01-01"; g += '<text x="' + X(d) + '" y="' + (H - 4) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + y + "</text>"; }
+  else { const d = new Date(x0); d.setUTCDate(1); for (let k = 0; k < 40; k++) { d.setUTCMonth(d.getUTCMonth() + (span > 200 ? 3 : 1)); if (d.getTime() > x1) break;
+    g += '<text x="' + X(iso(d)) + '" y="' + (H - 4) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + iso(d).slice(2, 7) + "</text>"; } }
+  (opts.lines || []).forEach(l => g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(l.y) + '" y2="' + Y(l.y) + '" stroke="' + (l.col || "#555") + '"' + (l.dash ? ' stroke-dasharray="3 3"' : "") + "/>" +
+    (l.lab ? '<text x="' + (W - R - 2) + '" y="' + (Y(l.y) - 2) + '" fill="' + (l.col || "#777") + '" font-size="9" text-anchor="end">' + esc(l.lab) + "</text>" : ""));
+  series.forEach(s => {
+    if (s.dots) { s.pts.forEach(p => { if (ok(p[1])) g += '<circle cx="' + X(p[0]).toFixed(1) + '" cy="' + Y(p[1]).toFixed(1) + '" r="' + (s.r || 1.6) + '" fill="' + s.col + '"' + (p[2] ? ' data-tip="' + esc(p[2]) + '"' : "") + "/>"; }); return; }
+    let d = "", pen = false;
+    s.pts.forEach(p => { if (!ok(p[1])) { pen = false; return; } d += (pen ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1); pen = true; });
+    g += '<path d="' + d + '" fill="none" stroke="' + s.col + '" stroke-width="' + (s.w || 1.3) + '"' + (s.dash ? ' stroke-dasharray="3 2"' : "") + "/>";
+  });
+  (opts.marks || []).forEach(m => g += '<circle cx="' + X(m.d) + '" cy="' + Y(m.y) + '" r="3.2" fill="' + m.col + '" stroke="#000"' + (m.tip ? ' data-tip="' + esc(m.tip) + '"' : "") + "/>");
+  return '<svg width="' + W + '" height="' + H + '">' + g + "</svg>";
+}
+const legend = items => '<span class="dim" style="font-size:var(--fs-ui)">' + items.map(([c, t, dash]) => '<span style="display:inline-block;width:14px;border-top:2px ' + (dash ? "dashed" : "solid") + " " + c + ';vertical-align:middle;margin:0 4px 0 10px"></span>' + t).join("") + "</span>";
+
+function usOnly(what) {
+  $("view").innerHTML = '<div class="note">' + F + " works on US-listed stocks and ETFs (the price and option data cover US listings). " + (what || "Type one in the command line, e.g. <b>KO US EQUITY " + F + "</b>.") + "</div>";
+  status("");
+}
+function fail(e) {
+  $("view").innerHTML = '<div class="note">' + (e instanceof M.NotSetUp ? "Price data are not set up yet (Alpaca key in Sandy's relay, see docs/DATA-SOURCES.md)." : "Could not load the data: " + esc(e && e.message || e)) + "</div>";
+  status("ERROR");
+}
+
+// ================================================================ VRP
+async function VRP() {
+  if (!T) return usOnly();
+  status("LOADING PRICES, OPTION HISTORY…");
+  const today = iso(new Date());
+  const [adj, raw, spy, cur, hist, fil, cal] = await Promise.all([
+    px(T), px(T, "raw", "2024-01-01").catch(() => null), px("SPY").catch(() => null),
+    V.now(T).catch(e => ({ err: e.message })),
+    V.history(T, backDays("2024-02-01")).catch(e => ({ err: e.message })),
+    SandyData.edgar(T).catch(() => null),
+    SandyFund.raw("calendar/earnings?symbol=" + T + "&from=" + today + "&to=" + addD(today, 120), 6).catch(() => null)]);
+  if (adj.length < 300) { $("view").innerHTML = '<div class="note">' + esc(T) + " has less than 300 days of price history: too short for a volatility forecast.</div>"; status(""); return; }
+  const dates = adj.map(b => b.d), qs = [quality(adj, spy && spy.map(b => b.d))];
+  const react = Q.reactionIdx(dates, fil && fil.er), erKnown = !!(fil && fil.er && fil.er.length);
+  // next report and whether it falls before the option's expiry
+  const nextRow = ((cal && cal.earningsCalendar) || []).filter(r => r.date >= today).sort((a, b) => a.date < b.date ? -1 : 1)[0];
+  const lr = adj.slice(1).map((b, i) => Math.log(b.c / adj[i].c));
+  const reactList = [...react].sort((a, b) => a - b).filter(i => i > 0);
+  const lastMoves = reactList.slice(-8).map(i => lr[i - 1]);
+  const mE = lastMoves.length >= 3 ? Math.sqrt(Q.mean(lastMoves.map(r => r * r))) : null;   // typical earnings-day move (RMS of the last 8)
+  const iv = cur && !cur.err ? cur.iv : null, exp = cur && cur.exp;
+  const nextReact = nextRow ? (nextRow.hour === "amc" ? addD(nextRow.date, 1) : nextRow.date) : null;
+  const earnIn = !!(nextReact && exp && nextReact <= exp);
+  // trading days from tomorrow to the expiry (weekdays; a holiday makes it one less)
+  let H = 0; if (exp) for (let d = addD(dates[dates.length - 1], 1); d <= exp; d = addD(d, 1)) { const w = new Date(d + "T12:00:00Z").getUTCDay(); if (w && w < 6) H++; }
+  H = Math.max(H, 5);
+  const har = Q.har(adj, { H, exclude: react, check: 500 });
+  const fvVar = har ? har.vol * har.vol / 252 * H + (earnIn && ok(mE) ? mE * mE : 0) : null;
+  const fv = ok(fvVar) ? Math.sqrt(fvVar * 252 / H) : null;
+  const rv = n => Q.rvZero(lr.slice(-n));
+  const hv20 = Q.sd(lr.slice(-20)) * Math.sqrt(252);
+  const yz = Q.yangZhang(adj.slice(-22));
+  const vrp = ok(iv) && ok(fv) ? iv - fv : null;
+  // history
+  const H0 = Array.isArray(hist) ? hist : [];
+  const rows = Q.vrpHistory(adj, H0, react), done = rows.filter(r => ok(r.spread));
+  const grp = a => a.length ? { n: a.length, exps: new Set(a.map(r => r.e)).size, mean: Q.mean(a.map(r => r.spread)), med: Q.median(a.map(r => r.spread)), hit: a.filter(r => r.spread > 0).length / a.length } : null;
+  const gAll = grp(done), gEx = erKnown ? grp(done.filter(r => !r.earn)) : null, gIn = erKnown ? grp(done.filter(r => r.earn)) : null;
+  const terc = Q.vrpTerciles(done);
+  const sigNow = ok(iv) ? iv - hv20 : null, bucket = terc && ok(sigNow) ? (sigNow <= terc.cuts[0] ? 0 : sigNow <= terc.cuts[1] ? 1 : 2) : null;
+  const tr = raw && raw.length ? Q.straddles(H0, raw, adj, react, 0) : [], trH = raw && raw.length ? Q.straddles(H0, raw, adj, react, 0.05) : [];
+  const stS = a => a.length ? { n: a.length, win: a.filter(x => x.pnl > 0).length / a.length, mean: Q.mean(a.map(x => x.pnl)), med: Q.median(a.map(x => x.pnl)), worst: Math.min(...a.map(x => x.pnl)), best: Math.max(...a.map(x => x.pnl)) } : null;
+  const s0 = stS(tr), s1 = stS(trH), sEx = erKnown ? stS(tr.filter(x => !x.earn)) : null;
+
+  // verdict
+  const thr = ok(iv) ? Math.max(0.02, 0.1 * iv) : 0.02;
+  const v = !ok(vrp) ? ["NO READ", "na"] : vrp > thr ? ["RICH", "off"] : vrp < -thr ? ["CHEAP", "on"] : ["FAIR", ""];
+  const why = [];
+  if (ok(vrp)) why.push("Implied <b>" + pct(iv) + "</b> against a forecast of <b>" + pct(fv) + "</b> realised to " + esc(exp) + " (" + H + " trading days)" + (earnIn ? ", earnings jump of ±" + pct(mE) + " included" : "") + ": premium <b>" + (vrp >= 0 ? "+" : "−") + num(Math.abs(vrp) * 100, 1) + " vol points</b>. RICH or CHEAP when the gap exceeds " + num(thr * 100, 1) + " points (the larger of 2 points and 10% of implied).");
+  else why.push(cur && cur.err ? "Current implied vol unavailable: " + esc(cur.err) : "Not enough data for a read.");
+  if (har && har.check) why.push(har.check.rmseHar < har.check.rmseNaive ? "The forecast beat the naive one (last 21 days' realised) on this stock: error " + num(har.check.rmseHar * 100, 1) + " vs " + num(har.check.rmseNaive * 100, 1) + " points over " + har.check.n + " past dates."
+    : "Caution: on this stock the forecast did <b>not</b> beat the naive one (last 21 days' realised): error " + num(har.check.rmseHar * 100, 1) + " vs " + num(har.check.rmseNaive * 100, 1) + " points over " + har.check.n + " past dates.");
+  if (terc && bucket != null) { const g = terc.groups[bucket]; why.push("Past days with a similar gap between implied and trailing realised (" + ["lowest", "middle", "highest"][bucket] + " third): implied beat the realised that followed <b>" + pct(g.hit, 0) + "</b> of the time, by " + (g.mean >= 0 ? "+" : "−") + num(Math.abs(g.mean) * 100, 1) + " points on average (" + g.exps + " expiries)."); }
+  if (earnIn && !ok(mE)) why.push("Earnings fall before the expiry but past report moves are unknown: the forecast leaves the jump out, so the premium reads too high.");
+
+  let h = '<div class="verdict"><span class="badge ' + v[1] + '">' + v[0] + '</span><span class="why">' + why.join("<br>") + "</span></div>" + qualityNote(qs);
+  h += '<div class="tiles">' +
+    tile("IMPLIED VOL (ATM)", ok(iv) ? pct(iv) : "—", exp ? esc(exp) + " · " + cur.dte + "d" : "", "At-the-money implied vol of the listed expiry nearest 30 days, solved from mid quotes on the put-call-parity forward (same as IVR).", true) +
+    tile("FORECAST REALISED", ok(fv) ? pct(fv) : "—", earnIn ? "incl. earnings" : "to expiry", "HAR-RV model (Corsi 2009): next " + H + " days' mean squared return regressed on the last day's, week's and month's range-based variance, fitted on the last 3 years with earnings reaction days replaced by ordinary days; the expected earnings jump is added back when a report falls before the expiry.") +
+    tile("PREMIUM", ok(vrp) ? sg(vrp * 100, 1, " pts") : "—", ok(vrp) && fv > 0 ? "IV/RV " + num(iv / fv, 2) + "×" : "") +
+    tile("REALISED 10 · 21 · 63D", pct(rv(10), 0) + " · " + pct(rv(21), 0) + " · " + pct(rv(63), 0), "", "Close-to-close, zero mean (the variance-swap convention), annualised with 252 days.") +
+    tile("YANG-ZHANG 21D", pct(yz), "", "Yang-Zhang (2000) estimator from open, high, low and close: uses the overnight gap and the intraday range, so it needs fewer days for the same accuracy.") +
+    tile("NEXT EARNINGS", nextRow ? esc(nextRow.date) + " " + esc((nextRow.hour || "").toUpperCase()) : "—", nextRow ? (earnIn ? '<span class="amb">before expiry</span>' : "after expiry") : "", ok(mE) ? "Typical report-day move (root mean square of the last " + lastMoves.length + "): ±" + pct(mE) : "No past report dates for this stock (SEC 8-K Item 2.02 in the data job).") +
+    tile("IV ABOVE REALISED (HISTORY)", gAll ? pct(gAll.hit, 0) : "—", gAll ? gAll.exps + " expiries" : "", "Share of past days (since February 2024) when implied vol was above the realised vol that followed until that option's expiry.") +
+    tile("SHORT STRADDLE (MONTHLY)", s0 ? pct(s0.win, 0) + " won" : "—", s0 ? "avg " + num(s0.mean, 2) + "% · " + s0.n + " trades" : "", "Sell the ~30-day ATM straddle once per monthly expiry at the call and put closing prices, hold to expiry. P&L in % of the stock price, before trading costs.") +
+    "</div>";
+  // chart
+  if (rows.length > 5) {
+    h += '<div class="grp">IMPLIED vs REALISED · ' + legend([["#ff9f1c", "implied (30-day ATM)"], ["#2ebd85", "realised that followed, to that option's expiry"], ["#777", "trailing 20-day realised", true]]) + "</div>";
+    h += chart([{ pts: rows.map(r => [r.d, r.hv * 100]), col: "#777", dash: true, w: 1 }, { pts: rows.map(r => [r.d, r.iv * 100]), col: "#ff9f1c" },
+      { pts: rows.map(r => [r.d, ok(r.rv) ? r.rv * 100 : null]), col: "#2ebd85" }],
+      { h: 160, fmt: v => num(v, 0) + "%", marks: ok(iv) ? [{ d: dates[dates.length - 1], y: iv * 100, col: "#ff9f1c", tip: "now " + pct(iv) }].concat(ok(fv) ? [{ d: dates[dates.length - 1], y: fv * 100, col: "#2ebd85", tip: "forecast " + pct(fv) }] : []) : [] });
+  }
+  // history table
+  const gRow = (lab, g, tipT) => '<tr><td class="l"' + (tipT ? ' data-tip="' + esc(tipT) + '"' : "") + ">" + lab + "</td><td>" + (g ? g.n : "—") + "</td><td>" + (g ? g.exps : "—") + "</td><td>" + (g ? sg(g.mean * 100, 1) : "—") + "</td><td>" + (g ? sg(g.med * 100, 1) : "—") + "</td><td>" + (g ? pct(g.hit, 0) : "—") + "</td></tr>";
+  h += '<div class="grp">IMPLIED MINUS REALISED THAT FOLLOWED · since ' + esc(rows.length ? rows[0].d : "—") + "</div>";
+  h += '<table><tr><th class="l">WINDOWS</th><th>DAYS</th><th>EXPIRIES</th><th>MEAN (PTS)</th><th>MEDIAN</th><th>IV &gt; RV</th></tr>' +
+    gRow("ALL", gAll) + (erKnown ? gRow("NO REPORT BEFORE EXPIRY", gEx) + gRow("REPORT BEFORE EXPIRY", gIn) : "") + "</table>";
+  if (terc) {
+    h += '<table><tr><th class="l" data-tip="Implied vol minus trailing 20-day realised at the start of each window, split into thirds">IV − TRAILING RV AT START</th><th>DAYS</th><th>EXPIRIES</th><th>MEAN (PTS)</th><th>IV &gt; RV</th></tr>' +
+      terc.groups.map((g, i) => '<tr' + (i === bucket ? ' class="cur" data-tip="Today: IV − trailing RV = ' + num(sigNow * 100, 1) + ' pts"' : "") + '><td class="l">' + ["LOW (≤ " + num(terc.cuts[0] * 100, 1) + ")", "MIDDLE", "HIGH (> " + num(terc.cuts[1] * 100, 1) + ")"][i] + (i === bucket ? " ◄ NOW" : "") +
+        "</td><td>" + g.n + "</td><td>" + g.exps + "</td><td>" + sg(g.mean * 100, 1) + "</td><td>" + pct(g.hit, 0) + "</td></tr>").join("") + "</table>";
+  }
+  // straddles
+  if (tr.length) {
+    h += '<div class="grp">SHORT ATM STRADDLE · ONE PER MONTHLY EXPIRY · P&amp;L % OF STOCK PRICE</div><table><tr><th class="l"></th><th>TRADES</th><th>WON</th><th>MEAN</th><th>MEDIAN</th><th>BEST</th><th>WORST</th></tr>' +
+      [["BEFORE COSTS", s0], ["SOLD 5% BELOW LAST PRICE", s1]].concat(sEx ? [["NO REPORT IN WINDOW", sEx]] : []).map(([l, s]) => s ? '<tr><td class="l">' + l + "</td><td>" + s.n + "</td><td>" + pct(s.win, 0) + "</td><td>" + sg(s.mean, 2, "%") + "</td><td>" + sg(s.med, 2, "%") + "</td><td>" + sg(s.best, 2, "%") + "</td><td>" + sg(s.worst, 2, "%") + "</td></tr>" : "").join("") + "</table>";
+    h += '<table><tr><th class="l">SOLD</th><th class="l">EXPIRY</th><th>DTE</th><th>STRIKE</th><th>STOCK</th><th>PREMIUM</th><th>PAID OUT</th><th>P&amp;L %</th><th class="l">REPORT</th></tr>' +
+      tr.slice().reverse().slice(0, 24).map(x => '<tr><td class="l">' + x.d + '</td><td class="l dim">' + x.e + "</td><td>" + x.dte + "</td><td>" + num(x.k) + "</td><td>" + num(x.s) + "</td><td>" + num(x.prem) + "</td><td>" + num(x.pay) + "</td><td>" + sg(x.pnl, 2) + '</td><td class="l dim">' + (x.earn ? "yes" : "") + "</td></tr>").join("") + "</table>";
+  }
+  if (hist && hist.err) h += '<div class="note">Option history unavailable: ' + esc(hist.err) + "</div>";
+  h += '<div class="note"><b>How to read it.</b> A positive premium means options price more movement than the model expects. Short-volatility trades (selling straddles or strangles, delta-hedged) earn it on average but lose heavily in shocks: check the worst trade before sizing. ' +
+    "Past implied vol is rebuilt from option closing trades (Alpaca historical option bars, from February 2024), which are noisier than end-of-day quotes; a day is kept only when its call and put agree within 15 vol points. " +
+    "Windows of one expiry overlap, so the number of expiries, not days, is the real sample size. The straddle record uses last-trade prices with no bid-ask spread: the 5% line is a rough allowance for it." + (erKnown ? "" : " Report dates are unknown for this stock, so windows are not split by earnings.") + "</div>";
+  $("view").innerHTML = h;
+  status("UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
+  $("src").innerHTML = "Prices: " + srcPrices + " (" + dataLine(qs) + "). Options: Alpaca indicative chain (now, 15-min delayed) and historical option bars. Earnings dates: " + A("https://www.sec.gov/edgar/search/", "SEC 8-K Item 2.02") + " (data job), next date " + A(SandyFund.SOURCE.url, "Finnhub") + ". Model: HAR-RV, Corsi (2009). Not investment advice.";
+}
+
+// ================================================================ PAIR
+async function PAIR() {
+  const set = Object.assign({ L: 252, entry: 2, bps: 5, gate: 0.1 }, ls.get("mt-quant-pair", {}));
+  if (TS.length < 2 || !TS[0] || !TS[1]) {
+    $("bar").innerHTML = 'SECOND SECURITY <input id="p2" size="10" placeholder="e.g. PEP"> <button id="go">PAIR</button>';
+    const go = () => { const v = $("p2").value.trim().toUpperCase(); if (v) runInTerminal((LB.split(" ")[0] || "") + " " + v + " PAIR"); };
+    $("go").onclick = go; $("p2").onkeydown = e => { if (e.key === "Enter") go(); };
+    return usOnly("PAIR needs two US securities, e.g. <b>KO PEP PAIR</b> in the command line" + (T ? ", or type the second one above" : "") + ".");
+  }
+  const opt = (id, vals, cur, lab) => lab + ' <select id="' + id + '">' + vals.map(([v, t]) => '<option value="' + v + '"' + (String(v) === String(cur) ? " selected" : "") + ">" + t + "</option>").join("") + "</select>";
+  $("bar").innerHTML = opt("L", [[126, "6M"], [252, "1Y"], [504, "2Y"]], set.L, "WINDOW") + opt("entry", [[1.5, "1.5"], [2, "2.0"], [2.5, "2.5"]], set.entry, "ENTRY |Z| >") +
+    opt("bps", [[0, "0"], [5, "5"], [10, "10"], [20, "20"]], set.bps, "COST BP") + opt("gate", [[1, "OFF"], [0.1, "p < 0.10"], [0.05, "p < 0.05"]], set.gate, "TRADE ONLY IF COINTEGRATED");
+  ["L", "entry", "bps", "gate"].forEach(k => $(k).onchange = () => { set[k] = +$(k).value; ls.set("mt-quant-pair", set); PAIR(); });
+  status("LOADING PRICES…");
+  const [a, b, spy] = await Promise.all([px(TS[0]), px(TS[1]), px("SPY").catch(() => null)]);
+  status("COMPUTING…");
+  const ref = spy && spy.map(x => x.d), qs = [quality(a, ref), quality(b, ref)];
+  const mb = new Map(b.map(x => [x.d, x.c])), rows = a.filter(x => mb.has(x.d));
+  const dates = rows.map(x => x.d), PA = rows.map(x => x.c), PB = rows.map(x => mb.get(x.d)), L = set.L;
+  if (rows.length < L + 120) { $("view").innerHTML = qualityNote(qs) + '<div class="note">Only ' + rows.length + " common trading days: need at least " + (L + 120) + " for this window.</div>"; status(""); return; }
+  await new Promise(r => setTimeout(r, 10));
+  const la = PA.map(Math.log), lb = PB.map(Math.log), n = rows.length;
+  const c = Q.coint(la.slice(-L), lb.slice(-L)), cr = Q.coint(lb.slice(-L), la.slice(-L)), hl = Q.halfLife(c.resid);
+  const ra = la.slice(-L).slice(1).map((v, i) => v - la[n - L + i]), rb = lb.slice(-L).slice(1).map((v, i) => v - lb[n - L + i]);
+  const corr = Q.ols(ra, rb.map(x => [1, x])), rho = Math.sign(corr.b[1]) * Math.sqrt(corr.r2);
+  const m = Q.mean(c.resid), sdv = Q.sd(c.resid), zNow = (c.resid[c.resid.length - 1] - m) / sdv;
+  // stability: every 21 days across the whole history
+  const roll = []; for (let t = L; t <= n; t += 21) { try { const x = Q.coint(la.slice(t - L, t), lb.slice(t - L, t)); roll.push([dates[t - 1], x.p, x.beta]); } catch (e) {} }
+  const stable = roll.length ? roll.filter(r => r[1] < 0.05).length / roll.length : null;
+  const betas = roll.map(r => r[2]), bCv = betas.length > 2 ? Q.sd(betas) / Math.abs(Q.mean(betas)) : null;
+  const wf = Q.pairWF(dates, PA, PB, { L, entry: set.entry, exit: 0.5, stop: 4, bps: set.bps, gate: set.gate });
+  const st = wf.stats;
+  // verdict
+  const reasons = [], hlD = hl.hl;
+  if (!(c.p < 0.05)) reasons.push("not cointegrated over the window (Engle-Granger p = " + pv(c.p) + ")");
+  if (!(hlD > 1 && hlD < 60)) reasons.push(ok(hlD) ? "half-life " + num(hlD, 0) + " days is outside 2–60 days" : "the spread shows no mean reversion");
+  if (ok(stable) && stable < 0.5) reasons.push("cointegrated in only " + pct(stable, 0) + " of past windows (unstable relationship)");
+  const tradeable = !reasons.length, signal = Math.abs(zNow) > set.entry;
+  const badge = !tradeable ? ["NO EDGE", "na"] : signal ? [zNow > 0 ? "SHORT SPREAD" : "LONG SPREAD", zNow > 0 ? "off" : "on"] : ["WAIT", ""];
+  const gross = 10000, wA = gross / (1 + Math.abs(c.beta)), wB = gross * Math.abs(c.beta) / (1 + Math.abs(c.beta));
+  const legs = (zNow > 0 ? "sell " : "buy ") + num(wA / PA[n - 1], 0) + " " + TS[0] + ", " + (zNow > 0 ? "buy " : "sell ") + num(wB / PB[n - 1], 0) + " " + TS[1];
+  let why = "Spread = log " + TS[0] + " − " + num(c.beta, 3) + " × log " + TS[1] + ". z-score now <b>" + (zNow >= 0 ? "+" : "−") + num(Math.abs(zNow), 2) + "</b>. ";
+  why += tradeable ? (signal ? "Rule: " + (zNow > 0 ? "spread rich: short " + TS[0] + ", long " + TS[1] : "spread cheap: long " + TS[0] + ", short " + TS[1]) + ". For $10,000 gross: <b>" + legs + "</b>; exit inside ±0.5, stop beyond ±4." : "Cointegrated, but |z| is below " + set.entry + ": no trade until it widens.")
+    : "No trade: " + reasons.join("; ") + ".";
+  let h = '<div class="verdict"><span class="badge ' + badge[1] + '">' + badge[0] + '</span><span class="why">' + why + "</span></div>" + qualityNote(qs);
+  h += '<div class="tiles">' +
+    tile("COINTEGRATION p", pv(c.p), "Engle-Granger", "ADF test (lag by AIC) on the residual of log " + TS[0] + " on log " + TS[1] + " over the last " + L + " days; MacKinnon p-value for 2 variables, as statsmodels coint(). Below 0.05: the spread is likely stationary. Reverse direction (" + TS[1] + " on " + TS[0] + "): p = " + pv(cr.p) + ". ADF " + num(c.stat, 2) + " vs 5% critical " + num(c.crit[1], 2) + ".", true) +
+    tile("HEDGE RATIO β", num(c.beta, 3), "R² " + num(c.r2, 2), "OLS of log prices: a 1% move in " + TS[1] + " goes with a β% move in " + TS[0] + ". Dollar ratio of the legs: 1 : β.") +
+    tile("HALF-LIFE", ok(hlD) ? num(hlD, 1) + " days" : "none", "", "Days for a gap in the spread to halve, from an AR(1) fit: −ln 2 / ln(1 + b).") +
+    tile("Z-SCORE NOW", sg(zNow, 2), "", "Today's spread minus its window mean, in window standard deviations.") +
+    tile("RETURN CORRELATION", num(rho, 2), "daily, " + L + "d") +
+    tile("STABILITY", ok(stable) ? pct(stable, 0) : "—", roll.length + " windows", "Share of rolling " + L + "-day windows (every 21 days since " + dates[0] + ") with p < 0.05. β varied by " + (ok(bCv) ? pct(bCv, 0) : "—") + " (coefficient of variation).") +
+    tile("BACKTEST SHARPE", num(st.sharpe, 2), pct(st.ann, 1) + " a year", "Walk-forward since " + dates[L] + ", net of " + set.bps + "bp per side; see below.") +
+    tile("TRADES · WON", st.trades + " · " + (ok(st.win) ? pct(st.win, 0) : "—"), ok(st.hold) ? "avg " + num(st.hold, 0) + " days" : "") + "</div>";
+  // z chart
+  const zp = dates.map((d, i) => [d, wf.z[i]]).filter(p => ok(p[1]));
+  const marks = wf.trades.flatMap(t => [{ d: t.in, y: Math.max(-6, Math.min(6, t.zIn)), col: t.side > 0 ? "#2ebd85" : "#f23645", tip: (t.side > 0 ? "long" : "short") + " spread " + t.in + (t.out ? " → " + t.out + " (" + t.why + ")" : " (open)") + ": " + (t.r >= 0 ? "+" : "") + num(t.r * 100, 2) + "%" }]);
+  h += '<div class="grp">WALK-FORWARD Z-SCORE · β and band re-estimated every 21 days from the previous ' + L + " days only · dots = entries</div>";
+  h += chart([{ pts: zp.map(p => [p[0], Math.max(-6, Math.min(6, p[1]))]), col: "#ff9f1c", w: 1 }], { h: 140, fmt: v => num(v, 1), lines: [{ y: 0, col: "#555" }, { y: set.entry, col: "#666", dash: 1, lab: "+" + set.entry }, { y: -set.entry, col: "#666", dash: 1, lab: "−" + set.entry }], marks });
+  h += '<div class="grp">BACKTEST EQUITY (growth of 1 on gross exposure) · max drawdown ' + pct(st.mdd, 1) + " · in the market " + pct(st.inMkt, 0) + " of days · vol " + pct(st.vol, 1) + "</div>";
+  h += chart([{ pts: wf.equity, col: "#2ebd85" }], { h: 100, fmt: v => num(v, 2), lines: [{ y: 1, col: "#555" }] });
+  h += '<table><tr><th class="l">ENTERED</th><th class="l">EXITED</th><th class="l">SIDE</th><th>β</th><th>Z IN</th><th>DAYS</th><th class="l">WHY</th><th>RETURN</th></tr>' +
+    wf.trades.slice().reverse().slice(0, 20).map(t => '<tr><td class="l">' + t.in + '</td><td class="l">' + (t.out || '<span class="amb">open</span>') + '</td><td class="l">' + (t.side > 0 ? "LONG " + TS[0] : "SHORT " + TS[0]) + "</td><td>" + num(t.beta, 2) + "</td><td>" + num(t.zIn, 2) + "</td><td>" + (t.days || 0) + '</td><td class="l dim">' + (t.why || "") + "</td><td>" + sgp(t.r, 2) + "</td></tr>").join("") + "</table>";
+  h += '<div class="note"><b>Method.</b> The backtest never uses data from after the day it trades: every 21 days the hedge ratio, mean and band are re-fitted on the previous ' + L + " days; a z-score seen at one close is traded at the next close; β stays fixed for the life of a trade; costs are " + set.bps + "bp of gross exposure at entry and at exit. " +
+    "Returns are on gross exposure (both legs), without financing or borrow costs. <b>Caution:</b> testing many pairs and keeping the best finds false pairs by chance (1 in 20 at p < 0.05); prefer pairs with an economic link and a stable history.</div>";
+  $("view").innerHTML = h;
+  status("UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
+  $("src").innerHTML = "Prices: " + srcPrices + " (" + dataLine(qs) + "). Tests: Engle-Granger (1987), MacKinnon (2010) critical values and (1994) p-values, as in statsmodels. Not investment advice.";
+}
+
+// ================================================================ FACT
+// Factor proxies: long-short spreads of liquid ETFs, daily simple returns
+const FACTORS = [
+  ["MKT", "SPY", null, "US market: S&P 500 (SPY)"],
+  ["SIZE", "IWM", "IWB", "small minus large: Russell 2000 (IWM) − Russell 1000 (IWB)"],
+  ["VALUE", "IWD", "IWF", "value minus growth: Russell 1000 Value (IWD) − Russell 1000 Growth (IWF)"],
+  ["MOM", "MTUM", "SPY", "momentum: MSCI USA Momentum (MTUM) − S&P 500"],
+  ["QUAL", "QUAL", "SPY", "quality: MSCI USA Quality (QUAL) − S&P 500"],
+  ["LOWVOL", "USMV", "SPY", "low volatility: MSCI USA Min Vol (USMV) − S&P 500"]];
+async function FACT() {
+  const set = Object.assign({ W: 252, mode: T ? "sec" : "port" }, ls.get("mt-quant-fact", {}));
+  if (!T && set.mode === "sec") set.mode = "port";
+  const opt = (id, vals, cur, lab) => lab + ' <select id="' + id + '">' + vals.map(([v, t]) => '<option value="' + v + '"' + (String(v) === String(cur) ? " selected" : "") + ">" + t + "</option>").join("") + "</select>";
+  $("bar").innerHTML = (T ? '<button id="msec" class="' + (set.mode === "sec" ? "on" : "") + '">' + esc(T) + '</button><button id="mport" class="' + (set.mode === "port" ? "on" : "") + '">WATCHLIST PORTFOLIO</button>' : '<button class="on">WATCHLIST PORTFOLIO</button>') +
+    opt("W", [[126, "6M"], [252, "1Y"], [504, "2Y"], [756, "3Y"]], set.W, "WINDOW");
+  $("W").onchange = () => { set.W = +$("W").value; ls.set("mt-quant-fact", set); FACT(); };
+  if (T) { $("msec").onclick = () => { set.mode = "sec"; ls.set("mt-quant-fact", set); FACT(); }; $("mport").onclick = () => { set.mode = "port"; ls.set("mt-quant-fact", set); FACT(); }; }
+  // holdings
+  let hold = [], skipped = [];
+  if (set.mode === "port") {
+    const port = (ls.get("mt-watch-v1", {}).port || []);
+    port.forEach(p => { const t = tick(p.s); if (t && +p.q) hold.push({ t, q: +p.q }); else skipped.push(p.s); });
+    if (!hold.length) { $("view").innerHTML = '<div class="note">No US holdings in WATCHLIST › PORTFOLIO. Add them there (symbol, quantity, average cost), or pick a security.</div>'; status(""); return; }
+    $("name").textContent = "WATCHLIST PORTFOLIO";
+  } else $("name").textContent = LB;
+  status("LOADING PRICES…");
+  const sec = await SandyData.json("sectors.json", 60).catch(() => null);
+  let sector = null;
+  if (set.mode === "sec" && sec && sec.sectors) for (const [etf, s] of Object.entries(sec.sectors)) if ((s.m || []).some(r => r[0] === T)) { sector = ["SECTOR", etf, "SPY", s.n + " sector (" + etf + ") − S&P 500"]; break; }
+  const facs = FACTORS.concat(sector ? [sector] : []);
+  const etfs = [...new Set(facs.flatMap(f => [f[1], f[2]]).filter(Boolean))];
+  const names = set.mode === "sec" ? [T] : [...new Set(hold.map(h => h.t))];
+  const since = addD(iso(new Date()), -Math.ceil(set.W * 365 / 252 * 1.15 + 200));   // window + room for the rolling betas
+  const want = [...new Set(etfs.concat(names))];
+  const got = {}, errs = [];
+  await Promise.all(want.map(async t => { try { got[t] = await px(t, "all", since); } catch (e) { if (e instanceof M.NotSetUp) throw e; errs.push(t); } }));
+  status("COMPUTING…");
+  const missingE = etfs.filter(t => !got[t] || got[t].length < 60);
+  if (missingE.length) { $("view").innerHTML = '<div class="note">Factor ETF prices unavailable: ' + esc(missingE.join(", ")) + ".</div>"; status("ERROR"); return; }
+  const okNames = names.filter(t => got[t] && got[t].length > 60); names.filter(t => !okNames.includes(t)).forEach(t => skipped.push(t));
+  const ref = got.SPY.map(b => b.d), qs = okNames.map(t => quality(got[t], ref));
+  const { dates, R } = commonReturns(etfs.concat(okNames).map(t => got[t]));
+  // y: the security, or the portfolio at today's weights (value = quantity × last close; shorts negative)
+  let y, wts = null;
+  if (set.mode === "sec") { if (!okNames.length) { $("view").innerHTML = '<div class="note">No price history for ' + esc(T) + ".</div>"; status(""); return; } y = R[T]; }
+  else {
+    const val = {}; hold.filter(hh => okNames.includes(hh.t)).forEach(hh => { const b = got[hh.t]; val[hh.t] = (val[hh.t] || 0) + hh.q * b[b.length - 1].c; });
+    const gross = Object.values(val).reduce((s, v) => s + Math.abs(v), 0);
+    wts = Object.fromEntries(Object.entries(val).map(([k, v]) => [k, v / gross]));
+    y = dates.map((_, i) => Object.entries(wts).reduce((s, [k, w]) => s + w * R[k][i], 0));
+    wts.gross = gross;
+  }
+  const Fx = {}; facs.forEach(([k, l, s]) => Fx[k] = R[l].map((v, i) => s ? v - R[s][i] : v));
+  const keys = facs.map(f => f[0]), W = Math.min(set.W, dates.length - 5);
+  const cut = a => a.slice(-W);
+  const fit = Q.factorFit(cut(y), Object.fromEntries(keys.map(k => [k, cut(Fx[k])])), keys, 5);
+  // rolling 126-day betas, every 10 days
+  const roll = {}; keys.forEach(k => roll[k] = []);
+  for (let t = 126; t <= dates.length; t += 10) { try { const g = Q.factorFit(y.slice(t - 126, t), Object.fromEntries(keys.map(k => [k, Fx[k].slice(t - 126, t)])), keys, 0); g.rows.forEach(r => roll[r.k].push([dates[t - 1], r.b])); } catch (e) {} }
+  const spark = pts => { if (pts.length < 3) return ""; const v = pts.map(p => p[1]), lo = Math.min(0, ...v), hi = Math.max(0, ...v), r = hi - lo || 1, w = 90, hh = 16;
+    const X = i => i / (v.length - 1) * (w - 2) + 1, Y = x => hh - 2 - (x - lo) / r * (hh - 4);
+    return '<svg width="' + w + '" height="' + hh + '"><line x1="0" x2="' + w + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="#444" stroke-dasharray="2 2"/><polyline fill="none" stroke="#ff9f1c" stroke-width="1.1" points="' + v.map((x, i) => X(i).toFixed(1) + "," + Y(x).toFixed(1)).join(" ") + '"/></svg>'; };
+  const meaning = r => { if (!(r.p < 0.05)) return '<span class="dim">no reliable exposure</span>';
+    const pos = r.b > 0, M = { MKT: pos ? (r.b > 1.2 ? "amplifies the market" : r.b < 0.8 ? "less market risk than the index" : "moves with the market") : "hedges the market",
+      SIZE: pos ? "behaves like small caps" : "behaves like large caps", VALUE: pos ? "value tilt" : "growth tilt", MOM: pos ? "rides momentum" : "anti-momentum (laggards)",
+      QUAL: pos ? "quality tilt" : "low-quality / junk tilt", LOWVOL: pos ? "defensive, low-vol tilt" : "high-beta, volatile tilt", SECTOR: pos ? "moves with its sector beyond the market" : "moves against its sector" };
+    return M[r.k] || ""; };
+  const mkt = fit.rows.find(r => r.k === "MKT");
+  const hedge = mkt && ok(mkt.b) ? (set.mode === "port" ? "To neutralise market beta: sell about <b>$" + num(mkt.b * wts.gross, 0) + "</b> of SPY (β " + num(mkt.b, 2) + " × $" + num(wts.gross, 0) + " gross)." : "Per $10,000 of " + esc(T) + ", sell about <b>$" + num(mkt.b * 10000, 0) + "</b> of SPY to neutralise market beta.") : "";
+  const hiVif = fit.rows.filter(r => r.vif > 5).map(r => r.k);
+  let h = '<div class="verdict"><span class="badge">R² ' + num(fit.r2 * 100, 0) + '%</span><span class="why">Over the last ' + fit.n + " trading days the factors explain <b>" + pct(fit.r2, 0) + "</b> of the daily return variance; the rest is specific to " + (set.mode === "sec" ? esc(T) : "the portfolio") + ". " + hedge +
+    (fit.alphaP < 0.05 ? " Alpha is significant (" + sgp(fit.alpha * 252, 1) + " a year, t = " + num(fit.alphaT, 1) + "), but past alpha rarely persists." : "") + "</span></div>" + qualityNote(qs);
+  if (skipped.length) h += '<div class="flag">Left out (not US-listed or no prices): ' + esc(skipped.join(", ")) + "</div>";
+  if (hiVif.length) h += '<div class="flag">Overlapping factors (variance inflation above 5): ' + esc(hiVif.join(", ")) + ". Their separate betas are imprecise; read them together.</div>";
+  h += '<div class="tiles">' + tile("MARKET BETA", mkt ? num(mkt.b, 2) : "—", mkt ? "t " + num(mkt.t, 1) : "", "", true) + tile("R²", pct(fit.r2, 0), "adj. " + pct(fit.adjR2, 0)) +
+    tile("ALPHA (A YEAR)", sgp(fit.alpha * 252, 1), "t " + num(fit.alphaT, 1) + ", p " + pv(fit.alphaP), "Intercept × 252. Measured against zero, not the risk-free rate (about 4% a year), so it reads a little high.") +
+    tile("SPECIFIC VOL", pct(fit.idio * Math.sqrt(252), 1), "a year", "Volatility left after the factors: the diversifiable part.") +
+    tile("WINDOW", fit.n + " days", dates[dates.length - W] + " → " + dates[dates.length - 1]) + "</div>";
+  h += '<table><tr><th class="l">FACTOR</th><th>BETA</th><th>t (NW)</th><th>p</th><th data-tip="This factor\'s share of the return variance: β × cov(factor, return) / var(return). The shares add up to R².">VARIANCE SHARE</th><th data-tip="Variance inflation factor: above 5, the factor overlaps with the others">VIF</th><th>126D BETA, ROLLING</th><th class="l">READ</th></tr>' +
+    fit.rows.map(r => { const f = facs.find(x => x[0] === r.k); return '<tr><td class="l" data-tip="' + esc(f[3]) + '">' + r.k + '</td><td class="' + (r.p < 0.05 ? (r.b > 0 ? "up" : "dn") : "dim") + '">' + num(r.b, 2) + "</td><td>" + num(r.t, 1) + "</td><td>" + pv(r.p) + "</td><td>" + pct(r.share, 0) + '</td><td class="' + (r.vif > 5 ? "amb" : "dim") + '">' + num(r.vif, 1) + "</td><td>" + spark(roll[r.k]) + '</td><td class="l">' + meaning(r) + "</td></tr>"; }).join("") + "</table>";
+  if (wts) h += '<div class="grp">PORTFOLIO WEIGHTS (today\'s, applied to the whole window)</div><table><tr><th class="l">SECURITY</th><th>WEIGHT</th></tr>' + Object.entries(wts).filter(([k]) => k !== "gross").sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([k, w]) => '<tr><td class="l">' + esc(k) + "</td><td>" + sgp(w, 1) + "</td></tr>").join("") + "</table>";
+  h += '<div class="note"><b>Method.</b> Daily returns of ' + (set.mode === "sec" ? esc(T) : "the portfolio") + " regressed on the factor returns with a constant; t-statistics use Newey-West standard errors (5 lags), robust to autocorrelation and changing volatility. " +
+    "Factors are ETF spreads, not academic long-short portfolios: MOM, QUAL and LOWVOL are long-only ETFs minus the S&P 500, so they carry fees and partial tilts. " + (sector ? "SECTOR is the stock's Select Sector SPDR (from its N-PORT holdings) minus the S&P 500. " : "") + "Hover a factor for its definition.</div>";
+  $("view").innerHTML = h;
+  status("UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
+  $("src").innerHTML = "Prices: " + srcPrices + " (" + dataLine(qs.concat([quality(got.SPY)])) + "). Factor ETFs: " + esc(etfs.join(", ")) + ". Sectors: SEC N-PORT holdings of the Select Sector SPDRs (data job). Not investment advice.";
+}
+
+// ================================================================ SEAS
+async function SEAS() {
+  if (!T) return usOnly();
+  const set = Object.assign({ rel: false }, ls.get("mt-quant-seas", {}));
+  $("bar").innerHTML = '<button id="abs" class="' + (set.rel ? "" : "on") + '">ABSOLUTE</button>' + (T !== "SPY" ? '<button id="rel" class="' + (set.rel ? "on" : "") + '">vs SPY</button>' : "");
+  $("abs").onclick = () => { set.rel = false; ls.set("mt-quant-seas", set); SEAS(); };
+  if ($("rel")) $("rel").onclick = () => { set.rel = true; ls.set("mt-quant-seas", set); SEAS(); };
+  const rel = set.rel && T !== "SPY";
+  status("LOADING PRICES…");
+  const [b, spy] = await Promise.all([px(T), px("SPY").catch(() => null)]);
+  const qs = [quality(b, spy && spy.map(x => x.d))];
+  if (b.length < 500) { $("view").innerHTML = qualityNote(qs) + '<div class="note">Less than two years of prices: too short for seasonality.</div>'; status(""); return; }
+  if (rel && !spy) { $("view").innerHTML = '<div class="note">SPY prices unavailable for the relative view.</div>'; status(""); return; }
+  const s = Q.seasonality(b, rel ? spy : null);
+  const Q10 = 0.10;
+  const years = [...new Set(s.monthly.map(x => x.ym.slice(0, 4)))];
+  const cell = r => { if (!ok(r)) return '<td class="hm"></td>'; const a = Math.min(1, Math.abs(r) / 0.08); return '<td class="hm" style="background:' + (r >= 0 ? "rgba(46,189,133," : "rgba(242,54,69,") + (0.12 + a * 0.55).toFixed(2) + ')">' + num(r * 100, 1) + "</td>"; };
+  const MN = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  // upcoming
+  const today = iso(new Date()), nm = +today.slice(5, 7);
+  const opexNext = (() => { for (let k = 0; k < 3; k++) { const d = new Date(Date.UTC(+today.slice(0, 4), nm - 1 + k, 1)); const f = Q.thirdFri(d.getUTCFullYear(), d.getUTCMonth()); if (f >= today) return f; } })();
+  const sigM = s.months.filter(m => ok(m.q) && m.q < Q10), sigE = s.effects.filter(e => ok(e.q) && e.q < Q10);
+  const curM = s.months[nm - 1], nextM = s.months[nm % 12];
+  const why = [];
+  why.push(sigM.length || sigE.length ? "Effects that survive the false-discovery control (q < 0.10 across all " + s.tests + " tests): <b>" + sigM.map(m => MN[m.k - 1]).concat(sigE.map(e => e.n)).join(", ") + "</b>."
+    : "<b>No effect survives</b> the false-discovery control across the " + s.tests + " tests below (q < 0.10): treat every pattern here as noise until proven otherwise.");
+  why.push("This month (" + MN[nm - 1] + "): mean " + (ok(curM.m) ? sgp(curM.m, 1) : "—") + ", up " + (ok(curM.hit) ? pct(curM.hit, 0) : "—") + " of " + (curM.n || 0) + " years. Next option expiry " + opexNext + ".");
+  let h = '<div class="verdict"><span class="badge ' + (sigM.length || sigE.length ? "" : "na") + '">' + (sigM.length || sigE.length ? sigM.length + sigE.length + " SIGNIFICANT" : "NO EDGE") + '</span><span class="why">' + why.join("<br>") + "</span></div>" + qualityNote(qs);
+  h += '<div class="grp">MONTHLY RETURNS ' + (rel ? "MINUS SPY " : "") + "(%) · " + years[0] + "–" + years[years.length - 1] + " · " + s.years + " years</div>";
+  h += '<div style="overflow-x:auto"><table><tr><th class="l">YEAR</th>' + MN.map(m => "<th>" + m + "</th>").join("") + "</tr>" +
+    years.map(y => '<tr><td class="l dim">' + y + "</td>" + MN.map((_, k) => { const x = s.monthly.find(r => r.ym === y + "-" + String(k + 1).padStart(2, "0")); return cell(x && x.r); }).join("") + "</tr>").join("") +
+    '<tr><td class="l amb">MEAN</td>' + s.months.map(m => "<td>" + (ok(m.m) ? sg(m.m * 100, 1) : "—") + "</td>").join("") + "</tr>" +
+    '<tr><td class="l amb">MEDIAN</td>' + s.months.map(m => "<td>" + (ok(m.med) ? sg(m.med * 100, 1) : "—") + "</td>").join("") + "</tr>" +
+    '<tr><td class="l amb">UP YEARS</td>' + s.months.map(m => "<td>" + (ok(m.hit) ? pct(m.hit, 0) : "—") + "</td>").join("") + "</tr>" +
+    '<tr><td class="l amb" data-tip="t-test of the mean against zero">t</td>' + s.months.map(m => "<td>" + num(m.t, 1) + "</td>").join("") + "</tr>" +
+    '<tr><td class="l amb" data-tip="Benjamini-Hochberg q-value across all ' + s.tests + ' tests on this page: the expected share of false discoveries if you act on this and everything stronger. Below 0.10 is highlighted.">q</td>' + s.months.map(m => '<td class="' + (m.q < Q10 ? "amb" : "dim") + '">' + pv(m.q) + "</td>").join("") + "</tr></table></div>";
+  h += '<div class="grp">CALENDAR EFFECTS · mean daily return on those days vs all other days</div><table><tr><th class="l">EFFECT</th><th>DAYS</th><th>MEAN (BP)</th><th>OTHER DAYS</th><th>DIFFERENCE</th><th>UP DAYS</th><th>t (WELCH)</th><th>p</th><th>q</th></tr>' +
+    s.effects.map(e => '<tr><td class="l"' + (e.def ? ' data-tip="' + esc(e.def) + '"' : "") + ">" + e.n + "</td><td>" + e.na + "</td><td>" + (ok(e.ma) ? sg(e.ma * 1e4, 1) : "—") + "</td><td>" + (ok(e.mb) ? sg(e.mb * 1e4, 1) : "—") + "</td><td>" + (ok(e.ma) ? sg((e.ma - e.mb) * 1e4, 1) : "—") +
+      "</td><td>" + (ok(e.hit) ? pct(e.hit, 0) : "—") + "</td><td>" + num(e.t, 2) + "</td><td>" + pv(e.p) + '</td><td class="' + (e.q < Q10 ? "amb" : "dim") + '">' + pv(e.q) + "</td></tr>").join("") + "</table>";
+  h += '<div class="note"><b>How to read it.</b> With ' + s.years + " years of data each month has about " + s.years + " observations, so a month must be very consistent to mean anything. " +
+    "p is each test alone; q corrects for having run " + s.tests + " tests (Benjamini-Hochberg): with this many tests, one p below 0.05 is expected by chance alone. " +
+    "Returns are log returns of adjusted closes (dividends included)" + (rel ? ", minus SPY's on the same days" : "") + ". Holidays come from the days the market was closed in the data; option expiry is the third Friday, or the day before when the market is closed. " +
+    "Prices start in January 2016 (consolidated data on the free feed), and the security list is today's, so delisted names are absent (survivorship).</div>";
+  $("view").innerHTML = h;
+  status("UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
+  $("src").innerHTML = "Prices: " + srcPrices + " (" + dataLine(qs) + "). Multiple testing: Benjamini and Hochberg (1995). Not investment advice.";
+}
+
+// ================================================================ RBT
+async function RBT() { if (window.RBT_IMPL) return window.RBT_IMPL(); $("view").innerHTML = '<div class="note">RBT is not built yet.</div>'; }
+
+const RUN = { VRP, PAIR, FACT, SEAS, RBT };
+(RUN[F] ? RUN[F]() : Promise.resolve($("view").innerHTML = '<div class="note">Unknown function ' + esc(F) + ".</div>")).catch(fail);
+</script>
+</body>
+</html>

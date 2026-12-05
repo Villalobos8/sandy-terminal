@@ -1,7 +1,8 @@
 // Sandy volatility: 30-day implied volatility now, its one-year history, IV rank and IV percentile (IVR, BOOK, ALRT).
 //
 //   SandyVol.now("AAPL")      → { iv, exp, dte }            ATM IV (decimal) of the listed expiry nearest 30 days (live chain)
-//   SandyVol.history("AAPL")  → [{ d, iv, hv }…]            one point per trading day, last ~12 months (from Feb 2024 at most)
+//   SandyVol.history("AAPL")  → [{ d, iv, hv, e, k, s, cp }…] one point per trading day, last ~12 months (from Feb 2024 at most):
+//                               e expiry, k strike, s traded close, cp call + put closes (the ATM straddle) when both traded
 //   SandyVol.rank("AAPL")     → { iv, rank, pct, lo, hi, n, hist, now }
 //
 // History is rebuilt from Alpaca's historical option bars (through Sandy's relay): for each day, the monthly expiry nearest
@@ -40,17 +41,24 @@
     return mem["n" + t];
   }
 
-  async function history(t) {
-    const c = ls.get("hist:" + t, 12 * 3600e3); if (c) return c;
-    if (mem["h" + t]) return mem["h" + t];
-    return mem["h" + t] = (async () => {
-      const px = await M.history(t, 420);
+  // back: calendar days of history (default one year; VRP asks for everything since February 2024)
+  async function history(t, back = 366) {
+    const key = "hist2:" + t + (back === 366 ? "" : ":" + back);
+    const c = ls.get(key, 12 * 3600e3); if (c) return c;
+    if (mem["h" + key]) return mem["h" + key];
+    return mem["h" + key] = (async () => {
+      // Option strikes are in prices as traded, so the option math uses raw (unadjusted) consolidated closes. Dividend- and
+      // split-adjusted closes would sit below the traded price before each ex-date (KO on 1 Mar 2024: 54.74 adjusted vs 59.53
+      // traded; NVDA before its June 2024 split: 82 vs 823) and pick the wrong strikes. Realised vol uses adjusted returns.
+      const [adj, raw] = await Promise.all([M.history(t, back + 54), M.history(t, back + 54, { adj: "raw", feed: "sip" }).catch(() => null)]);
+      const rawAt = raw && raw.length ? new Map(raw.map(b => [b.d, b.c])) : null;
+      const px = adj.map(b => Object.assign({}, b, { c: rawAt ? rawAt.get(b.d) : b.c, ca: b.c })).filter(b => b.c > 0);
       if (px.length < 40) return [];
-      const start = [addD(iso(new Date()), -366), "2024-02-15"].sort()[1];
+      const start = [addD(iso(new Date()), -back), "2024-02-15"].sort()[1];
       const days = px.filter(b => b.d >= start);
       // monthly expiries from the first day to two months ahead
       const exps = [];
-      for (let d = new Date(start + "T12:00:00Z"); exps.length < 20; d.setUTCMonth(d.getUTCMonth() + 1)) {
+      for (let d = new Date(start + "T12:00:00Z"); exps.length < 48; d.setUTCMonth(d.getUTCMonth() + 1)) {
         const e = thirdFri(d.getUTCFullYear(), d.getUTCMonth()); if (e > addD(iso(new Date()), 70)) break; if (e >= start) exps.push(e);
       }
       // each day → the monthly expiry nearest 30 days out (at least 14)
@@ -82,7 +90,7 @@
       for (let i = 0; i < syms.length; i += 100) Object.assign(bars, await M.optionBars(syms.slice(i, i + 100), days[0].d, days[days.length - 1].d));
       const at = (s, d) => { const x = (bars[s] || []).find(b => b.d === d); return x ? x.c : null; };
       // 20-day realised volatility
-      const lr = px.map((b, i) => i ? Math.log(b.c / px[i - 1].c) : null);
+      const lr = px.map((b, i) => i ? Math.log(b.ca / px[i - 1].ca) : null);
       const hvAt = i => { if (i < 21) return null; const a = lr.slice(i - 19, i + 1), m = a.reduce((s, x) => s + x, 0) / a.length; return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1) * 252); };
       const out = [];
       days.forEach(b => {
@@ -93,11 +101,11 @@
         const ivc = ok(c) && c > 0 ? M.iv("C", c, b.c, p.k, T, R, 0) : null, ivp = ok(q) && q > 0 ? M.iv("P", q, b.c, p.k, T, R, 0) : null;
         const good = [ivc, ivp].filter(v => ok(v) && v > .03 && v < 3);
         if (!good.length || (good.length === 2 && Math.abs(good[0] - good[1]) > .15)) return;
-        out.push({ d: b.d, iv: good.reduce((s, v) => s + v, 0) / good.length, hv });
+        out.push({ d: b.d, iv: good.reduce((s, v) => s + v, 0) / good.length, hv, e: p.e, k: p.k, s: b.c, cp: ok(c) && ok(q) ? c + q : null });
       });
-      ls.set("hist:" + t, out);
+      ls.set(key, out);
       return out;
-    })().finally(() => setTimeout(() => delete mem["h" + t], 1000));
+    })().finally(() => setTimeout(() => delete mem["h" + key], 1000));
   }
 
   async function rank(t) {
