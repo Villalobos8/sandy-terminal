@@ -17,6 +17,7 @@
     background:transparent; border:1px solid #000; padding:0 6px; height:16px; cursor:pointer; }
   .bar select option { background:var(--bg); color:var(--txt); font-weight:400; }
   .bar button.on { background:#000; color:var(--amber); }
+  .bar button:disabled { opacity:.4; cursor:default; }
   /* Tab bar: one tab per workspace, each with its own layout, saved layouts and linked security */
   .tabs { flex:0 0 18px; display:flex; align-items:stretch; gap:1px; padding:0 6px 0 0; background:#000; border-bottom:1px solid var(--amber);
     font-size:var(--fs-ui); letter-spacing:var(--ls); white-space:nowrap; overflow:hidden; }
@@ -53,6 +54,16 @@
   .h b { color:var(--amber); font-weight:400; margin-right:6px; overflow:hidden; text-overflow:ellipsis; }
   .h .x { margin-left:auto; color:var(--dim); cursor:pointer; padding:0 4px; font-size:var(--fs-text); line-height:1; }
   .h .x:hover { color:var(--txt); }
+  /* Panel controls: reload, maximize, pop out (before the close cross) */
+  .h .hb { color:var(--dim); cursor:pointer; padding:0 3px; font-size:var(--fs-ui); line-height:1; }
+  .h .hb:first-of-type { margin-left:auto; } .h .hb:hover { color:var(--txt); }
+  .h .hb + .x { margin-left:0; }
+  .bare .h .hb { display:none; }
+  /* A maximized panel covers the whole grid area; Esc, ▢ or a double-click on its title bar puts it back */
+  .grid-stack-item.max { position:fixed !important; left:0 !important; right:0 !important; bottom:0 !important; top:var(--wrap-top, 40px) !important;
+    width:auto !important; height:auto !important; transform:none !important; z-index:60; }
+  .grid-stack-item.max .ui-resizable-se { display:none !important; } .grid-stack-item.max .h { cursor:default; }
+  .grid-stack-item.max .hb.mx { color:var(--amber); }
   /* Slim panels (ticker tapes): a thin drag strip on the left instead of a title bar */
   .bare .grid-stack-item-content { flex-direction:row; }
   .bare .h { flex:0 0 10px; height:auto; padding:2px 0 0; justify-content:center; align-items:flex-start;
@@ -76,8 +87,11 @@
   <input id="cmd" placeholder="NVDA US EQUITY GP <GO> · HELP" title="SECURITY MARKET YELLOW-KEY FUNCTION, then Enter. HELP lists every function.">
   <span id="link" title="Every panel of this tab follows this security. Click to unlink."></span>
   <select id="add"><option value="">+ PANEL</option></select>
-  <button id="lock">LOCK</button>
-  <button id="reset" title="Restore this tab's default layout">RESET</button>
+  <button id="undo" title="Undo the last layout change in this tab (Ctrl+Z)">UNDO</button>
+  <button id="lock" title="Freeze the layout: panels can't be moved, resized or closed. Remembered after a reload.">LOCK</button>
+  <button id="reset" title="Restore this tab's default layout (UNDO brings it back)">RESET</button>
+  <button id="refresh" title="Reload every panel in this tab">REFRESH</button>
+  <button id="full" title="Fullscreen, or open the terminal in its own browser tab when the page around it blocks fullscreen">FULL</button>
   <span id="msg"></span>
 </div>
 <div class="tabs">
@@ -473,9 +487,17 @@ function addPanel(id, pos) {
   if (!p || grid.engine.nodes.some(n => n.id === id)) return;
   const el = document.createElement("div");
   el.className = "grid-stack-item" + (p.bare ? " bare" : "");
-  el.innerHTML = '<div class="grid-stack-item-content"><div class="h" title="' + esc(p.title) + '"><b>' + esc(p.title) + '</b><span class="x" title="Close panel">×</span></div>' +
+  el.innerHTML = '<div class="grid-stack-item-content"><div class="h" title="' + esc(p.title) + '"><b>' + esc(p.title) + '</b><span class="hb rl" title="Reload this panel">⟳</span><span class="hb mx" title="Maximize (Esc or double-click the title bar to restore)">▢</span>' +
+                 '<span class="hb po" title="Open this panel in its own window">↗</span><span class="x" title="Close panel">×</span></div>' +
                  '<iframe src="' + esc(p.src) + '" loading="lazy" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe></div>';
-  el.querySelector(".x").addEventListener("click", () => { grid.removeWidget(el); save(); refreshMenu(); });
+  el.querySelector(".x").addEventListener("click", () => { if (el.classList.contains("max")) unmax(); grid.removeWidget(el); save(); refreshMenu(); });
+  el.querySelector(".rl").addEventListener("click", () => { reloadFrame(el.querySelector("iframe")); say("RELOADED " + p.title.toUpperCase()); });
+  el.querySelector(".mx").addEventListener("click", () => toggleMax(el));
+  el.querySelector(".h").addEventListener("dblclick", e => { if (!e.target.classList.contains("hb") && !e.target.classList.contains("x")) toggleMax(el); });
+  el.querySelector(".po").addEventListener("click", () => {
+    const w = window.open(el.querySelector("iframe").src, "_blank", "width=1100,height=760");
+    if (!w) say("POP-UP BLOCKED · ALLOW POP-UPS FOR THIS SITE");
+  });
   const o = pos || (p.d ? { x: p.d[0], y: p.d[1], w: p.d[2], h: p.d[3] } : { w: p.s[0], h: p.s[1], autoPosition: true });
   grid.addWidget(el, { id, ...o });
 }
@@ -483,6 +505,61 @@ function addPanel(id, pos) {
 function save() {
   if (busy) return;
   ls.set(layoutKey(), grid.save(false).map(n => ({ id: n.id, x: n.x, y: n.y, w: n.w, h: n.h })));
+  track();
+}
+
+// ---------- Undo: each tab keeps its last 30 layouts (panels, positions and linked security) ----------
+// Kept for the browser tab's session, so a reload (Notion reloads embeds often) keeps them too.
+const UNDO_MAX = 30, HKEY = "mt-undo";
+const hist = (() => { try { return JSON.parse(sessionStorage.getItem(HKEY)) || {}; } catch (e) { return {}; } })();
+const keepHist = () => { try { sessionStorage.setItem(HKEY, JSON.stringify(hist)); } catch (e) {} };
+const snap = () => JSON.stringify({ n: ls.get(layoutKey()), l: ls.get(linkKey(cur)) });
+let trackTimer = null, undoing = false;
+// Changes that arrive together (a new security re-points the link, then the panels) are one step.
+function track() {
+  if (undoing) return;
+  clearTimeout(trackTimer);
+  trackTimer = setTimeout(() => {
+    const h = hist[cur] || (hist[cur] = { base: null, stack: [] }), now = snap();
+    if (h.base !== null && h.base !== now) { h.stack.push(h.base); if (h.stack.length > UNDO_MAX) h.stack.shift(); }
+    h.base = now; keepHist(); showUndo();
+  }, 250);
+}
+function undo() {
+  clearTimeout(trackTimer);
+  const h = hist[cur];
+  if (!h || !h.stack.length) return say("NOTHING TO UNDO IN TAB " + tab().name);
+  const prev = h.stack.pop(), S = JSON.parse(prev);
+  undoing = true;
+  if (S.n) ls.set(layoutKey(), S.n); else ls.del(layoutKey());
+  if (S.l) ls.set(linkKey(cur), S.l); else ls.del(linkKey(cur));
+  loadLayout(); showLink();
+  undoing = false;
+  h.base = snap(); keepHist(); showUndo();
+  say("UNDONE · " + h.stack.length + " MORE STEP" + (h.stack.length === 1 ? "" : "S") + " IN TAB " + tab().name);
+}
+function showUndo() { const h = hist[cur]; document.getElementById("undo").disabled = !(h && h.stack.length); }
+
+// ---------- Panel controls ----------
+// Reassigning the same address doesn't reload a frame whose address ends in #…, so blank it first.
+function reloadFrame(f) { if (!f) return; const s = f.src; f.src = "about:blank"; setTimeout(() => { f.src = s; }, 60); }
+let maxEl = null;
+function toggleMax(el) {
+  if (maxEl === el) return unmax();
+  if (maxEl) unmax();
+  document.documentElement.style.setProperty("--wrap-top", wrap.getBoundingClientRect().top + "px");
+  maxEl = el; el.classList.add("max"); grid.setStatic(true);
+  el.querySelector(".mx").title = "Restore (Esc)";
+}
+function unmax() {
+  if (!maxEl) return;
+  maxEl.classList.remove("max"); maxEl.querySelector(".mx").title = "Maximize (Esc or double-click the title bar to restore)";
+  maxEl = null; grid.setStatic(locked);
+}
+function refreshAll() {
+  const fs = grid.engine.nodes.map(n => n.el && n.el.querySelector("iframe")).filter(Boolean);
+  fs.forEach((f, i) => setTimeout(() => reloadFrame(f), i * 40));   // staggered, so the feeds aren't hit all at once
+  say("REFRESHING " + fs.length + " PANEL" + (fs.length === 1 ? "" : "S") + " IN TAB " + tab().name);
 }
 
 function refreshMenu() {
@@ -492,6 +569,7 @@ function refreshMenu() {
 }
 
 function loadLayout() {
+  unmax();
   busy = true;
   PANELS = panelsFor(tab());
   BY_ID = Object.fromEntries(PANELS.map(p => [p.id, p]));
@@ -506,6 +584,8 @@ function loadLayout() {
   busy = false;
   refreshMenu();
   wrap.scrollTop = 0;
+  if (!hist[cur]) { hist[cur] = { base: snap(), stack: [] }; keepHist(); }
+  showUndo();
 }
 
 grid.on("change", save);
@@ -639,16 +719,51 @@ document.getElementById("add").addEventListener("change", e => {
 
 const lockBtn = document.getElementById("lock");
 let locked = false;
-lockBtn.addEventListener("click", () => {
-  locked = !locked;
-  grid.setStatic(locked);
-  document.body.classList.toggle("locked", locked);
-  lockBtn.classList.toggle("on", locked);
-  lockBtn.textContent = locked ? "LOCKED" : "LOCK";
+// The lock is remembered in this browser, so a reload (or Notion reloading the embed) keeps it.
+function setLock(on, quiet) {
+  locked = on;
+  ls.set("mt-lock", on);
+  if (!maxEl) grid.setStatic(on);
+  document.body.classList.toggle("locked", on);
+  lockBtn.classList.toggle("on", on);
+  lockBtn.textContent = on ? "LOCKED" : "LOCK";
+  if (!quiet) say(on ? "LAYOUT LOCKED · LOCK AGAIN TO UNLOCK" : "LAYOUT UNLOCKED");
+}
+lockBtn.addEventListener("click", () => setLock(!locked));
+document.getElementById("undo").addEventListener("click", undo);
+document.getElementById("refresh").addEventListener("click", refreshAll);
+
+// FULL: fullscreen where the page may use it; inside an embed that forbids it (Notion), open the terminal in its own tab.
+const fullBtn = document.getElementById("full");
+function full() {
+  const d = document;
+  if (d.fullscreenElement) return d.exitFullscreen();
+  if (d.fullscreenEnabled && d.documentElement.requestFullscreen) {
+    return d.documentElement.requestFullscreen().catch(() => openOwnTab());
+  }
+  openOwnTab();
+}
+function openOwnTab() {
+  if (window.top === window) return say("FULLSCREEN IS NOT AVAILABLE IN THIS BROWSER");
+  const w = window.open(location.href.split("#")[0], "_blank");
+  say(w ? "OPENED IN ITS OWN TAB" : "POP-UP BLOCKED · ALLOW POP-UPS FOR THIS SITE");
+}
+fullBtn.addEventListener("click", full);
+document.addEventListener("fullscreenchange", () => {
+  const on = !!document.fullscreenElement;
+  fullBtn.classList.toggle("on", on); fullBtn.textContent = on ? "EXIT FULL" : "FULL";
+  setTimeout(() => { grid.cellHeight(cell()); if (maxEl) document.documentElement.style.setProperty("--wrap-top", wrap.getBoundingClientRect().top + "px"); }, 100);
+});
+
+// Keys: Ctrl+Z (⌘Z) undoes a layout change, Esc restores a maximized panel. Typing in the command line keeps its own keys.
+document.addEventListener("keydown", e => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+  if (e.key === "Escape" && maxEl) { unmax(); return; }
+  if (!typing && (e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "z" || e.key === "Z")) { e.preventDefault(); undo(); }
 });
 
 document.getElementById("reset").addEventListener("click", resetScreen);
-function resetScreen() { ls.del(layoutKey()); ls.del(linkKey(cur)); loadLayout(); save(); showLink(); say("TAB " + tab().name + " BACK TO ITS DEFAULT LAYOUT"); }
+function resetScreen() { ls.del(layoutKey()); ls.del(linkKey(cur)); loadLayout(); save(); showLink(); say("TAB " + tab().name + " BACK TO ITS DEFAULT LAYOUT · UNDO BRINGS YOURS BACK"); }
 
 // ---------- Command line ----------
 const msgEl = document.getElementById("msg"), linkEl = document.getElementById("link");
@@ -772,6 +887,8 @@ function functions(q) {
   TABS.forEach((t, i) => { if (t.id !== cur && hit(t.name, t.name + " tab")) out.push({ group: "TABS", tk: "TAB " + (i + 1), n: "Go to tab " + t.name, t: "TAB",
     exact: t.name === Q, run: () => switchTab(t.id) }); });
   [["LOCK", "Lock or unlock the layout", () => lockBtn.click()], ["RESET", "Restore this tab's default layout", resetScreen],
+   ["UNDO", "Undo the last layout change in this tab (Ctrl+Z)", undo], ["REFRESH", "Reload every panel in this tab", refreshAll],
+   ["FULL", "Fullscreen, or open the terminal in its own tab", full],
    ["TAB", "New tab, or go to a tab (TAB 2, TAB NEW name, TAB RENAME name)", () => newTab()],
    ["LAYOUT", "Save or load a layout in this tab (LAYOUT SAVE name)", () => { const c = document.getElementById("cmd"); setTimeout(() => { c.value = "LAYOUT SAVE "; c.focus(); }, 0); }]
   ]
@@ -974,12 +1091,13 @@ window.addEventListener("message", e => {
   }
 });
 
-window.addEventListener("resize", () => grid.cellHeight(cell()));
+window.addEventListener("resize", () => { grid.cellHeight(cell()); if (maxEl) document.documentElement.style.setProperty("--wrap-top", wrap.getBoundingClientRect().top + "px"); });
 
 
 
 loadLayout();
 renderTabs(); renderLayouts(); showLink();
+if (ls.get("mt-lock") === true) setLock(true, true);
 </script>
 </body>
 </html>
