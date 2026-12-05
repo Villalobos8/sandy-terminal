@@ -10,6 +10,7 @@
 #   members.json     index members from ETF holdings filed with the SEC (N-PORT) + OpenFIGI tickers, daily
 #   sectors.json     S&P 500 members by sector from the Select Sector SPDR ETFs' N-PORT holdings, daily
 #   edgar/*.json     SEC XBRL company facts for S&P 500, Nasdaq-100 and screen stocks, each refreshed daily
+#   filings.json     live SEC filings stream (EDGAR latest filings) for those companies, every ~10 minutes
 #                    (needs the SEC_CONTACT secret: the contact email the SEC asks automated clients to send)
 # and publishes them on the "data" branch (one commit, replaced each round).
 # Pages read them from raw.githubusercontent.com, which allows cross-site reads. See docs/HOW-IT-WORKS.md.

@@ -11,6 +11,7 @@ Official or openly licensed. The data job may fetch these and publish trimmed fi
 | Source | Use in Sandy | Access |
 |---|---|---|
 | **SEC EDGAR** (XBRL company facts) | Financial statements, debt, cash, shares, dividends per share: `FA`, `GF`, `EV`, `RATIO`, `DUPONT`, `WACC`, `DVD` | ✅ `edgar/*.json` (S&P 500, Nasdaq-100 and screen stocks, daily). Free; the SEC refuses automated requests without a User-Agent naming the client and a contact email, kept in the `SEC_CONTACT` secret; at most 10 requests a second; no CORS, so via the job |
+| **SEC EDGAR** (latest filings and submissions) | Live filings stream and per-company filing history: `FEED`; earnings release dates: `SURP`, `ERN` | ✅ `filings.json` (every ~10 min, 14 days) and `edgar/<T>.json` (`er`, `fl`) |
 | **SEC EDGAR** (form N-PORT) | Index members and weights from the quarterly holdings of ETFs that track them (IVV, QQQ, FEZ, DAX): `MEMB`; S&P 500 members by sector from the 11 Select Sector SPDRs (`sectors.json`): `SCRN` | ✅ `members.json`, daily check. Holdings are public about 60 days after each quarter |
 | **OpenFIGI** | ISIN → ticker and exchange for those holdings | ✅ open symbology API, no key (25 requests a minute) |
 | **Damodaran** (NYU Stern) | Country default spreads, country and equity risk premiums, tax rates: `CRP`, `WACC` input | ✅ `crp.json`, yearly dataset checked daily. The author states the data is free to use with acknowledgement ([Damodaran. 2026](https://aswathdamodaran.blogspot.com/2026/01/data-update-1-for-2026-push-and-pull-of.html)) |
