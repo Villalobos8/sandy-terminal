@@ -202,6 +202,8 @@ document.addEventListener("click", e => {
   save(s); draw();
 });
 addEventListener("storage", e => { if (e.key === KEY) draw(); });
+// Hand the lead back when this panel closes or reloads, so the next one checks at once instead of waiting 150 s
+addEventListener("pagehide", () => { try { const l = JSON.parse(localStorage.getItem(LEAD)); if (l && l.id === ME) localStorage.removeItem(LEAD); } catch (e) {} });
 $("k").dispatchEvent(new Event("change"));
 draw();
 setInterval(run, 60e3);
