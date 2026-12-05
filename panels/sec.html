@@ -34,7 +34,7 @@
   td.d { color:var(--dim); }
   .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .am { color:var(--amber); }
   .note { padding:6px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
-  .note b { color:var(--amber); font-weight:400; }
+  .note b { color:var(--amber); font-weight:400; } .note.dn { color:var(--dn); }
   .warn { padding:4px 8px; color:var(--dn); font-size:var(--fs-ui); }
   .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
   .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
@@ -64,6 +64,7 @@
 <div id="view"></div>
 <div class="src" id="src"></div>
 <div id="tip"></div>
+<script src="../assets/relay.js"></script>
 <script src="../assets/sandydata.js"></script>
 <script>
 // Sandy's SEC filings functions (build step 5), one page for all of them:
@@ -99,7 +100,7 @@ const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k));
                 set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
 // ---------- Finnhub (price only; relay keeps the key server-side) ----------
-const RELAY = "https://sandy-finnhub.fabiovillalobos2005.workers.dev/";
+const RELAY = SANDY_RELAY;
 const fhKey = () => { try { return JSON.parse(localStorage.getItem("mt-finnhub-key")) || "relay"; } catch (e) { return "relay"; } };
 async function fh(path) {
   const k = fhKey(), u = k !== "relay" ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k) : RELAY + path;
@@ -290,6 +291,11 @@ async function EV(t) {
   if (!end) return note("No balance sheet in the filings for " + esc(LB) + ".");
   const sh = C.shares(), b = k => C.at(k, end, "i");
   const cap = px && sh ? px * sh.v : null, debt = C.debt(end), mi = b("MinorityInterest"), cash = b("Cash"), sti = b("STInvestments"), lease = b("OpLeaseLiab");
+  // A line the company reported until recently but not at this date (e.g. a new XBRL tag the data job doesn't read yet)
+  // is not a zero: name it, and mark EV and net debt as incomplete instead of quietly leaving it out.
+  const lapsed = k => { if (b(k) != null) return null; const s = C.series(k, "i").filter(([e]) => e < end), l = s[s.length - 1];
+    return l && new Date(end) - new Date(l[0]) < 400 * 864e5 ? l : null; };
+  const gaps = [["Non-controlling interest", lapsed("MinorityInterest")], ["Cash and equivalents", lapsed("Cash")], ["Short-term investments", lapsed("STInvestments")]].filter(g => g[1]);
   const ev = ok(cap) ? cap + (debt || 0) + (mi || 0) - (cash || 0) - (sti || 0) : null;
   // Trailing twelve months from the last four quarters (Q4 derived from the 10-K when needed)
   const ttm = k => { const s = C.series(k, "q").slice(-4); return s.length === 4 && new Date(s[3][0]) - new Date(s[0][0]) < 300 * 864e5 ? s.reduce((a, [, v]) => a + v, 0) : null; };
@@ -299,22 +305,26 @@ async function EV(t) {
   const cfo = C.at("CFO", lastFY, "y"), capex = C.at("Capex", lastFY, "y"), fcf = ok(cfo) && ok(capex) ? cfo - capex : null;
   const comp = [["Market value of equity", cap, "Price × " + (sh ? sh.src + " " + big(sh.v) + " (" + sh.end + ")" : "shares"), 1],
     ["+ Total debt", debt, "Short-term borrowings, current and long-term debt, " + end, 1], ["+ Non-controlling interest", mi, end, 1],
-    ["− Cash and equivalents", cash, end, -1], ["− Short-term investments", sti, end, -1]];
+    ["− Cash and equivalents", cash, end, -1], ["− Short-term investments", sti, end, -1]]
+    .map(c => { const g = gaps.find(x => c[0].endsWith(x[0])); return g ? [c[0], c[1], "NOT IN THE " + end + " FILING · last reported " + big(g[1][1]) + " on " + g[1][0], c[3], true] : c; });
   const mx = Math.max(...comp.map(c => Math.abs(c[1] || 0)), 1);
-  let h = '<div class="tiles"><div class="tile hero"><i>ENTERPRISE VALUE (#171)</i><b>' + big(ev) + "</b></div>" +
+  const inc = gaps.length ? '<span class="dn"> · INCOMPLETE</span>' : "";
+  let h = '<div class="tiles"><div class="tile hero"><i>ENTERPRISE VALUE (#171)' + inc + '</i><b>' + big(ev) + "</b></div>" +
     '<div class="tile"><i>EV / REVENUE TTM</i><b>' + (ok(div(ev, rev)) ? num(div(ev, rev), 2) + "×" : "—") + "</b></div>" +
     '<div class="tile"><i>EV / EBITDA TTM</i><b>' + (ok(div(ev, ebitda)) ? num(div(ev, ebitda), 1) + "×" : "—") + "</b></div>" +
     '<div class="tile"><i>EV / EBIT TTM</i><b>' + (ok(div(ev, ebit)) ? num(div(ev, ebit), 1) + "×" : "—") + "</b></div>" +
     '<div class="tile"><i>EV / FCF FY</i><b>' + (ok(div(ev, fcf)) ? num(div(ev, fcf), 1) + "×" : "—") + "</b></div>" +
-    '<div class="tile"><i>NET DEBT</i><b>' + big(ok(debt) ? debt - (cash || 0) - (sti || 0) : null) + "</b></div></div>";
-  h += '<table><tr><th class="l">COMPONENT</th><th>USD</th><th>% OF EV</th><th class="l"></th><th class="l">AS OF</th></tr>' + comp.map(([l, v, d, s]) =>
-    '<tr><td class="l">' + l + "</td><td>" + big(v) + "</td><td>" + pc(div(v, ev) * s, 1) + '</td><td class="l"><div class="hb"><span class="v" style="left:0;width:' + (Math.abs(v || 0) / mx * 100) +
-    "%;background:" + (s > 0 ? "var(--amber)" : "#5c5c5c") + '"></span></div></td><td class="l dim">' + esc(d) + "</td></tr>").join("") +
+    '<div class="tile"><i>NET DEBT' + inc + '</i><b>' + big(ok(debt) ? debt - (cash || 0) - (sti || 0) : null) + "</b></div></div>";
+  if (gaps.length) h += '<div class="note dn">' + gaps.map(g => esc(g[0])).join(" and ") + " not found in the latest filing although reported before: EV and net debt above leave " +
+    (gaps.length > 1 ? "them" : "it") + " out, so treat them as incomplete. The company has probably changed the XBRL tag it uses.</div>";
+  h += '<table><tr><th class="l">COMPONENT</th><th>USD</th><th>% OF EV</th><th class="l"></th><th class="l">AS OF</th></tr>' + comp.map(([l, v, d, s, miss]) =>
+    '<tr><td class="l">' + l + "</td><td>" + big(v) + "</td><td>" + (miss ? "—" : pc(div(v, ev) * s, 1)) + '</td><td class="l"><div class="hb"><span class="v" style="left:0;width:' + (Math.abs(v || 0) / mx * 100) +
+    "%;background:" + (s > 0 ? "var(--amber)" : "#5c5c5c") + '"></span></div></td><td class="l ' + (miss ? "dn" : "dim") + '">' + esc(d) + "</td></tr>").join("") +
     '<tr class="tot"><td class="l">= Enterprise value</td><td>' + big(ev) + "</td><td>100%</td><td></td><td></td></tr></table>";
   // Cross-check with Finnhub's own figure (reliability rule 4)
   const fe = m && m.metric && ok(m.metric.enterpriseValue) ? m.metric.enterpriseValue * 1e6 : null, gap = div(ev, fe);
-  h += '<div class="grp">CROSS-CHECK</div><table><tr><td class="l">Finnhub enterprise value</td><td>' + big(fe) + '</td><td class="l ' + (ok(gap) && Math.abs(gap - 1) > 0.1 ? "dn" : "dim") + '">' +
-    (ok(gap) ? (Math.abs(gap - 1) > 0.1 ? "differs by " + pc(gap - 1, 0) + ": check the share count and debt lines" : "within 10% of Sandy's figure") : "not available") + "</td></tr>" +
+  h += '<div class="grp">CROSS-CHECK</div><table><tr><td class="l">Finnhub enterprise value</td><td>' + big(fe) + '</td><td class="l ' + (ok(gap) && Math.abs(gap - 1) > 0.05 ? "dn" : "dim") + '">' +
+    (ok(gap) ? (Math.abs(gap - 1) > 0.05 ? "differs by " + pc(gap - 1, 0) + ": Finnhub's figure uses the previous close; also check the share count, debt and cash lines" : "within 5% of Sandy's figure") : "not available") + "</td></tr>" +
     '<tr><td class="l">Operating lease liabilities (not in EV above)</td><td>' + big(lease) + '</td><td class="l dim">add them for a lease-adjusted EV (IFRS 16 style)</td></tr>' +
     '<tr><td class="l">Price (Finnhub, delayed)</td><td>' + (px ? num(px) : "—") + '</td><td class="l dim">' + (q && q.t ? new Date(q.t * 1000).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "") + "</td></tr></table>";
   h += '<div class="note">EV = market value of equity + debt + non-controlling interest − cash and short-term investments. TTM = last four quarters' +

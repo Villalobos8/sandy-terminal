@@ -330,7 +330,8 @@ LINES = [
     ("Buybacks", "d", ["PaymentsForRepurchaseOfCommonStock"]),
     ("DPS", "d", ["CommonStockDividendsPerShareDeclared", "CommonStockDividendsPerShareCashPaid"]),
     ("Cash", "i", ["CashAndCashEquivalentsAtCarryingValue", "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "Cash"]),
-    ("STInvestments", "i", ["ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"]),
+    ("STInvestments", "i", ["ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
+                           "DebtSecuritiesCurrent"]),   # NVIDIA switched to DebtSecuritiesCurrent in FY2027
     ("Receivables", "i", ["AccountsReceivableNetCurrent", "ReceivablesNetCurrent"]),
     ("Inventory", "i", ["InventoryNet"]),
     ("CurrentAssets", "i", ["AssetsCurrent"]),
@@ -481,7 +482,8 @@ def earnings_releases(cik):
     return out[:12]
 
 
-EDGAR_V = 2   # file format version: a change re-fetches every company (2: split-adjusted per-share lines, fiscal years only, er)
+EDGAR_V = 3   # file format version: a change re-fetches every company (2: split-adjusted per-share lines, fiscal years only, er;
+              # 3: DebtSecuritiesCurrent counted as short-term investments)
 CIKS = None   # SEC ticker → CIK list, fetched once per run (not published)
 
 
