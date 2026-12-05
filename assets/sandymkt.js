@@ -65,6 +65,11 @@
   function pastContracts(t, gte, lte) {
     return pages("paper/v2/options/contracts?underlying_symbols=" + sym(t) + "&status=inactive&limit=10000&expiration_date_gte=" + gte + "&expiration_date_lte=" + lte, "option_contracts", 24 * 3600e3);
   }
+  // Contracts of one underlying in an expiry window and strike range, active or inactive (expired): IV history (sandyvol.js)
+  function contractsRange(t, status, gte, lte, kLo, kHi) {
+    return pages("paper/v2/options/contracts?underlying_symbols=" + sym(t) + "&status=" + status + "&limit=10000&expiration_date_gte=" + gte + "&expiration_date_lte=" + lte +
+      "&strike_price_gte=" + kLo.toFixed(2) + "&strike_price_lte=" + kHi.toFixed(2), "option_contracts", status === "inactive" ? 7 * 864e5 : 6 * 3600e3);
+  }
   // Daily bars of up to 100 option contracts (OCC symbols) → { SYMBOL: [{ d, c, v }…] }. Needs the relay route v1beta1/options/bars.
   async function optionBars(symbols, start, end) {
     const d = await pages("data/v1beta1/options/bars?symbols=" + symbols.map(encodeURIComponent).join(",") + "&timeframe=1Day&limit=10000&start=" + start + "&end=" + end, "bars", 24 * 3600e3);
@@ -146,6 +151,6 @@
   const yearFrac = (exp, now = Date.now()) => { const d = new Date(exp + "T21:00:00Z"); if (nyDST(d)) d.setUTCHours(20);
     return Math.max(1, (d - now) / 864e5) / 365; };
 
-  root.SandyMkt = { SOURCE, NotSetUp, occ, history, expirations, chain, quote, pastContracts, optionBars, logRet, mean, sd, cov, align, weekly, ols, bsPrice, iv, ivOf, mid, atmIV, yearFrac };
+  root.SandyMkt = { SOURCE, NotSetUp, occ, history, expirations, chain, quote, pastContracts, contractsRange, optionBars, logRet, mean, sd, cov, align, weekly, ols, bsPrice, iv, ivOf, mid, atmIV, yearFrac };
   if (typeof module !== "undefined") module.exports = root.SandyMkt;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -294,6 +294,22 @@ const PRESETS = {
       { id: "news", title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [8, 38, 4, 14] }
     ]; } },
 
+  // RISK: the fifth level of the top-down chain, trade and risk. The book's net Greeks and beta-weighted delta (BOOK),
+  // alerts (ALRT), IV rank of the tab's security (IVR), the option scenarios that feed BOOK (OSA), chain and volatility.
+  RISK: { label: "RISK", lead: "NASDAQ:NVDA", noTop: true, lv: 1, panels: L => {
+    const x = L && L.s ? { s: L.s, lb: L.lb || L.tk } : { s: "NASDAQ:NVDA", lb: "NVDA US" };
+    const fp = (code, d) => Object.assign(fnPanel(["BOOK", "ALRT", "OSA"].includes(code) ? "fn|" + code : ["fn", code, x.s, x.lb].join("|")), { d });
+    return [
+      fp("BOOK", [0, 0, 8, 20]),
+      fp("ALRT", [8, 0, 4, 20]),
+      fp("IVR",  [0, 20, 6, 18]),
+      fp("OSA",  [6, 20, 6, 18]),
+      fp("OMON", [0, 38, 7, 20]),
+      fp("HVG",  [7, 38, 5, 20]),
+      { id: "watch", title: "WATCHLIST · PORTFOLIO", src: BASE + "panels/watchlist.html", d: [0, 58, 4, 14] },
+      { id: "chart", title: "CHART <" + x.lb + ">", src: chart(x.s), d: [4, 58, 8, 14] }
+    ]; } },
+
   FX: { label: "FX", lead: "FX_IDC:EURUSD", tech: "FX:EURUSD", side: ["CAPITALCOM:DXY", "DXY"],
     groups: [
       { name: "MAJORS", syms: [["FX_IDC:EURUSD", "EUR/USD"], ["FX_IDC:GBPUSD", "GBP/USD"], ["FX_IDC:USDJPY", "USD/JPY"], ["FX_IDC:USDCHF", "USD/CHF"],
@@ -1004,6 +1020,9 @@ const FN_PANELS = {
   TVM:  () => calc("TVM", null, "TIME VALUE OF MONEY", [5, 14]),
   PORT: () => calc("PORT", null, "PORTFOLIO RISK AND RETURN", [7, 20]),
   OSA:  () => calc("OSA", null, "OPTION SCENARIOS", [8, 18]),
+  IVR:  x => ({ title: "IVR <" + x.lb + "> · IV RANK AND PERCENTILE", src: BASE + "panels/ivr.html#s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [6, 16] }),
+  BOOK: () => ({ title: "BOOK · PORTFOLIO NET GREEKS", src: BASE + "panels/book.html", s: [8, 18] }),
+  ALRT: () => ({ title: "ALRT · ALERTS", src: BASE + "panels/alerts.html", s: [5, 16] }),
   MRR:  () => ({ title: "MRR · US MOVERS",                   src: W("hotlists", { exchange: "US", dateRange: "1D", showChart: true, showSymbolLogo: true, showFloatingTooltip: false, largeChartUrl: "" }), s: [4, 14] })
 };
 function fnPanel(id) {

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Alerts</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile.hero b { color:var(--amber); font-weight:700; } .tile small { color:var(--dim); font-size:var(--fs-ui); }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 7px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .amb { color:var(--amber); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg text { font-family:var(--font); }
+  .form { display:flex; flex-wrap:wrap; gap:6px; align-items:center; padding:5px 8px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); }
+  input, select, button { background:#000; color:var(--txt); border:1px solid var(--line); font-family:var(--font); font-size:var(--fs-ui); padding:2px 5px; letter-spacing:var(--ls); }
+  input:focus, select:focus { outline:1px solid var(--amber); }
+  button { cursor:pointer; color:var(--amber); } button:hover { background:var(--amber); color:#000; }
+  td button { padding:0 5px; }
+  tr.hit td { background:#2a1a00; } .flash { animation:fl 1s 4; } @keyframes fl { 50% { background:var(--amber); color:#000; } }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">ALRT</span>
+  <span class="dim">ALERTS · PRICE · MOVE · IV RANK · EARNINGS</span>
+  <span id="status"></span>
+</header>
+<div class="form">
+  <input id="t" placeholder="TICKER" size="8" autocomplete="off">
+  <select id="k">
+    <option value="PX>">PRICE ABOVE $</option>
+    <option value="PX<">PRICE BELOW $</option>
+    <option value="MOVE">DAY MOVE BEYOND ±%</option>
+    <option value="IVR>">IV RANK AT OR ABOVE</option>
+    <option value="IVR<">IV RANK AT OR BELOW</option>
+    <option value="IV>">30-DAY IV ABOVE %</option>
+    <option value="ERN">EARNINGS WITHIN DAYS</option>
+  </select>
+  <input id="v" placeholder="VALUE" size="7" inputmode="decimal" autocomplete="off">
+  <button id="add">+ ADD</button>
+  <span style="margin-left:auto"></span>
+  <button id="perm"></button>
+</div>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandyfund.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script src="../assets/sandyvol.js"></script>
+<script>
+// ALRT: alerts on US stocks and ETFs, checked in this browser every minute while Sandy is open (no server: closing every
+// Sandy tab stops them). A triggered alert fires once (desktop notification if allowed, a beep, the row turns amber)
+// and waits to be re-armed. Kept in localStorage "mt-alerts-v1": { list: [{ id, t, k, v, on, hit, now }], log: [{ at, msg }] }.
+// Several ALRT panels open: one leads (localStorage "mt-alerts-lead", renewed every check), the others only display.
+const $ = id => document.getElementById(id);
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const iso = d => d.toISOString().slice(0, 10);
+const hm = t => new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+const KEY = "mt-alerts-v1", LEAD = "mt-alerts-lead", ME = Math.random().toString(36).slice(2);
+const load = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && Array.isArray(s.list) ? s : { list: [], log: [] }; } catch (e) { return { list: [], log: [] }; } };
+const save = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (e) { $("status").textContent = "NOT SAVED: BROWSER STORAGE IS OFF"; return false; } };
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+const H = new URLSearchParams(location.hash.slice(1)), S0 = H.get("s");
+if (S0 && /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA):/.test(S0)) $("t").value = S0.split(":")[1].replace(/_/g, ".");
+
+const KINDS = {
+  "PX>":  { lab: v => "PRICE ≥ $" + num(v), unit: "$" },
+  "PX<":  { lab: v => "PRICE ≤ $" + num(v), unit: "$" },
+  "MOVE": { lab: v => "DAY MOVE ≥ ±" + num(v, 1) + "%", unit: "%" },
+  "IVR>": { lab: v => "IV RANK ≥ " + num(v, 0), unit: "" },
+  "IVR<": { lab: v => "IV RANK ≤ " + num(v, 0), unit: "" },
+  "IV>":  { lab: v => "30D IV ≥ " + num(v, 1) + "%", unit: "%" },
+  "ERN":  { lab: v => "EARNINGS WITHIN " + num(v, 0) + " DAYS", unit: "d" }
+};
+// Current value for one alert, and whether it is met
+async function check(a) {
+  if (a.k === "PX>" || a.k === "PX<" || a.k === "MOVE") {
+    const q = await SandyMkt.quote(a.t); if (!q || !ok(q.px)) return null;
+    if (a.k === "MOVE") return { now: (q.pct >= 0 ? "+" : "") + num(q.pct, 2) + "%", met: ok(q.pct) && Math.abs(q.pct) >= a.v, msg: a.t + " is " + (q.pct >= 0 ? "up " : "down ") + num(Math.abs(q.pct), 2) + "% today ($" + num(q.px) + ")" };
+    return { now: "$" + num(q.px), met: a.k === "PX>" ? q.px >= a.v : q.px <= a.v, msg: a.t + " at $" + num(q.px) + (a.k === "PX>" ? " (above " : " (below ") + "$" + num(a.v) + ")" };
+  }
+  if (a.k === "IV>") { const v = await SandyVol.now(a.t); if (!v) return null; return { now: num(v.iv * 100, 1) + "%", met: v.iv * 100 >= a.v, msg: a.t + " 30-day IV " + num(v.iv * 100, 1) + "%" }; }
+  if (a.k === "IVR>" || a.k === "IVR<") {
+    const r = await SandyVol.rank(a.t); if (!ok(r.rank)) return { now: "no rank", met: false };
+    return { now: num(r.rank, 0) + " (IV " + num(r.iv * 100, 1) + "%)", met: a.k === "IVR>" ? r.rank >= a.v : r.rank <= a.v, msg: a.t + " IV rank " + num(r.rank, 0) + ", IV " + num(r.iv * 100, 1) + "%" };
+  }
+  if (a.k === "ERN") {
+    const today = iso(new Date()), d = await SandyFund.raw("calendar/earnings?symbol=" + a.t + "&from=" + today + "&to=" + iso(new Date(Date.now() + 90 * 864e5)), 6);
+    const n = ((d && d.earningsCalendar) || []).filter(r => r.date >= today).sort((x, y) => x.date < y.date ? -1 : 1)[0];
+    if (!n) return { now: "none in 90d", met: false };
+    const days = Math.round((new Date(n.date + "T12:00:00Z") - new Date(today + "T12:00:00Z")) / 864e5);
+    return { now: n.date + " (" + days + "d)", met: days <= a.v, msg: a.t + " reports " + n.date + " " + (n.hour || "").toUpperCase() + ", in " + days + " days" };
+  }
+  return null;
+}
+
+function beep() { try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain();
+  o.frequency.value = 880; g.gain.value = .06; o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .25); } catch (e) {} }
+function notify(a, msg) {
+  try { if ("Notification" in window && Notification.permission === "granted") new Notification("Sandy alert · " + a.t, { body: msg, tag: "sandy-" + a.id }); } catch (e) {}
+  beep();
+}
+const leading = () => { try { const l = JSON.parse(localStorage.getItem(LEAD)); if (l && l.id !== ME && Date.now() - l.at < 150e3) return false; localStorage.setItem(LEAD, JSON.stringify({ id: ME, at: Date.now() })); return true; } catch (e) { return true; } };
+
+let RUNNING = false, LASTRUN = null, FLASH = new Set();
+async function run() {
+  if (RUNNING) return; RUNNING = true;
+  try {
+    const lead = leading(), s = load();
+    if (lead && s.list.length) {
+      $("status").textContent = "CHECKING…";
+      for (const a of s.list) {
+        let r = null; try { r = await check(a); } catch (e) { r = { now: e instanceof SandyMkt.NotSetUp ? "relay not set up" : "error", met: false }; }
+        // re-read before writing: another panel may have changed the list meanwhile
+        const cur = load(), x = cur.list.find(y => y.id === a.id); if (!x) continue;
+        x.now = r ? r.now : "no data"; x.at = Date.now();
+        if (r && r.met && x.on) { x.on = false; x.hit = Date.now(); cur.log.unshift({ at: x.hit, msg: r.msg || x.t }); cur.log = cur.log.slice(0, 40); FLASH.add(x.id); notify(x, r.msg || ""); }
+        save(cur);
+      }
+    }
+    LASTRUN = Date.now();
+    $("status").textContent = (lead ? "CHECKED " : "WATCHING (ANOTHER PANEL CHECKS) ") + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  } finally { RUNNING = false; draw(); }
+}
+
+function draw() {
+  const s = load();
+  let h = "";
+  if (!s.list.length) h += '<div class="note">No alerts yet. Type a ticker, pick a condition, give a value and press <b>+ ADD</b>. Examples: NVDA · PRICE BELOW $ · 120, or TSLA · IV RANK AT OR ABOVE · 80.</div>';
+  else {
+    h += '<table><tr><th class="l">TICKER</th><th class="l">CONDITION</th><th>NOW</th><th class="l">STATUS</th><th></th></tr>';
+    s.list.forEach(a => h += '<tr class="' + (a.hit && !a.on ? "hit" : "") + (FLASH.has(a.id) ? " flash" : "") + '"><td class="l"><a href="#" class="amb" data-run="' + esc(a.t) + '">' + esc(a.t) + '</a></td><td class="l">' + esc(KINDS[a.k].lab(a.v)) +
+      "</td><td" + (a.at ? ' data-tip="checked ' + esc(hm(a.at)) + '"' : "") + ">" + esc(a.now || "…") + '</td><td class="l">' + (a.on ? '<span class="up">ARMED</span>' : a.hit ? '<span class="amb">TRIGGERED ' + esc(hm(a.hit)) + "</span>" : '<span class="dim">OFF</span>') +
+      '</td><td><button data-arm="' + a.id + '">' + (a.on ? "PAUSE" : "RE-ARM") + '</button> <button data-del="' + a.id + '" data-tip="Delete">×</button></td></tr>');
+    h += "</table>";
+  }
+  if (s.log.length) h += '<div class="grp">TRIGGERED</div><table>' + s.log.slice(0, 15).map(l => '<tr><td class="l dim" style="width:1%">' + esc(hm(l.at)) + '</td><td class="l">' + esc(l.msg) + "</td></tr>").join("") + "</table>";
+  h += '<div class="note"><b>Runs only while Sandy is open in this browser</b> (any screen with this panel): checked every minute, then each alert fires once and waits to be re-armed. Prices are IEX trades (US hours); IV rank uses the IVR history (first check of a ticker takes a few seconds). Alerts are kept in this browser only.</div>';
+  $("view").innerHTML = h;
+  FLASH.clear();
+  perm();
+  $("src").innerHTML = "Prices and options: " + A(SandyMkt.SOURCE.url, "Alpaca") + " · earnings dates: " + A(SandyFund.SOURCE.url, "Finnhub") + " (through Sandy's relay).";
+}
+function perm() {
+  const b = $("perm");
+  if (!("Notification" in window)) { b.textContent = "NO DESKTOP NOTIFICATIONS IN THIS BROWSER"; b.disabled = true; return; }
+  b.textContent = Notification.permission === "granted" ? "DESKTOP NOTIFICATIONS ON" : Notification.permission === "denied" ? "NOTIFICATIONS BLOCKED (BROWSER SETTINGS)" : "ENABLE DESKTOP NOTIFICATIONS";
+  b.disabled = Notification.permission !== "default";
+}
+$("perm").onclick = () => { try { Notification.requestPermission().then(perm); } catch (e) {} };
+function add() {
+  const t = $("t").value.trim().toUpperCase().replace(/^.*:/, "").replace(/_/g, "."), k = $("k").value, v = parseFloat($("v").value.replace(/[$,%\s]/g, ""));
+  if (!/^[A-Z][A-Z0-9.\-]{0,9}$/.test(t)) { $("status").textContent = "TYPE A US TICKER, E.G. NVDA"; $("t").focus(); return; }
+  if (!ok(v) || v < 0) { $("status").textContent = "TYPE A VALUE"; $("v").focus(); return; }
+  const s = load(); s.list.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t, k, v, on: true, hit: null, now: null });
+  if (save(s)) { $("v").value = ""; draw(); try { localStorage.removeItem(LEAD); } catch (e) {} run(); }
+}
+$("add").onclick = add;
+$("v").addEventListener("keydown", e => { if (e.key === "Enter") add(); });
+$("k").addEventListener("change", () => $("v").placeholder = { "PX>": "PRICE $", "PX<": "PRICE $", MOVE: "% e.g. 5", "IVR>": "0-100", "IVR<": "0-100", "IV>": "% e.g. 40", ERN: "DAYS e.g. 7" }[$("k").value]);
+document.addEventListener("click", e => {
+  const r = e.target.closest("[data-run]"); if (r) { e.preventDefault(); runInTerminal(r.dataset.run + " US EQUITY"); return; }
+  const a = e.target.closest("[data-arm]"), d = e.target.closest("[data-del]");
+  if (!a && !d) return;
+  const s = load(), i = s.list.findIndex(x => x.id === (a || d).dataset[a ? "arm" : "del"]); if (i < 0) return;
+  if (d) s.list.splice(i, 1); else { s.list[i].on = !s.list[i].on; if (s.list[i].on) s.list[i].hit = null; }
+  save(s); draw();
+});
+addEventListener("storage", e => { if (e.key === KEY) draw(); });
+$("k").dispatchEvent(new Event("change"));
+draw();
+setInterval(run, 60e3);
+run();
+</script>
+</body>
+</html>

@@ -84,6 +84,10 @@
     { c: "HVG",    n: "Historical vs implied volatility", g: "OPTIONS", st: "live", sec: true },
     { c: "IVS",    n: "Implied volatility surface (strike/spot × expiry, 3D and heatmap)", g: "OPTIONS", st: "live", sec: true },
     { c: "OSA",    n: "Option scenario analysis (positions, Greeks, P&L grid)", g: "OPTIONS", st: "live" },
+    // Trade and risk
+    { c: "IVR",    n: "IV rank and IV percentile: 30-day implied volatility against its last year, vs realised", g: "TRADE · RISK", st: "live", sec: true },
+    { c: "BOOK",   n: "Portfolio net Greeks: holdings and option lines priced live, beta-weighted delta, IV rank", g: "TRADE · RISK", st: "live" },
+    { c: "ALRT",   n: "Alerts: price, day move, IV rank, IV, earnings date (runs while Sandy is open)", g: "TRADE · RISK", st: "live" },
     // Needs paid data
     { c: "PEBD",   n: "P/E bands",                           g: "PAID DATA", st: "paid" },
     { c: "EEG",    n: "Estimate revisions over time",        g: "PAID DATA", st: "paid" },

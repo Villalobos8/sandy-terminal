@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>IV rank and percentile</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile.hero b { color:var(--amber); font-weight:700; } .tile small { color:var(--dim); font-size:var(--fs-ui); }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 7px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .amb { color:var(--amber); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg text { font-family:var(--font); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">IVR</span>
+  <span id="name"></span>
+  <span class="dim">IV RANK · IV PERCENTILE · IMPLIED vs REALISED</span>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script src="../assets/sandyvol.js"></script>
+<script>
+// IVR: where the tab's security's 30-day implied volatility sits in its own last year.
+//   IV now = ATM IV of the listed expiry nearest 30 days (live chain). History: assets/sandyvol.js.
+//   IV rank = (now − 1y low) / (1y high − 1y low). IV percentile = share of the year's days with a lower IV.
+//   ivr.html#s=NASDAQ:AAPL&lb=AAPL US
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const S = H.get("s") || "NASDAQ:AAPL", LB = H.get("lb") || S.split(":").pop();
+const [EX, TK0] = S.split(":");
+const T = /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(EX) ? TK0.replace(/_/g, ".") : null;
+$("name").textContent = LB;
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 1) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const vp = v => ok(v) ? num(v * 100) + "%" : "—";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+// Words for a rank: how options are priced against this stock's own year
+const read = r => !ok(r) ? "" : r >= 80 ? "RICH: options near the top of their year (sellers' side)" : r >= 50 ? "ABOVE MIDDLE of the year's range" :
+  r >= 20 ? "BELOW MIDDLE of the year's range" : "CHEAP: options near the bottom of their year (buyers' side)";
+const cls = r => !ok(r) ? "" : r >= 80 ? "dn" : r <= 20 ? "up" : "amb";
+let last = null;
+
+async function load() {
+  if (!T) { $("view").innerHTML = '<div class="note">IVR covers US-listed stocks and ETFs with listed options. Type one in the command line, e.g. <b>AAPL US EQUITY</b>.</div>'; return; }
+  $("status").textContent = "LOADING…";
+  if (!last) $("view").innerHTML = '<div class="note">Rebuilding a year of 30-day implied volatility from historical option prices. The first load of a ticker takes 10 to 30 seconds; it is then kept 12 hours in this browser.</div>';
+  try { last = await SandyVol.rank(T); draw(); }
+  catch (e) { $("status").textContent = e instanceof SandyMkt.NotSetUp ? "RELAY NOT SET UP" : e.message; $("view").innerHTML = '<div class="note">' + esc(e.message) + "</div>"; }
+}
+
+function draw() {
+  const r = last, hist = r.hist || [], hv = hist.length ? hist[hist.length - 1].hv : null;
+  const avg = hist.length ? hist.slice(-252).reduce((s, x) => s + x.iv, 0) / Math.min(252, hist.length) : null;
+  let h = '<div class="tiles">' +
+    '<div class="tile hero" data-tip="' + esc(r.now ? "ATM implied volatility, expiry " + r.now.exp + " (" + r.now.dte + " days), spot $" + num(r.now.px, 2) : "latest point of the history (live chain unavailable)") + '"><i>IV 30D NOW</i><b>' + vp(r.iv) + "</b></div>" +
+    '<div class="tile" data-tip="(IV now − 1-year low) / (1-year high − 1-year low)"><i>IV RANK</i><b class="' + cls(r.rank) + '">' + num(r.rank, 0) + "</b> <small>/ 100</small></div>" +
+    '<div class="tile" data-tip="Share of the last year\'s days when IV was lower than now"><i>IV PERCENTILE</i><b class="' + cls(r.pct) + '">' + num(r.pct, 0) + "%</b></div>" +
+    '<div class="tile"><i>1Y RANGE</i><b>' + vp(r.lo) + " – " + vp(r.hi) + "</b></div>" +
+    '<div class="tile"><i>1Y AVERAGE IV</i><b>' + vp(avg) + "</b></div>" +
+    '<div class="tile" data-tip="20-day realised volatility of the stock, annualised"><i>HV 20D</i><b>' + vp(hv) + "</b></div>" +
+    '<div class="tile" data-tip="Implied minus realised: positive = options price more movement than the stock has shown lately"><i>IV − HV</i><b class="' + (ok(r.iv) && ok(hv) ? (r.iv > hv ? "amb" : "up") : "") + '">' + (ok(r.iv) && ok(hv) ? (r.iv > hv ? "+" : "−") + num(Math.abs(r.iv - hv) * 100) + " pts" : "—") + "</b></div></div>";
+  if (ok(r.rank)) h += '<div class="note"><b>' + esc(read(r.rank)) + "</b> · " + r.n + " days of history</div>";
+  else h += '<div class="note">Not enough history for a rank (' + r.n + " days). " + (r.n ? "" : "Historical option prices may be missing for this ticker.") + "</div>";
+  if (hist.length > 5) h += chart(hist.slice(-252), r);
+  h += '<div class="note">Each day: the monthly expiry nearest 30 days out, the strike nearest the close, call and put closing prices turned into implied volatility (Black-Scholes-Merton, 4% rate). Days where the call and put disagree by more than 15 vol points are dropped. Option history starts February 2024. The rank uses the last 252 trading days.</div>';
+  $("view").innerHTML = h;
+  $("status").textContent = "UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  $("src").innerHTML = "Option and stock prices: " + A(SandyMkt.SOURCE.url, "Alpaca") + " (historical option bars, indicative live chain, IEX stock bars) through Sandy's relay. IV now refreshes every 15 minutes, history every 12 hours.";
+}
+
+function chart(rows, r) {
+  const W = Math.max(320, $("view").clientWidth - 8), Hh = 170, L = 38, R = 10, Tp = 10, B = 18;
+  const vals = rows.flatMap(x => [x.iv, x.hv]).filter(ok), mx = Math.max(...vals, r.iv || 0) * 1.08, mn = Math.max(0, Math.min(...vals) * .9);
+  const X = i => L + i * (W - L - R) / Math.max(1, rows.length - 1), Y = v => Tp + (mx - v) / (mx - mn) * (Hh - Tp - B);
+  const path = k => rows.map((x, i) => ok(x[k]) ? [X(i), Y(x[k])] : null).reduce((s, p, i, a) => p ? s + (a[i - 1] ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1) : s, "");
+  let s = '<div class="grp">LAST YEAR · <span style="color:#ff9f1c">IV 30D</span> · <span style="color:#8a8a8a">HV 20D</span> · dashed = 1y high and low</div><svg width="' + W + '" height="' + Hh + '">';
+  const step = mx - mn > .6 ? .2 : mx - mn > .25 ? .1 : .05;
+  for (let v = Math.ceil(mn / step) * step; v <= mx; v += step) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#1a1a1a"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" fill="#8a8a8a" font-size="9" text-anchor="end">' + Math.round(v * 100) + "%</text>";
+  [r.lo, r.hi].forEach(v => { if (ok(v)) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#ff9f1c" stroke-opacity=".45" stroke-dasharray="3 3"/>'; });
+  let lastM = "";
+  rows.forEach((x, i) => { const m = x.d.slice(0, 7); if (m !== lastM) { lastM = m; if (i) s += '<text x="' + X(i) + '" y="' + (Hh - 5) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + x.d.slice(2, 7) + "</text>"; } });
+  s += '<path d="' + path("hv") + '" fill="none" stroke="#8a8a8a" stroke-width="1"/><path d="' + path("iv") + '" fill="none" stroke="#ff9f1c" stroke-width="1.5"/>';
+  if (ok(r.iv)) s += '<circle cx="' + (W - R) + '" cy="' + Y(r.iv) + '" r="3.5" fill="#ff9f1c" stroke="#000"/>';
+  // hover strips
+  const bw = (W - L - R) / rows.length;
+  rows.forEach((x, i) => s += '<rect x="' + (X(i) - bw / 2) + '" y="0" width="' + bw + '" height="' + Hh + '" fill="transparent" data-tip="<b>' + x.d + "</b><br>IV " + vp(x.iv) + "<br>HV " + vp(x.hv) + '"/>');
+  return s + "</svg>";
+}
+addEventListener("resize", () => { if (last) draw(); });
+setInterval(() => { if (!document.hidden) load(); }, 15 * 60e3);
+load();
+</script>
+</body>
+</html>

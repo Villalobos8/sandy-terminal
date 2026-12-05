@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Book: net Greeks</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile.hero b { color:var(--amber); font-weight:700; } .tile small { color:var(--dim); font-size:var(--fs-ui); }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { position:sticky; top:0; z-index:1; background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls);
+    text-align:right; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 7px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .amb { color:var(--amber); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; }
+  .src a { color:var(--dim); } .src a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; white-space:nowrap; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg text { font-family:var(--font); }
+  tr.u td { color:var(--txt); background:#0c0c0c; border-top:1px solid var(--line); }
+  tr.u td.l b { color:var(--amber); font-weight:400; cursor:pointer; } tr.u td.l b:hover { text-decoration:underline; }
+  tr.ln td { color:var(--dim); } tr.tot td { color:var(--amber); border-top:1px solid var(--amber); background:#0c0c0c; }
+  .tile b.up { color:var(--up); } .tile b.dn { color:var(--dn); }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">BOOK</span>
+  <span class="dim">PORTFOLIO · NET GREEKS · BETA-WEIGHTED DELTA</span>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script src="../assets/relay.js"></script>
+<script src="../assets/sandyfund.js"></script>
+<script src="../assets/sandymkt.js"></script>
+<script src="../assets/sandyvol.js"></script>
+<script>
+// BOOK: everything Sandy knows you hold, priced live and summed per underlying.
+//   Stocks: WATCHLIST · PORTFOLIO holdings (mt-watch-v1: { port: [{ s, q, c }] }) and OSA stock lines.
+//   Options: OSA lines (mt-osa-v1: { pos: [{ s, lb, cp, k, exp, qty, m, q, vol }] }), each repriced from the live chain:
+//   its own contract's implied volatility (the line's VOL % only when the chain has no price), live spot.
+//   Greeks: Black-Scholes-Merton, 4% rate. Δ $ = delta × spot × shares; Γ $/1% = change of Δ $ for a 1% move;
+//   vega $ per vol point; θ $ per calendar day. Beta-weighted delta = Δ $ × beta to the S&P 500 (Finnhub), shown in
+//   SPY dollars and SPY shares. SPY ±2% = Σ (Δ $ × β × m + ½ × Γ × (β × m × spot)²), a first-order estimate.
+const $ = id => document.getElementById(id);
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 0) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const sg = (n, d = 0) => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" : "") + '">' + (n < 0 ? "−" : n > 0 ? "+" : "") + num(Math.abs(n), d) + "</span>" : "—";
+const mo = (n, d = 0) => ok(n) ? (n < 0 ? "−" : "") + num(Math.abs(n), d) : "—";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const ls = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } } };
+const iso = d => d.toISOString().slice(0, 10);
+const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+document.addEventListener("click", e => { const b = e.target.closest("[data-run]"); if (b) runInTerminal(b.dataset.run); });
+
+const R = 0.04, US = /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/;
+// "NASDAQ:BRK_B" or "brk.b" → "BRK.B"; non-US listings → null (no US price or options)
+const tkOf = s => { s = String(s || "").trim(); if (!s) return null; const i = s.indexOf(":"); if (i < 0) return s.toUpperCase().replace(/_/g, "."); return US.test(s.slice(0, i).toUpperCase()) ? s.slice(i + 1).toUpperCase().replace(/_/g, ".") : null; };
+const N = x => { const t = 1 / (1 + .2316419 * Math.abs(x)), d = .3989423 * Math.exp(-x * x / 2), p = d * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+const npdf = x => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI);
+function bsm(cp, S, K, T, r, q, v) {
+  if (!(S > 0) || !(K > 0) || !(v > 0) || !(T > 0)) return null;
+  const sT = Math.sqrt(T), d1 = (Math.log(S / K) + (r - q + v * v / 2) * T) / (v * sT), d2 = d1 - v * sT, dq = Math.exp(-q * T), dr = Math.exp(-r * T), n1 = npdf(d1);
+  const gamma = dq * n1 / (S * v * sT), vega = S * dq * n1 * sT, th0 = -S * dq * n1 * v / (2 * sT);
+  return cp === "C" ? { price: S * dq * N(d1) - K * dr * N(d2), delta: dq * N(d1), gamma, vega, theta: th0 - r * K * dr * N(d2) + q * S * dq * N(d1) }
+    : { price: K * dr * N(-d2) - S * dq * N(-d1), delta: -dq * N(-d1), gamma, vega, theta: th0 + r * K * dr * N(-d2) - q * S * dq * N(-d1) };
+}
+
+// Positions from both stores, grouped by underlying
+function positions() {
+  const W = ls.get("mt-watch-v1", {}), O = ls.get("mt-osa-v1", {}), g = {}, other = [];
+  const put = (t, x) => (g[t] = g[t] || { t, lines: [] }).lines.push(x);
+  (W.port || []).forEach(h => { const t = tkOf(h.s); if (t && +h.q) put(t, { kind: "S", src: "WATCH", qty: +h.q, cost: +h.c || null }); else if (+h.q) other.push(h); });
+  (O.pos || []).forEach(p => {
+    const t = tkOf(p.s); if (!t || !+p.qty) return;
+    if (p.cp === "S") put(t, { kind: "S", src: "OSA", qty: +p.qty, cost: null });
+    else put(t, { kind: p.cp, src: "OSA", qty: +p.qty, m: +p.m || 100, k: +p.k, exp: p.exp, q: (+p.q || 0) / 100, vol: (+p.vol || 0) / 100 });
+  });
+  return { groups: Object.values(g), other };
+}
+
+const MKT = {}, RANKS = {};
+async function underlying(t) {
+  const [q, m, v] = await Promise.all([SandyMkt.quote(t).catch(() => null), t === "SPY" ? Promise.resolve({ beta: 1 }) : SandyFund.metrics(t).catch(() => null), SandyVol.now(t).catch(() => null)]);
+  return MKT[t] = { px: q && q.px, pct: q && q.pct, beta: m && ok(m.beta) ? m.beta : null, iv: v && v.iv };
+}
+// The option line's own contract on the live chain → implied volatility from its mid (or last)
+async function lineIV(t, p, S) {
+  try {
+    const exps = await SandyMkt.expirations(t); if (!exps.includes(p.exp)) return null;
+    const rows = await SandyMkt.chain(t, p.exp), o = rows.find(x => x.cp === p.kind && Math.abs(x.k - p.k) < 1e-6); if (!o) return null;
+    const v = SandyMkt.ivOf(o, S, SandyMkt.yearFrac(p.exp), R, p.q); return ok(v) ? { v, mid: SandyMkt.mid(o) } : null;
+  } catch (e) { return null; }
+}
+
+let SPY = null, BUSY = false;
+async function load() {
+  if (BUSY) return; BUSY = true;
+  const { groups, other } = positions();
+  if (!groups.length && !other.length) { BUSY = false; $("status").textContent = "";
+    $("view").innerHTML = '<div class="note">Nothing held yet. BOOK reads two places in this browser:<br>· stock holdings from <b>WATCH</b> › EDIT (symbol, quantity, average cost)<br>· option and stock lines from <b>OSA</b> (option scenarios), e.g. type <b>OSA</b> and add NVDA calls.<br>Both are kept in this browser only.</div>';
+    src(); return; }
+  $("status").textContent = "PRICING…";
+  groups.forEach(g => { g.u = MKT[g.t] || {}; g.sc = () => null; });
+  if (!LAST) draw(groups, other, true);
+  try {
+    const sp = await underlying("SPY"); SPY = sp.px;
+    await Promise.all(groups.map(g => underlying(g.t)));
+    const today = iso(new Date());
+    for (const g of groups) {
+      const u = MKT[g.t], S = u.px; g.u = u;
+      await Promise.all(g.lines.map(async p => {
+        p.ok = false;
+        if (!ok(S)) return;
+        if (p.kind === "S") { Object.assign(p, { ok: true, val: S * p.qty, d: p.qty, dd: S * p.qty, g: 0, vg: 0, th: 0, pnl: ok(p.cost) ? (S - p.cost) * p.qty : null }); return; }
+        if (!p.exp || p.exp < today) { p.expired = true; return; }
+        const live = await lineIV(g.t, p, S), v = live ? live.v : p.vol, T = SandyMkt.yearFrac(p.exp), b = bsm(p.kind, S, p.k, T, R, p.q, v);
+        if (!b) return;
+        const n = p.qty * p.m;
+        Object.assign(p, { ok: true, iv: v, ivLive: !!live, px: b.price, val: b.price * n, d: b.delta * n, dd: b.delta * S * n, g: b.gamma * S * S / 100 * n, gRaw: b.gamma * n, vg: b.vega / 100 * n, th: b.theta / 365 * n });
+      }));
+      const L = g.lines.filter(p => p.ok), sum = k => L.reduce((s, p) => s + (ok(p[k]) ? p[k] : 0), 0);
+      g.val = sum("val"); g.d = sum("d"); g.dd = sum("dd"); g.g = sum("g"); g.gRaw = sum("gRaw"); g.vg = sum("vg"); g.th = sum("th");
+      g.pnl = L.some(p => ok(p.pnl)) ? sum("pnl") : null;
+      g.bd = ok(u.beta) ? g.dd * u.beta : null;
+      // SPY move m → this underlying moves β·m: P&L ≈ Δ$·β·m + ½·Γ·(β·m·S)²
+      g.sc = m => ok(u.beta) ? g.dd * u.beta * m + .5 * g.gRaw * (u.beta * m * S) ** 2 : null;
+    }
+    draw(groups, other);
+    BUSY = false;
+    ranks(groups);
+  } catch (e) { BUSY = false; $("status").textContent = e instanceof SandyMkt.NotSetUp ? "RELAY NOT SET UP" : e.message; }
+}
+// IV rank per underlying, one at a time after the first draw (each needs a year of option history, cached 12 hours)
+async function ranks(groups) {
+  for (const g of groups) {
+    if (RANKS[g.t] && Date.now() - RANKS[g.t].at < 15 * 60e3) continue;
+    try { const r = await SandyVol.rank(g.t); RANKS[g.t] = { at: Date.now(), r: r.rank, p: r.pct }; } catch (e) { RANKS[g.t] = { at: Date.now(), r: null }; }
+    const c = document.querySelector('[data-ivr="' + g.t + '"]'); if (c) c.innerHTML = ivrCell(g.t);
+  }
+}
+const ivrCell = t => { const x = RANKS[t]; if (!x) return '<span class="dim">…</span>'; return ok(x.r) ? '<span class="' + (x.r >= 80 ? "dn" : x.r <= 20 ? "up" : "amb") + '" data-tip="IV rank ' + num(x.r) + ", IV percentile " + num(x.p) + '%">' + num(x.r) + "</span>" : "—"; };
+
+let LAST = null;
+function draw(groups, other, pending) {
+  LAST = [groups, other];
+  const all = groups.filter(g => g.lines.some(p => p.ok)), tot = k => all.reduce((s, g) => s + (ok(g[k]) ? g[k] : 0), 0);
+  const noBeta = all.filter(g => !ok(g.bd)).map(g => g.t), bd = tot("bd"), sc = m => all.reduce((s, g) => s + (ok(g.sc(m)) ? g.sc(m) : 0), 0);
+  const pnl = all.some(g => ok(g.pnl)) ? tot("pnl") : null;
+  const tile = (lab, val, t, cls) => '<div class="tile' + (cls || "") + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + "><i>" + lab + "</i><b>" + val + "</b></div>";
+  let h = '<div class="tiles">' +
+    tile("MARKET VALUE $", mo(tot("val")), "Stocks at the live price plus options at their model value (negative = net short premium)", " hero") +
+    tile("UNREALISED P&amp;L $", sg(pnl), "Stock holdings against the average cost entered in WATCH (OSA lines have no cost)") +
+    tile("NET DELTA $", sg(tot("dd")), "Dollar exposure to a move in each underlying, summed") +
+    tile("β-WEIGHTED DELTA", sg(bd) + (ok(SPY) ? " <small>≈ " + mo(bd / SPY) + " SPY sh</small>" : ""), "Each underlying's delta $ × its beta to the S&P 500: the book as one SPY position" + (noBeta.length ? ". No beta for " + noBeta.join(", ") : "")) +
+    tile("GAMMA $ / 1%", sg(tot("g")), "How much the delta $ changes when every underlying moves up 1%") +
+    tile("VEGA $ / VOL PT", sg(tot("vg")), "Value change when every implied volatility rises 1 point") +
+    tile("THETA $ / DAY", sg(tot("th")), "Value lost (or earned) per calendar day, nothing else moving") +
+    tile("IF SPY −2% / +2%", sg(sc(-.02)) + " / " + sg(sc(.02)), "Δ and Γ estimate through each beta; ignores vol changes and correlation breaks") + "</div>";
+  h += '<table><tr><th class="l">UNDERLYING</th><th class="l">LINE</th><th>QTY</th><th>SPOT</th><th>DAY %</th><th data-tip="Implied volatility used (live contract, or OSA VOL % in grey)">IV</th>' +
+    '<th data-tip="IV rank: where the 30-day IV sits in its year (0-100)">IVR</th><th>VALUE $</th><th>P&amp;L $</th><th>Δ SH</th><th>Δ $</th><th>β</th><th>β·Δ $</th><th>Γ $/1%</th><th>VEGA $</th><th>θ $/DAY</th></tr>';
+  groups.forEach(g => {
+    const u = g.u || {};
+    h += '<tr class="u"><td class="l"><b data-run="' + esc(g.t) + ' US EQUITY">' + esc(g.t) + '</b></td><td class="l dim">' + g.lines.length + " line" + (g.lines.length > 1 ? "s" : "") + "</td><td></td><td>" + num(u.px, 2) + "</td><td>" + sg(u.pct, 2) +
+      '</td><td class="dim">' + (ok(u.iv) ? num(u.iv * 100, 1) : "—") + '</td><td data-ivr="' + esc(g.t) + '">' + ivrCell(g.t) + "</td><td>" + mo(g.val) + "</td><td>" + sg(g.pnl) + "</td><td>" + mo(g.d) + "</td><td>" + sg(g.dd) +
+      "</td><td>" + num(u.beta, 2) + "</td><td>" + sg(g.bd) + "</td><td>" + sg(g.g) + "</td><td>" + sg(g.vg) + "</td><td>" + sg(g.th) + "</td></tr>";
+    g.lines.forEach(p => {
+      const lab = p.kind === "S" ? "STOCK · " + p.src + (ok(p.cost) ? " @ " + num(p.cost, 2) : "") : num(p.k, p.k % 1 ? 2 : 0) + " " + (p.kind === "C" ? "CALL" : "PUT") + " " + esc(p.exp);
+      h += '<tr class="ln"><td></td><td class="l">' + lab + (p.expired ? ' <span class="amb">EXPIRED</span>' : !p.ok && !pending ? ' <span class="amb">NO PRICE</span>' : "") + "</td><td>" + num(p.qty, p.qty % 1 ? 2 : 0) + (p.kind === "S" ? "" : " ×" + p.m) +
+        "</td><td>" + (p.kind !== "S" && ok(p.px) ? '<span data-tip="model price per share">' + num(p.px, 2) + "</span>" : "") + "</td><td></td><td" + (p.ivLive ? "" : ' class="dim"') + ">" + (ok(p.iv) ? num(p.iv * 100, 1) : "") +
+        "</td><td></td><td>" + mo(p.val) + "</td><td>" + sg(p.pnl) + "</td><td>" + mo(p.d) + "</td><td>" + mo(p.dd) + "</td><td></td><td></td><td>" + (p.kind === "S" ? "" : mo(p.g)) + "</td><td>" + (p.kind === "S" ? "" : mo(p.vg)) + "</td><td>" + (p.kind === "S" ? "" : mo(p.th)) + "</td></tr>";
+    });
+  });
+  h += '<tr class="tot"><td class="l">TOTAL</td><td class="l">' + groups.reduce((s, g) => s + g.lines.length, 0) + " lines</td><td></td><td></td><td></td><td></td><td></td><td>" + mo(tot("val")) + "</td><td>" + sg(pnl) + "</td><td></td><td>" + sg(tot("dd")) +
+    "</td><td></td><td>" + sg(bd) + "</td><td>" + sg(tot("g")) + "</td><td>" + sg(tot("vg")) + "</td><td>" + sg(tot("th")) + "</td></tr></table>";
+  if (other.length) h += '<div class="note">Not priced here (not US-listed): ' + other.map(o => esc(o.s) + " × " + num(+o.q, 2)).join(", ") + ".</div>";
+  h += '<div class="note">Holdings come from <b>WATCH</b> › EDIT and option lines from <b>OSA</b>; change them there and BOOK follows. Options are repriced with their own contract\'s live implied volatility (grey IV = the chain had no price, OSA\'s VOL % is used). Greeks: Black-Scholes-Merton, 4% rate, dividend yield from OSA. Click an underlying to load it in the tab.</div>';
+  $("view").innerHTML = h;
+  $("status").textContent = pending ? "PRICING…" : "UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + " · USD";
+  src();
+}
+function src() {
+  $("src").innerHTML = "Prices: " + A(SandyMkt.SOURCE.url, "Alpaca") + " (IEX trades, indicative option chain, 15-minute delayed). Beta: " + A(SandyFund.SOURCE.url, "Finnhub") + ". Refreshes every minute while the panel is visible.";
+}
+addEventListener("storage", e => { if (e.key === "mt-watch-v1" || e.key === "mt-osa-v1") load(); });
+setInterval(() => { if (!document.hidden) load(); }, 60e3);
+load();
+</script>
+</body>
+</html>
