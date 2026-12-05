@@ -254,8 +254,95 @@ async function HVG(t) {
 }
 
 // =====================================================================================================
-// IVS: implied volatility surface (moneyness K/S × expiry) from the out-of-the-money side of each listed chain
+// IVS: implied volatility surface, forward moneyness (K/F) × expiry
+// Method (audited 5 Dec 2026, see docs/FUNCTIONS.md):
+//  · Forward per expiry from put-call parity at the strikes where call and put mids are closest, F = K + e^(rT)(C − P)
+//    (the method of Cboe's VIX white paper); falls back to S·e^((r−q)T) when no strike has two-sided quotes on both sides.
+//    The surface therefore does not depend on the delayed IEX spot print.
+//  · IV solved by us from each mid with Black-76 on that forward (same as BSM with S·e^(−qT) = F·e^(−rT)); the feed's own IV
+//    is only used as a cross-check. Out-of-the-money side only: puts below F, calls at or above (little early-exercise premium).
+//  · Quote filters: open interest ≥ threshold, two-sided quote, mid ≥ 0.05, spread ≤ 60% of mid, quote no more than
+//    30 minutes older than the newest quote in the set, solvable IV ≤ 400%; then isolated spikes are removed worst first
+//    (a point more than max(5 pts, 20%) away from the line through its two neighbours).
+//  · Grid: linear in IV between listed strikes, never extrapolated. Checks: calendar (total variance σ²T must not fall
+//    with maturity at fixed K/F, 2% tolerance) and butterfly (undiscounted call price must be convex in K, within
+//    half a vol point of vega on the three legs).
 // =====================================================================================================
+const Ncdf = x => { const t = 1 / (1 + .2316419 * Math.abs(x)), d = .3989423 * Math.exp(-x * x / 2);
+  const p = d * t * (.3193815 + t * (-.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+// Undiscounted Black call as a share of the forward, at moneyness m = K/F
+const callF = (m, v, T) => { const s = v * Math.sqrt(T), d1 = (-Math.log(m) + s * s / 2) / s; return Ncdf(d1) - m * Ncdf(d1 - s); };
+// Its vega per unit of vol, also as a share of the forward
+const vegaF = (m, v, T) => { const s = v * Math.sqrt(T), d1 = (-Math.log(m) + s * s / 2) / s; return Math.exp(-d1 * d1 / 2) / Math.sqrt(2 * Math.PI) * Math.sqrt(T); };
+// Forward from put-call parity: median over the (up to) three strikes where |C − P| is smallest
+function parityForward(rows, T, r) {
+  const by = {}; rows.forEach(o => { if (o.bid > 0 && o.ask >= o.bid) (by[o.k] = by[o.k] || {})[o.cp] = (o.bid + o.ask) / 2; });
+  const c = Object.entries(by).filter(([, x]) => x.C != null && x.P != null).map(([k, x]) => [+k, x.C - x.P]).sort((a, b) => Math.abs(a[1]) - Math.abs(b[1])).slice(0, 3);
+  if (!c.length) return null;
+  const f = c.map(([k, d]) => k + Math.exp(r * T) * d).sort((a, b) => a - b);
+  return f[Math.floor(f.length / 2)];
+}
+function ivsSurface(chains, exps, spot, opt) {
+  const { minOI, span, now } = opt, stepM = span <= 0.2 ? 0.025 : 0.05, ms = [];
+  for (let m = 1 - span; m <= 1 + span + 1e-9; m += stepM) ms.push(+m.toFixed(3));
+  const newest = Math.max(0, ...chains.flat().map(o => o.qt || 0));
+  const drop = { oi: 0, quote: 0, stale: 0, iv: 0, spike: 0 }, feedGap = [];
+  let used = 0, fallback = 0;
+  const rows = exps.map((e, i) => {
+    const T = M.yearFrac(e, now), r = rAt(T), rows0 = chains[i] || [];
+    let F = parityForward(rows0, T, r), how = "PARITY";
+    if (!F || !(F > 0) || Math.abs(F / spot - 1) > .25 + T * .1) { F = spot * Math.exp((r - QDIV) * T); how = "CARRY"; fallback++; }
+    const disc = F * Math.exp(-r * T);   // Black-76 through the BSM solver: S·e^(−qT) replaced by F·e^(−rT), q = 0
+    let pts = [];
+    rows0.forEach(o => {
+      if ((o.k < F ? "P" : "C") !== o.cp) return;
+      const m = o.k / F; if (m < 1 - span - .05 || m > 1 + span + .05) return;
+      if (o.oi < minOI) return drop.oi++;
+      const mid = (o.bid + o.ask) / 2;
+      if (!(o.bid > 0) || o.ask < o.bid || mid < .05 || o.ask - o.bid > .6 * mid) return drop.quote++;
+      if (newest && o.qt && newest - o.qt > 30 * 60e3) return drop.stale++;
+      const v = M.iv(o.cp, mid, disc, o.k, T, r, 0);
+      if (!v || v > 4) return drop.iv++;
+      if (o.iv) feedGap.push(Math.abs(o.iv - v));
+      pts.push([m, v, o]);
+    });
+    pts.sort((a, b) => a[0] - b[0]);
+    // Spike removal: repeatedly drop the single worst point if it sits more than max(5 pts, 20%) off the line through its
+    // two neighbours (worst first, so a spike's neighbours are not removed with it)
+    for (let guard = 0; pts.length > 3 && guard < 50; guard++) {
+      let worst = -1, wd = 0;
+      for (let j = 1; j < pts.length - 1; j++) {
+        const [a, va] = pts[j - 1], [b, vb] = pts[j + 1], line = va + (vb - va) * (pts[j][0] - a) / ((b - a) || 1), d = Math.abs(pts[j][1] - line);
+        if (d > Math.max(.05, .2 * line) && d > wd) { wd = d; worst = j; }
+      }
+      if (worst < 0) break;
+      pts.splice(worst, 1); drop.spike++;
+    }
+    used += pts.length;
+    const iv = ms.map(m => {
+      if (pts.length < 2 || m < pts[0][0] - 1e-9 || m > pts[pts.length - 1][0] + 1e-9) return null;
+      const j = pts.findIndex(p => p[0] >= m - 1e-9); if (j <= 0) return pts[0][1];
+      const [a, va] = pts[j - 1], [b, vb] = pts[j]; return va + (vb - va) * (m - a) / ((b - a) || 1);
+    });
+    const jA = ms.findIndex(m => Math.abs(m - 1) < 1e-6);
+    return { exp: e, T, days: Math.round(T * 365), F, how, iv, atm: jA >= 0 ? iv[jA] : null, n: pts.length, flag: ms.map(() => "") };
+  }).filter(r => r.iv.filter(v => v != null).length >= 3);
+  // No-arbitrage checks on the grid
+  let cal = 0, fly = 0;
+  ms.forEach((m, j) => { let prev = null;
+    rows.forEach(r => { const v = r.iv[j]; if (v == null) return; const w = v * v * r.T;
+      if (prev != null && w < prev * .98) { r.flag[j] += "C"; cal++; } prev = prev == null ? w : Math.max(prev, w); }); });
+  rows.forEach(r => { for (let j = 1; j < ms.length - 1; j++) {
+    const [a, b, c] = [r.iv[j - 1], r.iv[j], r.iv[j + 1]]; if (a == null || b == null || c == null) continue;
+    // Tolerance: the price change of a half-point vol move on the three legs (about half a typical bid-ask in vol terms),
+    // so quote noise on flat long-dated wings is not reported as arbitrage
+    const tol = .005 * (vegaF(ms[j - 1], a, r.T) + 2 * vegaF(ms[j], b, r.T) + vegaF(ms[j + 1], c, r.T));
+    if (callF(ms[j - 1], a, r.T) - 2 * callF(ms[j], b, r.T) + callF(ms[j + 1], c, r.T) < -tol) { r.flag[j] += "B"; fly++; } } });
+  const all = rows.flatMap(r => r.iv).filter(v => v != null);
+  feedGap.sort((a, b) => a - b);
+  return { ms, rows, used, drop, fallback, cal, fly, newest, lo: Math.min(...all), hi: Math.max(...all),
+    feedGap: feedGap.length ? feedGap[Math.floor(feedGap.length / 2)] : null };
+}
 async function IVS(t) {
   const [exps, q] = await Promise.all([M.expirations(t), M.quote(t)]);
   const live = exps.filter(e => M.yearFrac(e) * 365 >= 3);
@@ -264,78 +351,63 @@ async function IVS(t) {
   if (!spot) return note("No price for " + esc(LB) + " right now.");
   // Up to 14 expiries: the nearest 8, then an even spread over the rest of the curve
   const far = live.slice(8), step = far.length > 6 ? far.length / 6 : 1;
-  const use = live.slice(0, 8).concat(far.length > 6 ? [...Array(6)].map((_, i) => far[Math.min(far.length - 1, Math.round(i * step + step - 1))]) : far);
+  const use = [...new Set(live.slice(0, 8).concat(far.length > 6 ? [...Array(6)].map((_, i) => far[Math.min(far.length - 1, Math.round(i * step + step - 1))]) : far))];
   setStatus("LOADING " + use.length + " EXPIRIES");
-  const chains = await Promise.all(use.map(e => M.chain(t, e).catch(() => [])));
+  let failed = 0;
+  const chains = await Promise.all(use.map(e => M.chain(t, e).catch(() => { failed++; return []; })));
   setStatus("");
-  let minOI = store.get("mt-ivs-oi", 10), span = store.get("mt-ivs-span", 0.3), mode = store.get("mt-ivs-view", "3D"), axis = store.get("mt-ivs-axis", "M");
+  let minOI = store.get("mt-ivs-minoi", 100), span = store.get("mt-ivs-span", 0.3), mode = store.get("mt-ivs-view", "3D"), axis = store.get("mt-ivs-axis", "M");
   let yaw = -0.6, pitch = 0.5;
   $("tools").innerHTML = '<button data-v="3D">3D</button><button data-v="MAP">HEATMAP</button>' +
     '<select id="oi">' + [0, 10, 100, 500].map(n => '<option value="' + n + '">OPEN INT. ≥ ' + n + "</option>").join("") + "</select>" +
-    '<select id="span">' + [0.2, 0.3, 0.4].map(n => '<option value="' + n + '">K/S ±' + n * 100 + "%</option>").join("") + "</select>" +
-    '<button data-a="M">K/S</button><button data-a="K">STRIKE</button>';
+    '<select id="span">' + [0.2, 0.3, 0.4].map(n => '<option value="' + n + '">K/F ±' + n * 100 + "%</option>").join("") + "</select>" +
+    '<button data-a="M">K/F</button><button data-a="K">STRIKE</button>';
   $("oi").value = String(minOI); $("span").value = String(span);
-  $("oi").onchange = () => { minOI = +$("oi").value; store.set("mt-ivs-oi", minOI); build(); };
+  $("oi").onchange = () => { minOI = +$("oi").value; store.set("mt-ivs-minoi", minOI); build(); };
   $("span").onchange = () => { span = +$("span").value; store.set("mt-ivs-span", span); build(); };
   $("tools").querySelectorAll("[data-v]").forEach(b => b.onclick = () => { mode = b.dataset.v; store.set("mt-ivs-view", mode); build(); });
   $("tools").querySelectorAll("[data-a]").forEach(b => b.onclick = () => { axis = b.dataset.a; store.set("mt-ivs-axis", axis); build(); });
 
-  let G = null;   // { ms, rows: [{ exp, days, iv: [..] }], used, dropped, lo, hi }
-  function grid() {
-    const stepM = span <= 0.2 ? 0.025 : 0.05, ms = [];
-    for (let m = 1 - span; m <= 1 + span + 1e-9; m += stepM) ms.push(+m.toFixed(3));
-    let used = 0, dropped = 0;
-    const rows = use.map((e, i) => {
-      const T = M.yearFrac(e), r = rAt(T), F = spot * Math.exp((r - QDIV) * T), pts = [];
-      // Out-of-the-money side only: puts below the forward, calls above (the liquid side, and no early-exercise premium to speak of)
-      chains[i].forEach(o => {
-        if ((o.k < F ? "P" : "C") !== o.cp || o.k < spot * (1 - span - .05) || o.k > spot * (1 + span + .05)) return;
-        const v = M.ivOf(o, spot, T, r, QDIV);
-        if (o.oi < minOI || !(o.bid > 0) || !v || v > 4) { dropped++; return; }
-        used++; pts.push([o.k / spot, v, o]);
-      });
-      pts.sort((a, b) => a[0] - b[0]);
-      // Linear interpolation inside the quoted range only (no extrapolation past the last listed strike)
-      const iv = ms.map(m => {
-        if (pts.length < 2 || m < pts[0][0] || m > pts[pts.length - 1][0]) return null;
-        const j = pts.findIndex(p => p[0] >= m); if (j === 0) return pts[0][1];
-        const [a, va] = pts[j - 1], [b, vb] = pts[j]; return va + (vb - va) * (m - a) / ((b - a) || 1);
-      });
-      return { exp: e, days: Math.round(T * 365), iv, atm: M.atmIV(chains[i], spot, T, r, QDIV), n: pts.length };
-    }).filter(r => r.iv.filter(v => v != null).length >= 3);
-    const all = rows.flatMap(r => r.iv).filter(v => v != null);
-    return { ms, rows, used, dropped, lo: Math.min(...all), hi: Math.max(...all) };
-  }
-  const xl = m => axis === "K" ? num(spot * m, spot * m < 100 ? 1 : 0) : num(m * 100, 0) + "%";
-  // Colour scale: low IV blue-green, middle amber, high red
+  let G = null;
+  // Axis labels: K/F, or the strike on the nearest expiry's forward (each row's own strike is in the tooltips)
+  const xl = m => axis === "K" ? num(G.rows[0].F * m, G.rows[0].F * m < 100 ? 1 : 0) : num(m * 100, 0) + "%";
   const col = (v, a = 1) => {
     const u = Math.max(0, Math.min(1, (v - G.lo) / ((G.hi - G.lo) || 1))), stops = [[27, 79, 114], [62, 197, 156], [255, 159, 28], [255, 77, 77]];
     const s = u * 3, i = Math.min(2, Math.floor(s)), f = s - i, c = stops[i].map((x, k) => Math.round(x + (stops[i + 1][k] - x) * f));
     return "rgba(" + c.join(",") + "," + a + ")";
   };
+  const FLAG = { C: "calendar check: total variance below an earlier expiry", B: "butterfly check: call price not convex in strike" };
 
   function build() {
     $("tools").querySelectorAll("[data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === mode));
     $("tools").querySelectorAll("[data-a]").forEach(b => b.classList.toggle("on", b.dataset.a === axis));
-    G = grid();
-    if (G.rows.length < 2) return note("Not enough liquid strikes for a surface on " + esc(LB) + " with open interest ≥ " + minOI + ". Lower the open-interest filter or widen K/S.");
+    G = ivsSurface(chains, use, spot, { minOI, span });
+    if (G.rows.length < 2) return note("Not enough liquid strikes for a surface on " + esc(LB) + " with open interest ≥ " + minOI + ". Lower the open-interest filter or widen K/F.");
     const front = G.rows[0], m30 = G.rows.find(r => r.days >= 25) || front, back = G.rows[G.rows.length - 1];
     const at = (r, m) => { const j = G.ms.findIndex(x => Math.abs(x - m) < 1e-6); return j >= 0 ? r.iv[j] : null; };
     const skew = at(m30, 0.9) != null && at(m30, 1.1) != null ? at(m30, 0.9) - at(m30, 1.1) : null;
-    let h = '<div class="tiles"><div class="tile hero"><i>' + esc(LB) + " SPOT</i><b>" + num(spot) + (q && ok(q.pct) ? ' <span class="' + (q.pct >= 0 ? "up" : "dn") + '">' + num(q.pct, 2) + "%</span>" : "") + "</b></div>" +
+    const dropped = Object.values(G.drop).reduce((a, b) => a + b, 0);
+    const asOf = G.newest ? new Date(G.newest).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
+    let h = '<div class="tiles"><div class="tile hero"><i>' + esc(LB) + " SPOT (IEX) · FWD " + front.days + "D</i><b>" + num(spot) + " · " + num(front.F) + "</b></div>" +
       '<div class="tile"><i>ATM IV ' + front.days + "D</i><b>" + pc(front.atm, 1) + '</b></div><div class="tile"><i>ATM IV ' + back.days + "D</i><b>" + pc(back.atm, 1) + "</b></div>" +
-      '<div class="tile"><i>TERM SLOPE</i><b class="' + (back.atm > front.atm ? "" : "am") + '">' + (front.atm && back.atm ? (back.atm >= front.atm ? "+" : "") + num((back.atm - front.atm) * 100, 1) + " pts" : "—") + "</b></div>" +
+      '<div class="tile"><i>TERM SLOPE</i><b class="' + (back.atm >= front.atm ? "" : "am") + '">' + (front.atm && back.atm ? (back.atm >= front.atm ? "+" : "") + num((back.atm - front.atm) * 100, 1) + " pts" : "—") + "</b></div>" +
       '<div class="tile"><i>SKEW 90−110% ' + m30.days + "D</i><b>" + (skew != null ? (skew >= 0 ? "+" : "") + num(skew * 100, 1) + " pts" : "—") + "</b></div>" +
-      '<div class="tile"><i>QUOTES USED · DROPPED</i><b>' + G.used + " · " + G.dropped + "</b></div></div>";
+      '<div class="tile" data-tip="' + esc("Dropped: open interest " + G.drop.oi + " · no bid, wide spread or mid under 0.05: " + G.drop.quote + " · stale quote: " + G.drop.stale + " · no IV: " + G.drop.iv + " · spikes: " + G.drop.spike) + '"><i>QUOTES USED · DROPPED</i><b>' + G.used + " · " + dropped + "</b></div>" +
+      '<div class="tile" data-tip="' + esc("Calendar: total variance falls with maturity at the same K/F. Butterfly: call price not convex in strike. Flags point to stale or bad quotes, not tradable arbitrage, on a delayed feed.") + '"><i>NO-ARB FLAGS CAL · FLY</i><b class="' + (G.cal + G.fly ? "am" : "up") + '">' + G.cal + " · " + G.fly + "</b></div>" +
+      '<div class="tile" data-tip="' + esc("Median gap between our IV and the IV the data feed attaches to the same contracts. The feed's IV is computed from its own, often stale, underlying price (puts read low and calls high when the stock has moved), so IVS does not use it.") + '"><i>FEED IV GAP (MEDIAN)</i><b>' + (G.feedGap != null ? num(G.feedGap * 100, 1) + " pts" : "—") + "</b></div>" +
+      '<div class="tile"><i>QUOTES AS OF</i><b>' + asOf + "</b></div></div>";
     if (mode === "3D") h += '<div style="position:relative"><canvas id="cv" style="display:block;width:100%;cursor:grab"></canvas></div>';
-    else h += '<table><tr><th class="l">EXPIRY</th><th>DAYS</th><th>ATM</th>' + G.ms.map(m => '<th class="c' + (Math.abs(m - 1) < 1e-6 ? " am" : "") + '">' + xl(m) + "</th>").join("") + "</tr>" +
-      G.rows.map(r => '<tr><td class="l">' + r.exp + "</td><td>" + r.days + "</td><td>" + pc(r.atm, 1) + "</td>" + r.iv.map((v, j) => v == null ? '<td class="c dim">·</td>' :
-        '<td class="c" style="background:' + col(v, .55) + ';color:#fff" data-tip="' + esc("<b>" + r.exp + " · K/S " + num(G.ms[j] * 100, 1) + "%</b><br>strike ≈ " + num(spot * G.ms[j]) + " · IV " + pc(v, 1)) + '">' + num(v * 100, 1) + "</td>").join("") + "</tr>").join("") + "</table>";
-    h += '<div class="note">Each row is one expiry; each column a strike as a share of spot (K/S). IV is solved from mid prices with Black-Scholes-Merton (' + BS73 + "), using puts below the forward and calls above it, " +
-      "then interpolated linearly between listed strikes (never past them). Quotes with open interest below " + minOI + ", no bid, or no solvable IV are dropped. Expiries are evenly spaced on the surface, not to scale in time. " +
-      "Skew = IV at 90% minus IV at 110% of spot; a positive term slope means longer options price more volatility. Drag the 3D view to turn it. <b>OMON</b> shows one expiry's chain, <b>HVG</b> compares with realised volatility.</div>";
+    else h += '<table><tr><th class="l">EXPIRY</th><th>DAYS</th><th>FORWARD</th><th>ATM</th>' + G.ms.map(m => '<th class="c' + (Math.abs(m - 1) < 1e-6 ? " am" : "") + '">' + xl(m) + "</th>").join("") + "</tr>" +
+      G.rows.map(r => '<tr><td class="l">' + r.exp + "</td><td>" + r.days + '</td><td data-tip="' + esc(r.how === "PARITY" ? "Put-call parity" : "Spot × e^((r−q)T): no strike with two-sided call and put quotes") + '">' + num(r.F) + (r.how === "PARITY" ? "" : "*") + "</td><td>" + pc(r.atm, 1) + "</td>" +
+        r.iv.map((v, j) => v == null ? '<td class="c dim">·</td>' :
+        '<td class="c" style="background:' + col(v, .55) + ";color:#fff" + (r.flag[j] ? ";box-shadow:inset 0 0 0 1px #fff" : "") + '" data-tip="' + esc("<b>" + r.exp + " · K/F " + num(G.ms[j] * 100, 1) + "%</b><br>strike ≈ " + num(r.F * G.ms[j]) + " · IV " + pc(v, 1) +
+          r.flag[j].split("").map(f => "<br>⚑ " + FLAG[f]).join("")) + '">' + num(v * 100, 1) + "</td>").join("") + "</tr>").join("") + "</table>";
+    h += '<div class="note">Rows are expiries; columns are strikes as a share of each expiry\'s forward (K/F), the forward taken from put-call parity (* = spot carried at the risk-free rate, no parity pair). ' +
+      "IV is solved from each mid with Black-76 on that forward (" + BS73 + "; " + A("https://doi.org/10.1016/0304-405X(76)90024-6", "Black. 1976") + "), out-of-the-money side only, then interpolated linearly between listed strikes, never past them. " +
+      "Kept: open interest ≥ " + minOI + ", two-sided quotes with a mid of at least 0.05 and a spread within 60% of the mid, quotes within 30 minutes of the newest; isolated spikes removed. Boxed cells fail a calendar or butterfly no-arbitrage check (hover for which). " +
+      "In 3D, expiries are spaced by the square root of time. Skew = IV at 90% minus IV at 110% of the forward. Data are 15-minute-delayed indicative quotes: a research view, not a trading feed. <b>OMON</b> shows one expiry's chain, <b>HVG</b> compares with realised volatility.</div>";
     view(h);
-    srcLine(curveNote() + " · Theory: " + BS73 + "; " + CFA("Derivatives, pricing and valuation of options"));
+    srcLine(curveNote() + (failed ? " · " + failed + " expir" + (failed === 1 ? "y" : "ies") + " failed to load" : "") + " · Theory: " + BS73 + "; " + A("https://cdn.cboe.com/api/global/us_indices/governance/VIX_Methodology.pdf", "Cboe. 2025") + " (forward); " + CFA("Derivatives, pricing and valuation of options"));
     if (mode === "3D") draw3d();
   }
 
@@ -353,7 +425,8 @@ async function IVS(t) {
       const Y2 = Y * cp + Z * sp, Z2 = Z * cp - Y * sp, sc = Math.min(Wd, Hd * 1.5) * .23, d = 4 / (4 + Z2);
       return [Wd / 2 + X * sc * d, Hd * .5 - Y2 * sc * d, Z2];
     };
-    const wx = j => -1 + 2 * j / (nx - 1), wz = i => -1 + 2 * i / Math.max(1, nz - 1), wy = v => (v - lo) / ((hi - lo) || 1);
+    const sq = G.rows.map(r => Math.sqrt(r.T)), s0 = sq[0], s1 = sq[sq.length - 1];
+    const wx = j => -1 + 2 * j / (nx - 1), wz = i => -1 + 2 * (sq[i] - s0) / ((s1 - s0) || 1), wy = v => (v - lo) / ((hi - lo) || 1);
     // Floor box and axes
     g.strokeStyle = "#333"; g.lineWidth = 1;
     const line = (a, b) => { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke(); };
@@ -366,7 +439,7 @@ async function IVS(t) {
     G.ms.forEach((m, j) => { if (j % Math.ceil(nx / 7) && j !== nx - 1) return; const p = P(wx(j), 0, -1); g.fillText(xl(m), p[0], p[1] + 13); });
     G.rows.forEach((r, i) => { if (i % Math.ceil(nz / 6) && i !== nz - 1) return; const p = P(1, 0, wz(i)); g.textAlign = "left"; g.fillText(r.days + "D", p[0] + 6, p[1] + 3); });
     g.textAlign = "center"; g.fillStyle = "#ff9f1c";
-    let p = P(0, 0, -1); g.fillText(axis === "K" ? "STRIKE" : "STRIKE / SPOT", p[0], p[1] + 25);
+    let p = P(0, 0, -1); g.fillText(axis === "K" ? "STRIKE (" + G.rows[0].days + "D FWD)" : "STRIKE / FORWARD", p[0], p[1] + 25);
     p = P(1.25, 0, 0); g.fillText("EXPIRY", p[0], p[1] + 14);
     p = P(-1, 1.08, 1); g.fillText("IMPLIED VOL", p[0], p[1]);
     // Surface: quads back to front
@@ -400,7 +473,7 @@ async function IVS(t) {
     const b = cv.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
     let best = null, bd = 144; cv._pts.forEach(q => { const d = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (d < bd) { bd = d; best = q; } });
     if (!best) { tip.style.display = "none"; return; }
-    tip.innerHTML = "<b>" + best[2].exp + " · " + best[2].days + "D</b><br>K/S " + num(G.ms[best[3]] * 100, 1) + "% · strike ≈ " + num(spot * G.ms[best[3]]) + "<br>IV " + pc(best[4], 1);
+    tip.innerHTML = "<b>" + best[2].exp + " · " + best[2].days + "D</b><br>K/F " + num(G.ms[best[3]] * 100, 1) + "% · strike ≈ " + num(best[2].F * G.ms[best[3]]) + "<br>IV " + pc(best[4], 1) + (best[2].flag[best[3]] ? "<br>⚑ fails a no-arbitrage check" : "");
     tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px"; tip.style.top = (e.clientY + 14) + "px";
   });
   let rt = null; window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => mode === "3D" && G && G.rows.length > 1 && draw3d(), 150); });

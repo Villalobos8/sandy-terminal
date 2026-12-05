@@ -2,7 +2,7 @@
 //
 //   SandyMkt.history("AAPL", 760)        → [{ d, o, h, l, c, v }…] oldest first (calendar days back)
 //   SandyMkt.expirations("AAPL")         → ["2026-12-18", …]
-//   SandyMkt.chain("AAPL", "2026-12-18") → [{ sym, k, cp: "C"|"P", bid, ask, last, vol, oi, exp }…]
+//   SandyMkt.chain("AAPL", "2026-12-18") → [{ sym, k, cp: "C"|"P", bid, ask, last, vol, oi, exp, iv, qt (quote time, ms) }…]
 //   SandyMkt.quote("AAPL")               → { px, chg, pct, t }
 //
 // Source: Alpaca's market data API on a free paper-only account (open worldwide, sign-up by email): stock bars and
@@ -73,7 +73,8 @@
       const p = occ(s); if (!p) return null;
       const q = o.latestQuote || {}, tr = o.latestTrade || {}, db = o.dailyBar, pb = o.prevDailyBar;
       return { sym: s, k: p.k, cp: p.cp, exp: p.exp, bid: +q.bp || 0, ask: +q.ap || 0, last: tr.p > 0 ? +tr.p : null,
-        vol: db ? +db.v || 0 : 0, oi: oi.get(s) || 0, chg: db && pb ? db.c - pb.c : null, iv: o.impliedVolatility > 0 ? +o.impliedVolatility : null };
+        vol: db ? +db.v || 0 : 0, oi: oi.get(s) || 0, chg: db && pb ? db.c - pb.c : null, iv: o.impliedVolatility > 0 ? +o.impliedVolatility : null,
+        qt: q.t ? Date.parse(q.t) || null : null };
     }).filter(o => o && o.k > 0 && o.exp === exp).sort((a, b) => a.k - b.k || (a.cp < b.cp ? -1 : 1));
   }
   async function quote(t) {
@@ -128,7 +129,11 @@
     if (!vals.length) return null;
     return vals.reduce((s, [v, w]) => s + v * w, 0) / vals.reduce((s, [, w]) => s + w, 0);
   }
-  const yearFrac = exp => Math.max(1, (new Date(exp + "T21:00:00Z") - Date.now()) / 864e5) / 365;
+  // Years to the 16:00 New York close on expiry day (20:00 UTC in US daylight time, 21:00 otherwise), at least one day
+  const nyDST = d => { const y = d.getUTCFullYear(), s = new Date(Date.UTC(y, 2, 8)), e = new Date(Date.UTC(y, 10, 1));
+    s.setUTCDate(8 + (7 - s.getUTCDay()) % 7); e.setUTCDate(1 + (7 - e.getUTCDay()) % 7); return d >= s && d < e; };
+  const yearFrac = (exp, now = Date.now()) => { const d = new Date(exp + "T21:00:00Z"); if (nyDST(d)) d.setUTCHours(20);
+    return Math.max(1, (d - now) / 864e5) / 365; };
 
   root.SandyMkt = { SOURCE, NotSetUp, occ, history, expirations, chain, quote, logRet, mean, sd, cov, align, weekly, ols, bsPrice, iv, ivOf, mid, atmIV, yearFrac };
   if (typeof module !== "undefined") module.exports = root.SandyMkt;
