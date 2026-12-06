@@ -33,6 +33,10 @@
         if (sy && !/^[A-Z0-9.]{1,12}$/.test(sy)) throw new Error("NO US MARKET DATA FOR " + sy.toUpperCase());
         if (!/^Not allowed/.test(b)) throw new Error("NO MARKET DATA" + (sy ? " FOR " + sy : ""));
       }
+      if (r.status === 422 || r.status === 400) {      // Alpaca: a symbol it does not know (e.g. options of a name with none listed)
+        const m = /stocks\/([^/?]+)|snapshots\/([^/?]+)|underlying_symbols=([^&]+)/.exec(path);
+        throw new Error("NO MARKET DATA FOR " + (m ? decodeURIComponent(m[1] || m[2] || m[3]).toUpperCase() : "THAT SYMBOL"));
+      }
       if (r.status === 404 || r.status === 403 || r.status === 401) throw new NotSetUp("PRICE AND OPTION DATA ARE NOT SET UP YET (ALPACA KEY IN THE RELAY)");
       if (r.status === 429) throw new Error("MARKET DATA RATE LIMIT: TRY AGAIN IN A MINUTE");
       if (!r.ok) throw new Error("MARKET DATA ERROR " + r.status);
