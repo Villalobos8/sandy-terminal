@@ -546,7 +546,8 @@ async function RBT() {
     (on.p < 0.05 || off.p < 0.05 ? "The difference is statistically significant (p " + pv(Math.min(on.p, off.p)) + ")." : "The difference is <b>not</b> statistically significant (RISK-ON vs the rest p = " + pv(on.p) + ", RISK-OFF p = " + pv(off.p) + "): don't rely on it alone."));
   why.push("Best timing rule: " + best.name.toLowerCase() + ", Sharpe " + num(best.sharpe, 2) + " vs " + num(sB.sharpe, 2) + " always long, max drawdown " + pct(best.mdd, 0) + " vs " + pct(sB.mdd, 0) + ".");
   let h = '<div class="verdict"><span class="badge ' + LAB[now.lab][1] + '">' + LAB[now.lab][0] + '</span><span class="why">' + why.join("<br>") + "</span></div>" + qualityNote(qs);
-  const notPit = Object.entries(rh.series).filter(([, S]) => !S.pit).map(([k]) => k), assumedL = Object.entries(assumed).filter(([, n]) => n > 0).map(([k, n]) => k + " (" + n + ")");
+  const QUOTES = ["T10Y3M", "DFII10", "T5YIE", "DCOILWTICO"];   // market quotes FRED does not revise: only the date is assumed
+  const notPit = Object.entries(rh.series).filter(([k, S]) => !S.pit && !QUOTES.includes(k)).map(([k]) => k), assumedL = Object.entries(assumed).filter(([, n]) => n > 0).map(([k, n]) => k + " (" + n + ")");
   const missing = Object.keys(Q.REGIME_RULES).filter(k => !rh.series[k] && k !== "SPY200" && k !== "HYIEF");
   if (notPit.length || missing.length) h += '<div class="flag">' + (notPit.length ? "Revised data, not first releases, for " + esc(notPit.join(", ")) + " (publication dates assumed). " : "") + (missing.length ? "Missing from the data job: " + esc(missing.join(", ")) + "." : "") + "</div>";
   h += '<div class="grp">' + esc(T) + " BY REGIME · daily returns from " + bt.first + " to " + bt.last + "</div>" +
@@ -561,6 +562,8 @@ async function RBT() {
   h += '<div class="note"><b>Method.</b> The MACRO regime read (same nine rules as REGIME) is rebuilt for every trading day since 2016 using each FRED value only from the day it was first published (ALFRED initial releases), and ETF prices up to that close. ' +
     "A read at one close is traded at the next close, so the first return it earns is the day after next: no lookahead. " +
     (assumedL.length ? "For market quotes FRED never revises, values older than its archive are dated one business day after the quote: " + esc(assumedL.join(", ")) + ". " : "") +
+    (Object.entries(rh.series).some(([k, S]) => !S.pit && QUOTES.includes(k)) ? "Treasury-based quotes (" + esc(Object.entries(rh.series).filter(([k, S]) => !S.pit && QUOTES.includes(k)).map(([k]) => k).join(", ")) + ") have no first-release archive on FRED; they are never revised, so each is used from the business day after its date. " : "") +
+    (rh.series.DTWEXBGS && rh.series.DTWEXBGS.obs.length ? "The dollar index's first releases start " + esc(rh.series.DTWEXBGS.obs[0][0]) + ", so it counts only from then. " : "") +
     "The rules were written in 2026, after the period they are tested on, so even a clean backtest flatters them a little. Days with fewer than 6 signals available are left out.</div>";
   $("view").innerHTML = h;
   status("UPDATED " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
