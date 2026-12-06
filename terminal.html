@@ -36,7 +36,33 @@
   .tabs select option { background:var(--bg); color:var(--txt); }
   .tabs .sp { flex:1; min-width:6px; }
   .tabs #preset { max-width:150px; margin-right:4px; } .tabs #layouts { max-width:170px; }
-  .bar #add { max-width:120px; }
+  /* + PANEL: a dropdown laid out like the FL function list (filter, sticky group headers, one row per panel) */
+  .bar #add.on { background:#000; color:var(--amber); }
+  #pm { position:fixed; z-index:100; display:flex; flex-direction:column; background:var(--bg); color:var(--txt);
+    border:1px solid var(--amber); box-shadow:0 6px 24px rgba(0,0,0,.8); font-size:var(--fs-text); }
+  #pm[hidden] { display:none; }
+  #pm header { display:flex; align-items:center; gap:3px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  #pm .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; margin-right:6px; }
+  #pm header button { font:inherit; background:transparent; color:var(--dim); border:1px solid var(--line); padding:1px 6px; cursor:pointer; letter-spacing:var(--ls); }
+  #pm header button:hover { color:var(--txt); }
+  #pm header button.on { color:#000; background:var(--amber); border-color:var(--amber); }
+  #pm #pmq { font:inherit; background:#000; color:var(--amber); border:1px solid var(--line); padding:1px 6px; width:160px; letter-spacing:var(--ls); text-transform:uppercase; }
+  #pm #pmq:focus { outline:none; border-color:var(--amber); }
+  #pm #pmcount { margin-left:auto; color:var(--dim); }
+  #pm #pmx { border:0; padding:0 2px 0 6px; font-size:var(--fs-text); }
+  #pmlist { flex:1; overflow-y:auto; }
+  #pmlist::-webkit-scrollbar { width:6px; } #pmlist::-webkit-scrollbar-thumb { background:#444; }
+  #pmlist .grp { position:sticky; top:0; background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px;
+    border-bottom:1px solid var(--rule); z-index:1; }
+  #pmlist .row { display:grid; grid-template-columns:62px 1fr auto auto; gap:10px; padding:3px 8px; border-bottom:1px solid var(--rule); align-items:baseline; cursor:pointer; }
+  #pmlist .row b { color:var(--amber); font-weight:700; }
+  #pmlist .row .n { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #pmlist .row b.k { color:var(--dim); font-weight:400; font-size:9px; letter-spacing:var(--ls); }
+  #pmlist .row .sec { color:var(--dim); font-size:9px; }
+  #pmlist .row .st { font-size:9px; letter-spacing:var(--ls); border:1px solid var(--line); padding:0 4px; color:var(--dim); }
+  #pmlist .row .st.open { color:var(--up); border-color:var(--up); }
+  #pmlist .row.hi { background:var(--amber); } #pmlist .row.hi * { color:#000 !important; border-color:#000 !important; }
+  #pmlist .note { padding:8px; color:var(--dim); font-size:var(--fs-ui); }
   .bar #cmd { font:inherit; font-weight:400; background:#000; color:var(--amber); border:1px solid #000; height:16px; padding:0 6px;
     width:300px; min-width:120px; flex:0 1 300px; letter-spacing:var(--ls); text-transform:uppercase; }
   .bar #cmd::placeholder { color:#8a5a1a; } .bar #cmd:focus { outline:none; box-shadow:0 0 0 1px #fff; }
@@ -86,7 +112,7 @@
   SANDY <span style="font-weight:400">· TERMINAL</span>
   <input id="cmd" placeholder="NVDA US EQUITY GP <GO> · HELP" title="SECURITY MARKET YELLOW-KEY FUNCTION, then Enter. HELP lists every function.">
   <span id="link" title="Every panel of this tab follows this security. Click to unlink."></span>
-  <select id="add"><option value="">+ PANEL</option></select>
+  <button id="add" title="Add a panel to this tab: every panel and function, grouped like FL" aria-haspopup="true">+ PANEL ▾</button>
   <button id="undo" title="Undo the last layout change in this tab (Ctrl+Z)">UNDO</button>
   <button id="lock" title="Freeze the layout: panels can't be moved, resized or closed. Remembered after a reload.">LOCK</button>
   <button id="reset" title="Restore this tab's default layout (UNDO brings it back)">RESET</button>
@@ -100,6 +126,16 @@
   <span class="sp"></span>
   <select id="preset" title="Open a sector screen in its own tab"></select>
   <select id="layouts" title="Layouts saved in this tab (LAYOUT SAVE name)"></select>
+</div>
+<div id="pm" hidden>
+  <header>
+    <span class="brand">+ PANEL</span>
+    <input id="pmq" placeholder="FILTER" spellcheck="false" autocomplete="off">
+    <button id="pmhide" title="Hide the panels already on this tab">HIDE OPEN</button>
+    <span id="pmcount"></span>
+    <button id="pmx" title="Close (Esc)">×</button>
+  </header>
+  <div id="pmlist"></div>
 </div>
 <div id="wrap"><div class="grid-stack" id="grid"></div></div>
 
@@ -614,11 +650,130 @@ function refreshAll() {
   say("REFRESHING " + fs.length + " PANEL" + (fs.length === 1 ? "" : "S") + " IN TAB " + tab().name);
 }
 
-function refreshMenu() {
+// ---------- + PANEL menu: laid out like FL (HELP): a filter, sticky group headers, one row per panel ----------
+// Groups: this tab's own panels first, then the FL groups (MARKETS, NEWS · EVENTS, CHARTS, COMPANY…) with every
+// panel the terminal has and every function that opens one, then the mini charts. Panels already on the tab are
+// marked ON SCREEN (clicking one scrolls to it). ↑ ↓ move, Enter adds, Esc closes.
+const addBtn = document.getElementById("add"), pm = document.getElementById("pm"), pmq = document.getElementById("pmq"), pmList = document.getElementById("pmlist");
+// Panels opened by a function: the code shown is the function's (FL and TOP are aliases of HELP and N)
+let PANEL_CODE = null;   // built on first use: FN_OPEN is declared further down
+const panelCode = id => {
+  if (!PANEL_CODE) { PANEL_CODE = {}; Object.entries(FN_OPEN).forEach(([c, p]) => { if (!PANEL_CODE[p] && c !== "FL" && c !== "TOP") PANEL_CODE[p] = c; }); }
+  return PANEL_CODE[id];
+};
+// Panels with no function: where they sit and what they are
+const PANEL_INFO = {
+  hours:    { g: "NEWS · EVENTS", n: "Market hours: which exchanges are open (slim bar)" },
+  breaking: { g: "NEWS · EVENTS", n: "Breaking markets: the biggest movers (slim bar)" },
+  crawl:    { g: "NEWS · EVENTS", n: "News crawl: scrolling headlines (slim bar)" },
+  ecomap:   { g: "MARKETS",       n: "World economics map" },
+  chart:    { g: "CHARTS",        n: "Chart of the tab's security" },
+  info:     { g: "CHARTS",        n: "Symbol info: quote and key figures of the tab's security" },
+  tech:     { g: "CHARTS",        n: "Technicals of the tab's security" },
+  ctv:      { g: "MINI CHARTS",   n: "CTV watch · TTD / MGNI / PUBM / NFLX" },
+  btc:      { g: "MINI CHARTS" }, eurgbp: { g: "MINI CHARTS" }, cac: { g: "MINI CHARTS" }, dax: { g: "MINI CHARTS" }
+};
+const PM_SKIP = new Set(["FL", "TOP", "SECF", "BI"]);   // aliases, and functions that open no panel
+let pmHide = ls.get("mt-pm-hide") === true, pmRows = [], pmHi = 0;
+document.getElementById("pmhide").classList.toggle("on", pmHide);
+
+function pmItems() {
   const shown = new Set(grid.engine.nodes.map(n => n.id));
-  document.getElementById("add").innerHTML = '<option value="">+ PANEL</option>' +
-    PANELS.filter(p => !shown.has(p.id)).map(p => '<option value="' + p.id + '">' + esc(p.title) + '</option>').join("");
+  const onScreen = c => [...shown].some(id => id === "fn|" + c || String(id).indexOf("fn|" + c + "|") === 0);
+  const sec = linkedSec(), groups = new Map(), here = "THIS TAB · " + tab().name, seen = new Set();
+  const put = (g, it) => { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(it); };
+  groups.set(here, []);
+  SandyFn.FUNCTIONS.forEach(f => { if (!groups.has(f.g)) groups.set(f.g, []); });
+  const panelItem = p => {
+    const fc = typeof p.id === "string" && p.id.indexOf("fn|") === 0 ? p.id.split("|") : null;
+    const code = fc ? fc[1] : panelCode(p.id), f = code && SandyFn.BY_CODE[code], info = PANEL_INFO[p.id] || {};
+    const kind = p.bare ? "TAPE" : /mini/.test(decodeURIComponent(p.src || "")) ? "MINI" : "PANEL";
+    return { code: code || "", kind, n: (f ? f.n : info.n) || p.title || p.id, sec: fc && fc[3] ? "<" + fc[3] + ">" : "", t: p.title || "",
+      open: shown.has(p.id), run: () => showPanel(p.id) };
+  };
+  // This tab's own panels (its default layout), in layout order
+  PANELS.filter(p => p.d).forEach(p => { put(here, panelItem(p)); seen.add(p.id); });
+  // Panels on the tab that came from elsewhere (functions run from the command line, panels added before)
+  grid.engine.nodes.forEach(n => { if (!seen.has(n.id) && String(n.id).indexOf("fn|") === 0) { const p = BY_ID[n.id] || fnPanel(n.id); if (p) { put(here, panelItem(p)); seen.add(n.id); } } });
+  // Every function that opens a panel, in FL order; functions that open one of the panels above are listed there
+  SandyFn.FUNCTIONS.forEach(f => {
+    if (f.st !== "live" || f.to || PM_SKIP.has(f.c)) return;
+    const pid = FN_OPEN[f.c];
+    if (pid) { const p = BY_ID[pid]; if (p && !seen.has(pid)) { put(f.g, panelItem(p)); seen.add(pid); } return; }
+    if (!FN_PANELS[f.c]) return;
+    if (!f.sec && seen.has("fn|" + f.c)) return;
+    put(f.g, { code: f.c, n: f.n, sec: f.sec ? "<" + (sec.lb || sec.tk) + ">" : "", t: "", open: onScreen(f.c),
+      run: () => runCommand({ fn: f, sec: null, q: "" }) });
+  });
+  // The rest of the panels (no function opens them)
+  PANELS.forEach(p => { if (!seen.has(p.id)) { put((PANEL_INFO[p.id] || {}).g || "OTHER", panelItem(p)); seen.add(p.id); } });
+  return groups;
 }
+function pmDraw() {
+  const q = pmq.value.trim().toUpperCase();
+  let html = "", n = 0, on = 0;
+  pmRows = [];
+  pmItems().forEach((items, g) => {
+    const list = items.filter(it => (!pmHide || !it.open) &&
+      (!q || it.code.startsWith(q) || it.n.toUpperCase().includes(q) || it.t.toUpperCase().includes(q) || g.includes(q)));
+    if (!list.length) return;
+    html += '<div class="grp">' + esc(g) + "</div>";
+    list.forEach(it => {
+      html += '<div class="row" data-i="' + pmRows.length + '" title="' + (it.open ? "On this tab: click to go to it" : "Add to this tab") + '">' +
+        (it.code ? "<b>" + esc(it.code) + "</b>" : '<b class="k">' + it.kind + "</b>") + '<span class="n" title="' + esc(it.n) + '">' + esc(it.n) + "</span>" +
+        '<span class="sec">' + esc(it.sec) + '</span><span class="st' + (it.open ? " open" : "") + '">' + (it.open ? "ON SCREEN" : "+ ADD") + "</span></div>";
+      pmRows.push(it); n++; if (it.open) on++;
+    });
+  });
+  pmList.innerHTML = html || '<div class="note">No panel matches.</div>';
+  document.getElementById("pmcount").textContent = n + " SHOWN · " + on + " ON SCREEN";
+  pmSel(Math.min(pmHi, pmRows.length - 1), true);
+}
+function pmSel(i, quiet) {
+  pmHi = Math.max(0, i);
+  pmList.querySelectorAll(".row.hi").forEach(r => r.classList.remove("hi"));
+  const r = pmList.querySelector('.row[data-i="' + pmHi + '"]');
+  if (r) { r.classList.add("hi"); if (!quiet) r.scrollIntoView({ block: "nearest" }); }
+}
+function pmPlace() {
+  const b = addBtn.getBoundingClientRect(), w = Math.min(640, innerWidth - 8), top = b.bottom + 2;
+  pm.style.width = w + "px";
+  pm.style.left = Math.max(4, Math.min(b.left, innerWidth - w - 4)) + "px";
+  pm.style.top = top + "px";
+  pm.style.maxHeight = Math.max(160, Math.min(620, innerHeight - top - 6)) + "px";
+  pm.style.height = pm.style.maxHeight;
+}
+function pmOpen() {
+  pmq.value = ""; pmHi = 0; pmPlace(); pm.hidden = false; addBtn.classList.add("on"); pmDraw(); pmList.scrollTop = 0;
+  setTimeout(() => pmq.focus(), 0);
+}
+function pmClose() { if (pm.hidden) return; pm.hidden = true; addBtn.classList.remove("on"); }
+function pmRun(i) {
+  const it = pmRows[i]; if (!it) return;
+  pmClose(); it.run();
+}
+function refreshMenu() { if (!pm.hidden) pmDraw(); }
+addBtn.addEventListener("click", () => pm.hidden ? pmOpen() : pmClose());
+pmq.addEventListener("input", () => { pmHi = 0; pmDraw(); pmList.scrollTop = 0; });
+pmq.addEventListener("keydown", e => {
+  if (e.key === "ArrowDown") { e.preventDefault(); pmSel(Math.min(pmHi + 1, pmRows.length - 1)); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); pmSel(pmHi - 1); }
+  else if (e.key === "PageDown") { e.preventDefault(); pmSel(Math.min(pmHi + 10, pmRows.length - 1)); }
+  else if (e.key === "PageUp") { e.preventDefault(); pmSel(pmHi - 10); }
+  else if (e.key === "Enter") { e.preventDefault(); pmRun(pmHi); }
+  else if (e.key === "Escape") { e.preventDefault(); pmClose(); addBtn.focus(); }
+  e.stopPropagation();
+});
+pmList.addEventListener("mousemove", e => { const r = e.target.closest(".row"); if (r && +r.dataset.i !== pmHi) pmSel(+r.dataset.i, true); });
+pmList.addEventListener("click", e => { const r = e.target.closest(".row"); if (r) pmRun(+r.dataset.i); });
+document.getElementById("pmhide").addEventListener("click", e => {
+  pmHide = !pmHide; ls.set("mt-pm-hide", pmHide); e.currentTarget.classList.toggle("on", pmHide); pmHi = 0; pmDraw(); pmq.focus();
+});
+document.getElementById("pmx").addEventListener("click", pmClose);
+// Closes on a click anywhere else, including inside a panel (the page loses focus to the panel's frame)
+document.addEventListener("mousedown", e => { if (!pm.hidden && !pm.contains(e.target) && e.target !== addBtn) pmClose(); });
+window.addEventListener("blur", () => setTimeout(() => { if (document.activeElement && document.activeElement.tagName === "IFRAME") pmClose(); }, 0));
+window.addEventListener("resize", () => { if (!pm.hidden) pmPlace(); });
 
 function loadLayout() {
   unmax();
@@ -760,14 +915,6 @@ layoutsSel.addEventListener("change", () => {
   if (v.startsWith("D:")) layoutDel(v.slice(2));
 });
 
-document.getElementById("add").addEventListener("change", e => {
-  const id = e.target.value;
-  if (!id) return;
-  addPanel(id);
-  save(); refreshMenu();
-  const node = grid.engine.nodes.find(n => n.id === id);
-  if (node && node.el) node.el.scrollIntoView({ behavior: "smooth", block: "nearest" });
-});
 
 const lockBtn = document.getElementById("lock");
 let locked = false;

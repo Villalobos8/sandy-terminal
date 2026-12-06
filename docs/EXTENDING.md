@@ -31,7 +31,7 @@ Any widget from [TradingView's widget catalogue](https://www.tradingview.com/wid
    { id: "<name>", title: "MY PANEL", src: BASE + "panels/<name>.html", s: [4, 10] }   // in EXTRAS
    ```
    Add `bare: true` for a slim strip without a title bar.
-4. It now appears in `+ PANEL` and in the command line (type its id or title).
+4. It now appears in `+ PANEL` and in the command line (type its id or title). In `+ PANEL` it sits under the FL group of the function that opens it (`FN_OPEN`); a panel no function opens needs a group in `PANEL_INFO`, else it lands under OTHER.
 
 ## Add a function
 
