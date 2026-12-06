@@ -358,16 +358,18 @@ const PRESETS = {
     ] },
 
   // ALT DATA: alternative data. The tab's stock (ALT: attention history, what its past attention spikes did next, Congress
-  // trades in it), every covered stock ranked by abnormal attention (ATTN), Congress trades and clusters (CONG), air travel (TSA).
+  // trades in it), every covered stock ranked by abnormal attention (ATTN), Congress trades and clusters (CONG), air travel (TSA),
+  // and crowd psychology of the tab's stock or the market (CROWD: attention, tone, bull/bear, emotion, narratives, cycle).
   ALTDATA: { label: "ALT DATA", lead: "NASDAQ:NVDA", noTop: true, lv: 1, panels: L => {
     const x = L && L.s ? { s: L.s, lb: L.lb || L.tk } : { s: "NASDAQ:NVDA", lb: "NVDA US" };
-    const fp = (code, d) => Object.assign(fnPanel(code === "ALT" ? ["fn", code, x.s, x.lb].join("|") : "fn|" + code), { d });
+    const fp = (code, d) => Object.assign(fnPanel(code === "ALT" || code === "CROWD" ? ["fn", code, x.s, x.lb].join("|") : "fn|" + code), { d });
     return [
       fp("ATTN", [0, 0, 6, 20]),
       fp("ALT",  [6, 0, 6, 20]),
       fp("CONG", [0, 20, 7, 18]),
       fp("TSA",  [7, 20, 5, 18]),
-      { id: "chart", title: "CHART <" + x.lb + ">", src: chart(x.s), d: [0, 38, 12, 14] }
+      fp("CROWD", [0, 38, 7, 22]),
+      { id: "chart", title: "CHART <" + x.lb + ">", src: chart(x.s), d: [7, 38, 5, 22] }
     ]; } },
 
   // POSITIONING: who is positioned how in one underlying (SPY until one is typed). Dealer gamma and its levels (GEX), the
@@ -1239,6 +1241,8 @@ const FN_PANELS = {
   ATTN: () => ({ title: "ATTN · ABNORMAL ATTENTION", src: BASE + "panels/alt.html#f=ATTN", s: [7, 18] }),
   CONG: () => ({ title: "CONG · CONGRESS TRADES", src: BASE + "panels/alt.html#f=CONG", s: [8, 18] }),
   TSA:  () => ({ title: "TSA · AIR-TRAVEL DEMAND", src: BASE + "panels/alt.html#f=TSA", s: [6, 18] }),
+  // Crowd psychology: panels/crowd.html, fed by the data job's sent/*.json (.github/scripts/sentiment.py)
+  CROWD: x => ({ title: "CROWD <" + x.lb + "> · CROWD PSYCHOLOGY", src: BASE + "panels/crowd.html#f=CROWD&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [7, 22] }),
   BOOK: () => ({ title: "BOOK · PORTFOLIO NET GREEKS", src: BASE + "panels/book.html", s: [8, 18] }),
   ALRT: () => ({ title: "ALRT · ALERTS", src: BASE + "panels/alerts.html", s: [5, 16] }),
   BRIEF: () => ({ title: "BRIEF · DAILY BRIEFING", src: BASE + "panels/brief.html", s: [7, 26] }),

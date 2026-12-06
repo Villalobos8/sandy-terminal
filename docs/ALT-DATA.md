@@ -2,7 +2,7 @@
 
 Sandy's alternative-data edge: signals that don't come from prices or company filings, taken only from **official or primary sources** that GitHub's servers can read every day, each one checked, dated and linked to its source. Anything that could not be made trustworthy was left out (see the end).
 
-Data job: [`.github/scripts/altdata.py`](../.github/scripts/altdata.py), run every round by *Refresh data feeds*, files under `alt/` on the `data` branch. Page: [`panels/alt.html`](../panels/alt.html). Functions: `ALT` (one stock), `ATTN`, `CONG`, `TSA`; all four on the **ALT DATA** screen.
+Data job: [`.github/scripts/altdata.py`](../.github/scripts/altdata.py), run every round by *Refresh data feeds*, files under `alt/` on the `data` branch. Page: [`panels/alt.html`](../panels/alt.html). Functions: `ALT` (one stock), `ATTN`, `CONG`, `TSA`, and `CROWD` (crowd psychology, data job [`.github/scripts/sentiment.py`](../.github/scripts/sentiment.py), files under `sent/`, page [`panels/crowd.html`](../panels/crowd.html)); all five on the **ALT DATA** screen.
 
 ## 1. Abnormal attention (Wikipedia page views)
 
@@ -40,6 +40,31 @@ Data job: [`.github/scripts/altdata.py`](../.github/scripts/altdata.py), run eve
 
 **Source.** [tsa.gov/travel/passenger-volumes](https://www.tsa.gov/travel/passenger-volumes) and its yearly pages since 2019 (US government, public). Refreshed every 6 hours; TSA publishes each day the next morning (US time). Thanksgiving, Christmas and Easter move between years: read 28 days or the quarter around them.
 
+## 4. Crowd psychology (`CROWD`)
+
+**What it says.** Not only whether the crowd is positive, but *how* it is behaving: is it paying unusual attention, is it one-sided, which emotion leads, which story it is telling. Research finds crowd mood mostly follows price (people post after a move) and only negative tone has short-lived predictive power, so the card is **context, not a trade signal**. It is built to make documented behavioural effects visible: attention-driven buying (Barber and Odean), herding and one-sidedness, euphoria and capitulation language at extremes, narratives (Shiller), loss-aversion asymmetry (positive and negative tone are never netted).
+
+**Coverage.** Any US stock typed in the tab gets a *live news read* in the browser through GDELT's search API (it allows cross-site reads, and a person's own address is not rate-limited the way GitHub's runners are): news attention and tone against 90 days, Wikipedia attention and the latest headlines, without posts, FinBERT or a cycle label. The full card covers the US stock market as a whole, the most discussed US stocks (NVDA, AAPL, MSFT, AMZN, GOOGL, META, TSLA, AVGO, AMD, PLTR, NFLX, JPM, COIN, MSTR, INTC, MU, ORCL, LLY, UNH, BA, SMCI, GME) and up to 8 stocks with a confirmed abnormal Wikipedia attention spike (z ≥ 2.5, unflagged), each kept for 7 days. News numbers are rebuilt hourly; Bluesky posts refresh every 3 hours per name, a few names per round within the round's time budget.
+
+**Sources** (free, official APIs or open protocols only; nothing scraped against a platform's terms):
+- *News*: GDELT's [Global Knowledge Graph](https://blog.gdeltproject.org/gdelt-2-0-our-global-world-in-realtime/) raw files (`data.gdeltproject.org/gdeltv2/*.gkg.csv.zip`, one every 15 minutes, English-language sources, free, no key). GDELT's search API allows one request every 5 seconds per address and answered GitHub's shared runners with 429 on 3 of 4 calls when tested (6 Dec 2026), so the job reads the raw files instead (`gdeltgkg.py`): every round the new 15-minute files, plus 48 older ones (one per hour) until 98 days are filled, about 8 hours after the first run (a file takes about 0.3 s). An article counts for a company when GDELT lists the company among the organizations it names (exact name, or the name plus corporate words such as *Inc* or *Corp*: "Ball State University" is not Ball Corp); for the market, when it carries GDELT's stock-market theme. From them: articles per day as a share of all articles read that day, average tone, positive and negative word scores, a tone histogram (3 days) and the page titles (7 days).
+- *Social*: Bluesky public posts through `app.bsky.feed.searchPosts`, last 72 hours, two queries per name (`$NVDA`, `Nvidia stock`), up to 500 posts each. Optional secrets `BSKY_HANDLE` and `BSKY_APP_PASSWORD` (an [app password](https://bsky.app/settings/app-passwords), never the account password): anonymous search is sometimes closed to cut load.
+- *Attention*: the Wikipedia page views of §1.
+
+**Text pipeline** (`.github/scripts/textpipe.py`, shared with later text feeds):
+1. *Dedupe*: exact duplicates on normalised text (links and mentions removed), near duplicates by 64-bit SimHash within 3 bits, banded so the cost grows about linearly with the sample.
+2. *Bot and low-quality filter*: fewer than 4 words, more than 5 cashtags, promotion (Discord, signals groups, giveaways, "DM me"…), accounts under 14 days old, more than 3 posts by one author, spam labels, non-English. Every removal is counted and shown under the card.
+3. *Scoring*: FinBERT (ProsusAI, int8 ONNX, batched on CPU, ~110 MB cached by the workflow) gives positive / negative / neutral probabilities; social posts blend it with VADER extended by a finance-slang list (moon, 🚀, bagholder, rug pull, buying puts…); headlines with Loughran-McDonald. Stance (bull / bear / neutral) adds explicit slang. Emotion markers: euphoria, fear, anger, capitulation, surprise. Narrative themes: AI, earnings, rates, tariffs, China, regulation, M&A, layoffs, products, valuation, buybacks, squeeze/meme, crypto, supply chain, management. Scores are cached by text hash, so a text is scored once. Without the model the job falls back to the lexicons and says so.
+
+**The numbers.**
+- *Attention z*: each source against its own 90-day baseline that skips the last week, `(x − median) / (1.4826 · MAD + floor)` on logs (the §1 rule). Wikipedia: ln(1 + views), floor 0.05. News: ln(share per 10,000 articles + 0.5), floor 0.25 (so a name GDELT rarely sees can't score a huge z on two articles), compared with the same kind of day only, weekday or weekend, since finance news thins out at weekends (40 weekdays or 20 weekend days needed). Bluesky: ln(1 + posts), 30 days of its own needed. Composite: the median of the available z-scores. Bluesky has no history API, so its baseline is built day by day and needs 30 full days; a day with more posts than the job reads is marked *capped* and kept out of the baseline.
+- *Positive and negative*: shares of texts read as positive and as negative, for posts, headlines and GDELT article tone (≥ +2 / ≤ −2), side by side.
+- *Bull/bear and disagreement*: directional texts only; disagreement = √(1 − A²), A = (bull − bear)/(bull + bear) (Antweiler and Frank, 2004): 0 one-sided, 1 evenly split. Posts when there are at least 20, otherwise headlines.
+- *Cycle label*, always with its reasons: **QUIET** (attention z < 1), **FADING** (z < 1 after z ≥ 2 in the last 3 days), **CROWDED** (z ≥ 2, ≥ 70% of directional voices bullish, disagreement < 0.8, fear not leading), **CAPITULATION** (z ≥ 2, mostly bearish or negative share ≥ 45%, fear, capitulation or anger leading), **EMERGING** (z ≥ 1 and rising), **ACTIVE** (z ≥ 1, past its peak, mixed).
+- Every number carries its sample size; under 20 texts is marked **THIN**.
+
+**Limits.** Finance chatter on Bluesky is thin next to X or StockTwits, so many single stocks rely on headlines; GDELT tone is a dictionary measure over the whole article; FinBERT reads slang and sarcasm poorly (the slang list helps, it doesn't fix it). The narrative themes are keyword lists, not clustering.
+
 ## Left out, and why
 
 | Idea | Why not (checked 5 Dec 2026) |
@@ -47,7 +72,7 @@ Data job: [`.github/scripts/altdata.py`](../.github/scripts/altdata.py), run eve
 | DoD contract announcements (war.gov, daily over $7.5M) | Best defence-contract signal, but war.gov's article pages refuse GitHub's servers (Access Denied); only titles come through the RSS. Possible later through Sandy's Cloudflare relay |
 | USAspending / FPDS federal contracts | Official and open, but DoD awards appear with a 90-day delay: not actionable |
 | Google Trends | No public API; scraping is unreliable and against Google's terms |
-| Reddit and X sentiment | Reddit's API terms restrict this use and X's API is paid; free third-party mention counters can't be verified |
+| Reddit, X and StockTwits sentiment | Reddit's API is closed to new projects and its terms restrict this use, X's API is paid per post read, StockTwits forbids scraping and has no open sign-up; free third-party mention counters can't be verified. `CROWD` uses Bluesky and GDELT instead |
 | Job postings | No free source covers large public companies (most use Workday); company job boards (Greenhouse, Lever) cover mostly private firms |
 | App-store ranks | Apple's free feed has only top free and top paid (no grossing) and no history; mapping apps to tickers would be hand-made |
 | Short volume, 13F, options flow | Positioning data, built in the positioning edge |

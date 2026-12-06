@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Crowd psychology</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #name { color:var(--amber); }
+  #status { margin-left:auto; color:var(--dim); }
+  select { background:#000; color:var(--txt); border:1px solid var(--rule); font:inherit; font-size:var(--fs-ui); padding:0 2px; }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:400; } .tile.hero b { color:var(--amber); font-weight:700; } .tile small { color:var(--dim); font-size:var(--fs-ui); }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); border-top:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls); text-align:right; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 7px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  td.wrap { white-space:normal; }
+  tr[data-id] { cursor:pointer; } tr[data-id]:hover td { background:#151515; }
+  .up { color:var(--up); } .dn { color:var(--dn); } .dim { color:var(--dim); } .amb { color:var(--amber); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .note b { color:var(--amber); font-weight:400; }
+  .read { padding:5px 8px; line-height:1.5; border-bottom:1px solid var(--rule); }
+  .read b { color:var(--amber); font-weight:400; }
+  .cyc { font-weight:700; padding:0 5px; color:#000; }
+  .c-QUIET { background:#555; } .c-EMERGING { background:#3fa7ff; } .c-CROWDED { background:var(--amber); } .c-CAPITULATION { background:var(--dn); }
+  .c-FADING { background:#8a6dff; } .c-ACTIVE { background:#bbb; } .c-UNKNOWN { background:#333; color:var(--txt); }
+  .two { display:grid; grid-template-columns:1fr 1fr; }
+  .two > div + div { border-left:1px solid var(--rule); }
+  .post { padding:4px 8px; border-bottom:1px solid var(--rule); line-height:1.45; white-space:normal; }
+  .post .m { color:var(--dim); font-size:var(--fs-ui); }
+  .bar { display:inline-block; height:7px; vertical-align:middle; background:var(--amber); }
+  .bar.g { background:var(--up); } .bar.r { background:var(--dn); } .bar.d { background:#555; }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; max-height:30%; overflow:auto; }
+  .tag { color:var(--dim); border:1px solid var(--rule); padding:0 4px; margin-right:3px; font-size:var(--fs-ui); }
+  a { color:var(--dim); } a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; max-width:360px; white-space:normal; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg text { font-family:var(--font); }
+  @media (max-width:560px) { .two { grid-template-columns:1fr; } .two > div + div { border-left:0; } }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">CROWD</span>
+  <span id="name"></span>
+  <span class="dim">CROWD PSYCHOLOGY</span>
+  <select id="pick" title="Covered names"></select>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script>
+// Crowd Psychology, from the data job's sent/*.json files (.github/scripts/sentiment.py and textpipe.py).
+//   crowd.html#f=CROWD&s=NASDAQ:NVDA&lb=NVDA US     the tab's stock when it is covered, else the US stock market
+// Attention against a 90-day baseline (Wikipedia, news, Bluesky), positive and negative tone kept apart, bull/bear ratio,
+// disagreement, dominant emotion, narratives by share and a cycle label with its reasons: always with the sample size
+// and example posts and headlines, so the reader can judge the numbers. Context, not a trade signal.
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const S = H.get("s") || "", LB = H.get("lb") || S.split(":").pop();
+const [EX, TK0] = S.split(":");
+const T = S && /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(EX) ? TK0.replace(/_/g, ".") : null;
+// Data branch on raw.githubusercontent.com: owner/repo from the GitHub Pages address, or from a raw.githack.com
+// preview path (/owner/repo/branch/...). A preview falls back to the sample the probe published.
+const parts = location.pathname.split("/");
+const GH = /github\.io$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
+const PREVIEW = !/github\.io$/.test(location.hostname);
+const BRANCHES = H.get("data") ? [H.get("data")] : PREVIEW ? ["data", "sentiment-sample"] : ["data"];
+let branch = BRANCHES[0];
+const base = b => "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/" + b + "/" + (b === "data" ? "sent/" : "");
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 1) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const pc = (n, d = 0) => ok(n) ? num(n * 100, d) + "%" : "—";
+const sg = (n, d = 1) => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) : "—";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const A = (href, t) => /^https?:\/\//.test(href || "") ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + t + "</a>" : t;
+const ageTxt = iso => { if (!iso) return "—"; const h = (Date.now() - Date.parse(iso)) / 3600e3; return h < 1 ? Math.round(h * 60) + " min ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " days ago"; };
+const zCls = z => !ok(z) ? "dim" : z >= 2 ? "amb" : z <= -2 ? "dim" : "";
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.max(4, Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4)) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+const cache = {};
+async function getJ(name) {
+  const key = branch + "/" + name;
+  if (!cache[key]) cache[key] = fetch(base(branch) + name + "?t=" + Math.floor(Date.now() / 600e3)).then(r => {
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error("DATA " + r.status);
+    return r.json();
+  });
+  return cache[key];
+}
+const CYCLE = {
+  QUIET: "Attention near its normal level: the crowd is not focused on this name.",
+  EMERGING: "Attention is rising and the crowd is not one-sided yet: a story is forming.",
+  CROWDED: "High attention and most directional voices agree on the upside: late-stage, one-sided sentiment. A warning, not a buy signal.",
+  CAPITULATION: "High attention with mostly bearish voices and fear or capitulation language: sentiment at a negative extreme.",
+  FADING: "Attention spiked in the last few days and is back near normal: the story is losing the crowd.",
+  ACTIVE: "Attention is high but past its peak, and the crowd is split.",
+  UNKNOWN: "Not enough data to judge."
+};
+const EMO = { euphoria: "EUPHORIA", fear: "FEAR", anger: "ANGER", capitulation: "CAPITULATION", surprise: "SURPRISE" };
+let idx = null, cur = null;
+const LIVE = "live:";
+
+async function boot() {
+  $("status").textContent = "LOADING…";
+  try {
+    for (const b of BRANCHES) { branch = b; idx = await getJ("index.json"); if (idx) break; }
+    if (!idx) { $("view").innerHTML = '<div class="note">The Crowd Psychology data has not been published yet: the data job writes it on its next round (<b>sent/index.json</b> on the data branch).</div>'; $("status").textContent = ""; return; }
+    const ents = idx.entities || [];
+    $("pick").innerHTML = ents.map(e => '<option value="' + esc(e.id) + '">' + esc(e.id === "_MARKET" ? "US STOCK MARKET" : e.id) + "</option>").join("");
+    if (T && !ents.some(e => e.id === T) && !H.get("id")) {
+      $("pick").insertAdjacentHTML("afterbegin", '<option value="' + esc(LIVE + T) + '">' + esc(T) + " (LIVE NEWS)</option>");
+      $("pick").value = LIVE + T; return live(T);
+    }
+    cur = H.get("id") || (T && ents.some(e => e.id === T) ? T : "_MARKET");
+    if (!ents.some(e => e.id === cur)) cur = ents.length ? ents[0].id : null;
+    $("pick").value = cur;
+    await show(cur);
+  } catch (e) { $("status").textContent = "ERROR"; $("view").innerHTML = '<div class="note">' + esc(e.message) + "</div>"; console.error(e); }
+}
+$("pick").addEventListener("change", e => e.target.value.startsWith(LIVE) ? live(e.target.value.slice(LIVE.length)) : show(e.target.value));
+document.addEventListener("click", e => { const r = e.target.closest("tr[data-id]"); if (r && !e.target.closest("a")) { $("pick").value = r.dataset.id; show(r.dataset.id); } });
+
+async function show(id) {
+  cur = id;
+  $("status").textContent = "LOADING…";
+  const d = await getJ("e/" + id + ".json");
+  if (!d) { $("view").innerHTML = '<div class="note">No card for ' + esc(id) + " yet.</div>"; $("status").textContent = ""; return; }
+  $("name").textContent = id === "_MARKET" ? "US STOCK MARKET" : id + (d.names ? " · " + d.names.join(" / ") : "");
+  let h = "";
+  const n = d.news || {}, s = d.social || {}, w = d.wiki || {}, at = d.attention || {}, cy = d.cycle || { label: "UNKNOWN", why: [] };
+  const hl = n.headlines || {};
+  const sideS = s.n >= 20 ? s : null, sideSrc = sideS ? "posts" : "headlines", side = sideS || (hl.n ? hl : null);
+  const dirN = side ? side.bull + side.bear : 0;
+  // Read line
+  h += '<div class="read"><span class="cyc c-' + cy.label + '">' + cy.label + "</span> " + esc(CYCLE[cy.label] || "") +
+    '<br><span class="dim">Why: ' + cy.why.map(esc).join(" · ") + ". Crowd mood mostly follows price; read it as context, not as a trade signal.</span></div>";
+  // Tiles
+  const thin = x => x < 20 ? ' <small class="dn">THIN</small>' : "";
+  h += '<div class="tiles">' +
+    tile("CYCLE", '<span class="cyc c-' + cy.label + '">' + cy.label + "</span>", "", "How the crowd's attention and one-sidedness line up (see the reasons above)", true) +
+    tile("ATTENTION z", '<span class="' + zCls(at.z) + '">' + sg(at.z) + "</span>", at.parts ? "median of " + at.parts + " source" + (at.parts > 1 ? "s" : "") : "", "Median of the available attention z-scores (Wikipedia views, news article share, Bluesky posts), each against its own 90-day baseline that skips the last week. 2 = unusually high.") +
+    tile("BULL / BEAR", side ? side.bull + " / " + side.bear : "—", side ? (dirN ? Math.round(side.bull / dirN * 100) + "% bull · " : "") + sideSrc + thin(side.n) : "", "Directional " + sideSrc + " only (neutral ones left out). Stance from FinBERT tone plus finance slang (calls, puts, moon, bagholder…). Ratio: " + (side ? num(side.bull_bear, 2) : "—")) +
+    tile("DISAGREEMENT", side && ok(side.disagreement) ? num(side.disagreement, 2) : "—", side && ok(side.disagreement) ? (side.disagreement < 0.6 ? "one-sided" : side.disagreement > 0.9 ? "split" : "leaning") : "", "Antweiler and Frank (2004): 0 = every directional voice on one side, 1 = evenly split. Low disagreement at an extreme tends to mark late-stage moves; rising disagreement often comes before a turn.") +
+    tile("POSITIVE · NEGATIVE", side ? '<span class="up">' + pc(side.pos_share) + '</span> · <span class="dn">' + pc(side.neg_share) + "</span>" : "—", sideSrc, "Share of " + sideSrc + " read as positive and as negative, kept apart: negative tone reacts more to losses than positive tone to gains, and only negative tone showed short-term predictive power in research.") +
+    tile("DOMINANT EMOTION", (side && side.emotion) ? EMO[side.emotion] : "NONE CLEAR", side ? (side.emotion_hits != null ? side.emotion_hits + " emotion markers" : "") : "", "Euphoria (to the moon, can't lose, FOMO), fear, anger, capitulation (I give up, never again), surprise. Shown only when one emotion clearly leads.") +
+    tile("SAMPLE", (s.n != null ? s.n + " posts" : "no posts"), (hl.n != null ? hl.n + " headlines (48 h)" : "") + (s.n != null && s.n < 20 ? ' <small class="dn">THIN</small>' : ""), "Bluesky posts of the last 72 hours after removing duplicates and bot-like or promotional posts, and news headlines of the last 48 hours after removing duplicates.") +
+    "</div>";
+  // Attention
+  h += '<div class="grp">ATTENTION · TODAY vs ITS OWN 90-DAY BASELINE</div><table><thead><tr><th class="l">SOURCE</th><th>Z</th><th>LATEST</th><th class="l">MEASURE</th><th class="l">LAST 90 DAYS</th></tr></thead><tbody>';
+  if (w.z !== undefined) h += "<tr><td class=l>Wikipedia</td><td class='" + zCls(w.z) + "'>" + sg(w.z) + "</td><td>" + num(w.views, 0) + "</td><td class=l>views of " + esc((w.title || "").replace(/_/g, " ")) + " on " + esc(w.asof || "") + "</td><td class=l>" + spark(w.spark) + "</td></tr>";
+  if (n.z !== undefined) h += "<tr><td class=l>News</td><td class='" + zCls(n.z) + "'>" + (ok(n.z) ? sg(n.z) : '<span class="dim" data-tip="The job reads GDELT\'s raw files back 90 days, a few each round; a z-score needs 40 days">' + (n.baseline_days || 0) + "/40 d</span>") + "</td><td>" + num(n.articles_today, 0) +
+    '</td><td class=l data-tip="Counted in the GDELT files read so far today; the z-score uses the share of all articles, so a partly read day still compares">articles naming it today (UTC), as a share of all GDELT articles</td><td class=l>' + spark(n.spark_share) + "</td></tr>";
+  if (d.social) h += "<tr><td class=l>Bluesky</td><td class='" + zCls(s.z) + "'>" + (ok(s.z) ? sg(s.z) : '<span class="dim" data-tip="Bluesky has no history API, so Sandy builds the baseline itself, one day per day. A z-score needs 30 full days.">' + (s.baseline_days || 0) + "/30 d</span>") + "</td><td>" + num(((s.per_day || []).slice(-2, -1)[0] || [])[1], 0) +
+    "</td><td class=l>posts yesterday (UTC)" + (s.complete === false ? ' <span class="dn" data-tip="More posts than the job reads per refresh: the count is a lower bound and is kept out of the baseline">capped</span>' : "") + "</td><td class='l dim'>" + (s.per_day || []).map(p => esc(p[0].slice(5)) + " " + p[1]).join(" · ") + "</td></tr>";
+  h += "</tbody></table>";
+  // Tone
+  h += '<div class="grp">TONE · POSITIVE AND NEGATIVE KEPT APART</div><table><thead><tr><th class="l">TEXTS</th><th>N</th><th>POSITIVE</th><th>NEGATIVE</th><th class="l"></th><th class="l">NOTE</th></tr></thead><tbody>';
+  if (d.social) h += row("Bluesky posts, 72 h", s.n, s.pos_share, s.neg_share, "FinBERT blended with VADER and finance slang" + (ok(s.pos_mean) ? " · mean prob. " + num(s.pos_mean, 2) + " / " + num(s.neg_mean, 2) : ""));
+  if (n.headlines) h += row("News headlines, 48 h", hl.n, hl.pos_share, hl.neg_share, "FinBERT on headlines (Loughran-McDonald as a check)");
+  if (n.tonechart_n) h += row("News articles, 3 days", n.tonechart_n, n.tone_pos_share, n.tone_neg_share, "GDELT full-text tone: positive ≥ +2, negative ≤ −2 · spread " + num(n.tone_sd, 1));
+  h += "</tbody></table>";
+  if (n.tonechart && n.tonechart.length) h += toneChart(n);
+  if (ok(n.tone_today)) h += '<div class="note">GDELT average article tone today <b>' + sg(n.tone_today, 2) + "</b> (z " + sg(n.tone_z) + " against 90 days" + (ok(n.pos_score_today) ? "; positive words " + num(n.pos_score_today, 1) + "%, negative words " + num(n.neg_score_today, 1) + "%" : "") + ") " + spark(n.spark_tone, true) + "</div>";
+  // Emotions
+  const em = (s.emotions && Object.keys(s.emotions).length) ? s.emotions : null, emh = hl.emotions && Object.keys(hl.emotions).length ? hl.emotions : null;
+  if (em || emh) {
+    h += '<div class="grp">EMOTION · SHARE OF TEXTS WITH EACH MARKER</div><table><thead><tr><th class="l">EMOTION</th><th>POSTS</th><th class="l"></th><th>HEADLINES</th></tr></thead><tbody>';
+    Object.keys(EMO).forEach(k => { const a = (em || {})[k], b = (emh || {})[k]; if (!a && !b) return;
+      h += "<tr><td class=l>" + EMO[k] + "</td><td>" + pc(a) + '</td><td class=l><span class="bar" style="width:' + Math.round((a || 0) * 160) + 'px"></span></td><td>' + pc(b) + "</td></tr>"; });
+    h += "</tbody></table>";
+  }
+  // Narratives
+  const nn = n.narratives || {}, ns = s.narratives || {}, themes = [...new Set([...Object.keys(nn), ...Object.keys(ns)])];
+  themes.sort((a, b) => ((nn[b] || {}).now || 0) + ((ns[b] || {}).now || 0) - ((nn[a] || {}).now || 0) - ((ns[a] || {}).now || 0));
+  if (themes.length) {
+    h += '<div class="grp">NARRATIVES · SHARE OF THE TEXTS THAT CARRY A THEME</div><table><thead><tr><th class="l">THEME</th><th data-tip="Headlines of the last 48 hours">NEWS 48 H</th><th data-tip="Headlines of days 3 to 7">NEWS DAYS 3–7</th><th>CHANGE</th><th>BLUESKY 72 H</th><th class="l"></th></tr></thead><tbody>';
+    themes.slice(0, 8).forEach(k => { const a = nn[k] || {}, b = ns[k] || {}, ch = ok(a.now) && ok(a.prev) ? a.now - a.prev : null;
+      h += "<tr><td class=l>" + esc(k) + "</td><td>" + pc(a.now) + "</td><td class=dim>" + pc(a.prev) + '</td><td class="' + (ch > 0.05 ? "up" : ch < -0.05 ? "dn" : "dim") + '">' + (ok(ch) ? sg(ch * 100, 0) + " pt" : "—") + "</td><td>" + pc(b.now) +
+        '</td><td class=l><span class="bar" style="width:' + Math.round(Math.max(a.now || 0, b.now || 0) * 120) + 'px"></span></td></tr>'; });
+    h += "</tbody></table>";
+  }
+  const tn = (s.terms || []).concat(n.terms || []);
+  if (tn.length) h += '<div class="note">Crowd vocabulary: ' + (s.terms || []).map(t => '<span class="tag">' + esc(t[0]) + " " + t[1] + "</span>").join("") + ((n.terms || []).length ? ' · headlines: ' + n.terms.map(t => '<span class="tag">' + esc(t[0]) + " " + t[1] + "</span>").join("") : "") + "</div>";
+  // Examples
+  if (d.social && ((s.examples_bull || []).length || (s.examples_bear || []).length))
+    h += '<div class="grp">EXAMPLE POSTS · MOST ENGAGED, LAST 72 H</div><div class="two"><div>' + posts(s.examples_bull, "BULLISH") + "</div><div>" + posts(s.examples_bear, "BEARISH") + "</div></div>";
+  if ((n.examples_pos || []).length || (n.examples_neg || []).length)
+    h += '<div class="grp">EXAMPLE HEADLINES · MOST POSITIVE AND MOST NEGATIVE TONE, 3 DAYS</div><div class="two"><div>' + heads(n.examples_pos, "POSITIVE") + "</div><div>" + heads(n.examples_neg, "NEGATIVE") + "</div></div>";
+  // What was filtered
+  if (d.social) {
+    const f = s.filtered || {}, dd = s.dedupe || {};
+    h += '<div class="note">Bluesky sample: ' + num(s.raw, 0) + " posts read (" + esc((s.queries || []).join(" · ")) + "), " + num(s.unique, 0) + " unique, " + (dd.exact || 0) + " exact and " + (dd.near || 0) + " near duplicates removed, " +
+      (Object.keys(f).length ? Object.entries(f).map(([k, v]) => v + " " + esc(k)).join(", ") + " filtered out" : "none filtered out") + ", <b>" + num(s.n, 0) + "</b> scored. Search: " + esc(s.auth || "") + ".</div>";
+  }
+  // Other names
+  h += '<div class="grp">COVERED NAMES · CLICK ONE</div><table><thead><tr><th class="l">NAME</th><th class="l">CYCLE</th><th>ATTN z</th><th>POSTS</th><th>BULL/BEAR</th><th>POS · NEG</th><th class="l">EMOTION</th><th class="l">UPDATED</th></tr></thead><tbody>';
+  (idx.entities || []).forEach(e => h += '<tr data-id="' + esc(e.id) + '"' + (e.id === id ? ' style="background:#151515"' : "") + "><td class=l>" + esc(e.id === "_MARKET" ? "US STOCK MARKET" : e.id) + '</td><td class=l><span class="cyc c-' + esc(e.cycle) + '">' + esc(e.cycle) + '</span></td><td class="' + zCls(e.att_z) + '">' + sg(e.att_z) + "</td><td>" + num(e.posts, 0) +
+    "</td><td>" + (ok(e.bull_bear) ? num(e.bull_bear, 2) : "—") + '</td><td><span class="up">' + pc(e.pos) + '</span> · <span class="dn">' + pc(e.neg) + "</span></td><td class=l>" + esc(e.emotion ? EMO[e.emotion] : "") + "</td><td class=l>" + ageTxt(e.updated) + "</td></tr>");
+  h += "</tbody></table>";
+  $("view").innerHTML = h;
+  // Sources
+  const src = [];
+  if (branch !== "data") src.push('<span class="amb">SAMPLE DATA from the "' + esc(branch) + '" branch (preview): the live terminal reads the data branch.</span>');
+  if (n.query) src.push("News: " + A("https://blog.gdeltproject.org/gdelt-2-0-our-global-world-in-realtime/", "GDELT Global Knowledge Graph") + " raw 15-minute files, English-language sources (" + esc(n.query) + "), last file read " + ageTxt(d.news_at) + (d.news_at && (Date.now() - Date.parse(d.news_at)) / 3600e3 > 3 ? ' <span class="dn">(stale)</span>' : "") + ".");
+  if (d.social) src.push("Social: " + A("https://docs.bsky.app/docs/api/app-bsky-feed-search-posts", "Bluesky public posts") + ", fetched " + ageTxt(d.social_at) + (s.stale_since ? ' <span class="dn">(last refresh failed: numbers from ' + ageTxt(s.stale_since) + ")</span>" : "") + ".");
+  else src.push('Social: Bluesky not available for this name' + ((d.warnings || []).some(x => /social/.test(x)) ? " (" + esc(d.warnings.find(x => /social/.test(x))) + ")" : "") + ".");
+  if (w.title) src.push("Attention: " + A("https://wikimedia.org/api/rest_v1/", "Wikimedia page views") + " (see ALT).");
+  src.push("Scoring: " + esc(idx.engine || "") + ". Each name refreshes every " + esc(idx.refresh_h || 3) + " h; card built " + ageTxt(d.fetched_at) + ".");
+  if ((d.warnings || []).length) src.push('<span class="dn">' + d.warnings.map(esc).join(" · ") + "</span>");
+  $("src").innerHTML = src.join("<br>");
+  $("status").textContent = "UPDATED " + ageTxt(d.fetched_at).toUpperCase();
+}
+
+// ── A stock the data job does not cover: news attention and tone read live from GDELT in this browser (GDELT allows
+// cross-site reads; one request every 5 seconds, as it asks), Wikipedia attention from the ALT files. No posts, no
+// FinBERT and no cycle label here: those need the data job.
+async function gd(q, mode, span, extra) {
+  for (let k = 0; k < 2; k++) {
+    const wait = (gd.last || 0) + 5500 - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
+    gd.last = Date.now();
+    const r = await fetch("https://api.gdeltproject.org/api/v2/doc/doc?query=" + encodeURIComponent(q + " sourcelang:english") + "&mode=" + mode + "&timespan=" + span + "&format=json" + (extra || ""));
+    const t = (await r.text()).trim();
+    if (r.status === 429 || /limit requests/i.test(t.slice(0, 200))) { gd.last = Date.now() + 6000; continue; }
+    if (!r.ok) throw new Error("GDELT " + r.status);
+    try { return t ? JSON.parse(t) : {}; } catch (e) { throw new Error("GDELT: " + t.slice(0, 100)); }
+  }
+  throw new Error("GDELT is busy (rate limit): try again in a minute");
+}
+const cleanName = n => String(n || "").replace(/_/g, " ").replace(/\s*\(.*?\)/g, "").replace(/,?\s+(Inc\.?|Corporation|Corp\.?|Company|Co\.|Holdings|Group|plc|PLC|Ltd\.?|N\.V\.|S\.A\.|Incorporated|Common Stock|Class [A-C].*)$/g, "").replace(/^The\s+/, "").trim();
+const dailyOf = (js, mean) => { const o = {}; ((js.timeline || [])[0] || { data: [] }).data.forEach(p => { const d = p.date.slice(0, 4) + "-" + p.date.slice(4, 6) + "-" + p.date.slice(6, 8); const x = o[d] || [0, 0, 0]; o[d] = [x[0] + (+p.value || 0), x[1] + (+p.norm || 0), x[2] + 1]; });
+  for (const d in o) o[d] = mean ? o[d][0] / o[d][2] : o[d][1] ? o[d][0] / o[d][1] * 1e4 : null; return o; };
+function rzs(xs, i) {   // same rule as the job: (x − median) / (1.4826·MAD + 0.05) over days −90…−7
+  const b = xs.slice(Math.max(0, i - 90), Math.max(0, i - 6)).filter(ok).sort((a, c) => a - c);
+  if (b.length < 40 || !ok(xs[i])) return null;
+  const m = b[b.length >> 1], mad = b.map(x => Math.abs(x - m)).sort((a, c) => a - c)[b.length >> 1];
+  return (xs[i] - m) / (1.4826 * mad + 0.05);
+}
+async function live(t) {
+  cur = LIVE + t; $("name").textContent = t + " · LIVE NEWS READ";
+  $("status").textContent = "READING GDELT…";
+  $("view").innerHTML = '<div class="note"><b>' + esc(t) + "</b> is not one of the names the data job follows, so this browser reads the news side live from GDELT (about 15 seconds: GDELT asks for one request every 5 seconds). Posts, FinBERT scoring and the cycle label need the data job.</div>";
+  const altRaw = "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/data/alt/";
+  let name = null, wiki = null;
+  try {
+    const att = await fetch(altRaw + "attention.json").then(r => r.ok ? r.json() : null).catch(() => null);
+    const row = att && att.rows.find(r => r[0] === t); if (row) name = cleanName(row[1]);
+    wiki = await fetch(altRaw + "wiki/" + t + ".json").then(r => r.ok ? r.json() : null).catch(() => null);
+    if (!name) {
+      const sy = await fetch("https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/data/symbols.json").then(r => r.ok ? r.json() : null).catch(() => null);
+      const hit = sy && sy.rows.find(r => r[0].split(":")[1] === t); if (hit) name = cleanName(hit[1]);
+    }
+  } catch (e) {}
+  if (!name) { $("view").innerHTML += '<div class="note">No company name found for ' + esc(t) + ", so there is nothing reliable to search the news for.</div>"; $("status").textContent = ""; return; }
+  const q = '"' + name + '" (stock OR shares OR investors OR earnings OR analysts OR traders)';
+  try {
+    const vol = dailyOf(await gd(q, "timelinevolraw", "90d")), tone = dailyOf(await gd(q, "timelinetone", "90d"), true);
+    const arts = (await gd(q, "artlist", "3d", "&maxrecords=60&sort=datedesc")).articles || [];
+    if (cur !== LIVE + t) return;
+    const days = []; for (let k = 119; k >= 0; k--) days.push(new Date(Date.now() - k * 864e5).toISOString().slice(0, 10));
+    const sh = days.map(d => ok(vol[d]) ? Math.log(vol[d] + 0.01) : null), tn = days.map(d => tone[d]), i = days.length - 1;
+    const zn = rzs(sh, i), zt = rzs(tn, i);
+    let zw = null;
+    if (wiki) { const lw = wiki.all.map(v => ok(v) ? Math.log1p(v) : null); zw = rzs(lw, lw.length - 1); }
+    const parts = [zw, zn].filter(ok), att = parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : null;
+    const seen = new Set(), heads = arts.filter(a => { const k = (a.title || "").toLowerCase().replace(/\W+/g, " ").trim(); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+    let h = '<div class="note"><b>' + esc(t) + "</b> is not one of the names the data job follows, so this is read live from GDELT in your browser. Posts, FinBERT scoring and the cycle label need the data job.</div>";
+    h += '<div class="tiles">' + tile("ATTENTION z", '<span class="' + zCls(att) + '">' + sg(att) + "</span>", parts.length ? "mean of " + parts.length + " source" + (parts.length > 1 ? "s" : "") : "", "Wikipedia views and news article share, each against its own 90-day baseline", true) +
+      tile("NEWS z", sg(zn), num((vol[days[i]] || 0), 1) + " per 10k articles", "Articles mentioning " + name + " today as a share of everything GDELT monitors, against the last 90 days") +
+      tile("TONE TODAY", sg(tone[days[i]], 2), "z " + sg(zt), "GDELT average article tone (dictionary measure over the whole article), against the last 90 days") +
+      tile("WIKIPEDIA z", sg(zw), wiki ? esc(wiki.title.replace(/_/g, " ")) : "not covered", "Page views of the company's English Wikipedia article (see ALT)") +
+      tile("HEADLINES", heads.length, "unique, 3 days", "") + "</div>";
+    h += '<div class="grp">ATTENTION AND TONE · LAST 90 DAYS</div><table><tbody><tr><td class=l>News share</td><td class=l>' + spark(days.slice(-90).map(d => vol[d])) + "</td></tr><tr><td class=l>News tone</td><td class=l>" + spark(days.slice(-90).map(d => tone[d]), true) + "</td></tr>" +
+      (wiki ? "<tr><td class=l>Wikipedia views</td><td class=l>" + spark(wiki.all.slice(-90)) + "</td></tr>" : "") + "</tbody></table>";
+    h += '<div class="grp">LATEST HEADLINES · 3 DAYS</div>' + (heads.length ? heads.slice(0, 15).map(a => '<div class="post">' + A(a.url, esc(a.title)) + '<div class="m">' + esc(a.domain || "") + " · " + esc((a.seendate || "").replace(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d).*/, "$1-$2-$3 $4:$5 UTC")) + "</div></div>").join("") : '<div class="note">No English-language articles in the last 3 days.</div>');
+    h += '<div class="note">Covered names (posts, FinBERT, cycle): ' + (idx.entities || []).map(e => '<a href="#" data-pick="' + esc(e.id) + '">' + esc(e.id === "_MARKET" ? "US STOCK MARKET" : e.id) + "</a>").join(" · ") + "</div>";
+    $("view").innerHTML = h;
+    $("src").innerHTML = "News: " + A("https://api.gdeltproject.org/api/v2/doc/doc?query=" + encodeURIComponent(q + " sourcelang:english") + "&mode=artlist&timespan=3d", "GDELT DOC 2.0 API") + " (" + esc(q) + "), read live in this browser." + (wiki ? "<br>Attention: " + A("https://wikimedia.org/api/rest_v1/", "Wikimedia page views") + ", day " + esc(addDay(wiki.d0, wiki.all.length - 1)) + "." : "");
+    $("status").textContent = "LIVE " + new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  } catch (e) { if (cur === LIVE + t) { $("view").innerHTML += '<div class="note">' + esc(e.message) + "</div>"; $("status").textContent = "ERROR"; } }
+}
+const addDay = (iso, k) => new Date(Date.parse(iso) + k * 864e5).toISOString().slice(0, 10);
+document.addEventListener("click", e => { const a = e.target.closest("a[data-pick]"); if (a) { e.preventDefault(); $("pick").value = a.dataset.pick; show(a.dataset.pick); } });
+
+function tile(label, val, small, tipTxt, hero) {
+  return '<div class="tile' + (hero ? " hero" : "") + '"' + (tipTxt ? ' data-tip="' + esc(tipTxt) + '"' : "") + "><i>" + label + "</i><b>" + val + "</b>" + (small ? " <small>" + small + "</small>" : "") + "</div>";
+}
+function row(label, n, p, q, note) {
+  return "<tr><td class=l>" + label + "</td><td>" + num(n, 0) + (n < 20 ? ' <small class="dn">THIN</small>' : "") + '</td><td class="up">' + pc(p) + '</td><td class="dn">' + pc(q) +
+    '</td><td class=l><span class="bar g" style="width:' + Math.round((p || 0) * 90) + 'px"></span><span class="bar r" style="width:' + Math.round((q || 0) * 90) + 'px"></span></td><td class="l dim">' + esc(note) + "</td></tr>";
+}
+function spark(xs, signed) {
+  if (!xs || !xs.filter(ok).length) return '<span class="dim">—</span>';
+  const v = xs.filter(ok), W = 150, Hh = 18, mx = Math.max(...v), mn = Math.min(...v, signed ? 0 : mx), span = mx - mn || 1;
+  const X = i => i * (W - 2) / Math.max(1, xs.length - 1) + 1, Y = y => Hh - 2 - (y - mn) / span * (Hh - 4);
+  const p = xs.map((y, i) => ok(y) ? [X(i), Y(y)] : null).reduce((s, q, i, a) => q ? s + (a[i - 1] ? "L" : "M") + q[0].toFixed(1) + "," + q[1].toFixed(1) : s, "");
+  const last = xs.length - 1;
+  return '<svg width="' + W + '" height="' + Hh + '" style="vertical-align:middle">' + (signed && mn < 0 && mx > 0 ? '<line x1="0" x2="' + W + '" y1="' + Y(0) + '" y2="' + Y(0) + '" stroke="#333"/>' : "") +
+    '<path d="' + p + '" fill="none" stroke="#ff9f1c" stroke-width="1"/>' + (ok(xs[last]) ? '<circle cx="' + X(last) + '" cy="' + Y(xs[last]) + '" r="2" fill="#ff9f1c"/>' : "") + "</svg>";
+}
+function toneChart(n) {
+  const b = n.tonechart.filter(x => ok(x.bin)).sort((a, c) => a.bin - c.bin), mx = Math.max(1, ...b.map(x => x.n));
+  const W = Math.max(300, Math.min(640, $("view").clientWidth - 16)), Hh = 64, bw = W / b.length;
+  let s = '<div class="note" style="padding-bottom:0">Articles by tone, last 3 days (GDELT tone bins: ← negative · positive →)</div><svg width="' + W + '" height="' + (Hh + 12) + '" style="margin:0 8px">';
+  b.forEach((x, i) => { const hh = x.n / mx * Hh; s += '<rect x="' + (i * bw + 1) + '" y="' + (Hh - hh) + '" width="' + (bw - 2) + '" height="' + hh + '" fill="' + (x.bin <= -2 ? "#f23645" : x.bin >= 2 ? "#2ebd85" : "#555") + '" data-tip="tone ' + x.bin + ": " + x.n + ' articles"/>';
+    if (x.bin % 5 === 0) s += '<text x="' + (i * bw + bw / 2) + '" y="' + (Hh + 10) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + x.bin + "</text>"; });
+  return s + "</svg>";
+}
+function posts(xs, lab) {
+  if (!xs || !xs.length) return '<div class="note">No ' + lab.toLowerCase() + " posts in the sample.</div>";
+  return '<div class="note" style="color:' + (lab === "BULLISH" ? "var(--up)" : "var(--dn)") + '">' + lab + "</div>" + xs.map(p =>
+    '<div class="post">' + esc(p.text) + '<div class="m">' + A(p.url, "@" + esc(p.handle)) + " · " + ageTxt(p.created) + " · ♥ " + (p.likes || 0) + " · ⟲ " + (p.reposts || 0) +
+    " · tone " + sg(p.tone, 2) + (p.emo && p.emo.length ? " · " + p.emo.map(e => EMO[e] || e).join(", ") : "") + "</div></div>").join("");
+}
+function heads(xs, lab) {
+  if (!xs || !xs.length) return '<div class="note">None.</div>';
+  return '<div class="note" style="color:' + (lab === "POSITIVE" ? "var(--up)" : "var(--dn)") + '">' + lab + "</div>" + xs.map(a =>
+    '<div class="post">' + A(a.url, esc(a.title)) + '<div class="m">tone bin ' + esc(a.bin) + " · " + esc((a.url || "").replace(/^https?:\/\/(www\.)?/, "").split("/")[0]) + "</div></div>").join("");
+}
+
+addEventListener("resize", () => { clearTimeout(window._rs); window._rs = setTimeout(() => cur && !cur.startsWith(LIVE) && show(cur), 200); });
+setInterval(() => { if (!document.hidden && cur && !cur.startsWith(LIVE)) { for (const k in cache) delete cache[k]; boot(); } }, 30 * 60e3);
+boot();
+</script>
+</body>
+</html>

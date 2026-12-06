@@ -16,6 +16,9 @@
 #                    (needs the SEC_CONTACT secret: the contact email the SEC asks automated clients to send)
 # and, from .github/scripts/altdata.py (open, official sources):
 #   alt/*.json       Wikipedia attention per stock, Congress trades (House and Senate STOCK Act reports), TSA checkpoint numbers
+# and, from .github/scripts/sentiment.py (free sources, shared text pipeline in textpipe.py):
+#   sent/*.json      Crowd Psychology: GDELT news (raw GKG files, every round), Bluesky posts (FinBERT + lexicons, every
+#                    3 hours per name), Wikipedia attention (optional BSKY_HANDLE / BSKY_APP_PASSWORD secrets: a Bluesky app password)
 # and publishes them on the "data" branch (one commit, replaced each round).
 # Pages read them from raw.githubusercontent.com, which allows cross-site reads. See docs/HOW-IT-WORKS.md.
 name: Refresh data feeds
@@ -44,12 +47,22 @@ jobs:
       - uses: actions/checkout@v5          # the feed script and terminal.html (screen tickers for SEC coverage)
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
-      - run: pip install -q openpyxl pypdf # openpyxl reads Damodaran's spreadsheet, pypdf the House trade reports
+      # openpyxl reads Damodaran's spreadsheet, pypdf the House trade reports; onnxruntime, tokenizers and numpy run FinBERT,
+      # vaderSentiment and pysentiment2 (Loughran-McDonald word lists) are the lexicons of the Crowd Psychology text pipeline
+      - run: |
+          pip install -q openpyxl pypdf onnxruntime tokenizers numpy vaderSentiment
+          pip install -q --no-deps pysentiment2
+      - uses: actions/cache@v4               # FinBERT (int8 ONNX, ~110 MB) downloaded once, not every run
+        with:
+          path: ~/.cache/sandy-finbert
+          key: finbert-xenova-int8-v1
       - name: Fetch and publish every 10 minutes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}   # masked in logs; never written to files
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}     # masked in logs; only sent in the User-Agent to sec.gov
+          BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}             # optional: a Bluesky account for search (app password,
+          BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }} # not the account password); never written to files
         run: |
           # Start from everything last published (the SEC files are many, so clone rather than curl each one)
           mkdir -p out
@@ -180,6 +193,8 @@ jobs:
             python .github/scripts/events.py out || echo "::warning::events.py failed"
             # Alternative data: Wikipedia attention, Congress trades, TSA checkpoint numbers (alt/*.json)
             python .github/scripts/altdata.py out || echo "::warning::altdata.py failed"
+            # Crowd Psychology: news and Bluesky tone, attention, emotion and narratives for covered names (sent/*.json)
+            python .github/scripts/sentiment.py out || echo "::warning::sentiment.py failed"
             # RBT (quant tools): FRED regime series as first published (ALFRED), once a day
             python .github/scripts/regime_hist.py out || echo "::warning::regime_hist.py failed"
             ls -la out | head -20; echo "edgar files: $(ls out/edgar 2>/dev/null | wc -l)"
