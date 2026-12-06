@@ -12,7 +12,8 @@ going back BACKFILL_DAYS, 48 a round, so the 90-day baseline fills in about 8 ho
 are shares and averages, so a day read from hourly files and a day read in full compare.
 
   sent/gkg/days.json    {day: {"_n": articles read, "_f": files read, ID: [n, tone_sum, pos_sum, neg_sum, n_pos, n_neg]}}
-  sent/gkg/recent.json  {ID: [[time, url, title, tone, pos, neg], …]} last 7 days, newest first, ≤ 300 per name
+  sent/gkg/recent.json  {ID: [[time, url, title, tone, pos, neg, title names it], …]} last 7 days, newest first,
+                        ≤ 100 per name and day
   sent/gkg/state.json   files read (so none is read twice)
 """
 import datetime as dt, html, io, json, os, re, time, urllib.request, zipfile
@@ -21,6 +22,7 @@ BASE = "http://data.gdeltproject.org/gdeltv2/"
 NEW_CAP = 6
 BACKFILL_PER_ROUND = int(os.environ.get("GKG_BACKFILL", "48"))   # ~0.3 s a file on a runner: 98 days fill in ~8 hours
 BACKFILL_DAYS = 98
+PER_DAY = 100            # articles kept per name and day for headlines (those naming it in the title first)
 TITLE_RE = re.compile(r"<PAGE_TITLE>(.*?)</PAGE_TITLE>", re.S)
 MARKET_THEMES = ("ECON_STOCKMARKET",)
 CORP = set("inc incorporated corp corporation co company companies group holdings holding plc ltd limited llc lp sa nv ag se "
@@ -99,7 +101,8 @@ def parse(raw, matcher, has_market):
             o = o.split(",", 1)[0].strip().lower()
             if o: orgs.add(o)
         m = TITLE_RE.search(f[26]); title = html.unescape(m.group(1).strip()) if m else ""
-        ids = matcher.ids(orgs) | matcher.title_ids(title)
+        tid = matcher.title_ids(title)
+        ids = matcher.ids(orgs) | tid
         if has_market and any(t in f[7] for t in MARKET_THEMES): ids.add("_MARKET")
         if not ids: continue
         try:
@@ -108,7 +111,8 @@ def parse(raw, matcher, has_market):
         for i in ids:
             a = agg.setdefault(i, [0, 0.0, 0.0, 0.0, 0, 0])
             a[0] += 1; a[1] += tone; a[2] += pos; a[3] += neg; a[4] += tone >= 2; a[5] += tone <= -2
-            rows.append((i, [f[1][:12], f[4], title[:300], round(tone, 2), round(pos, 2), round(neg, 2)]))
+            # last field: 1 when the title names the company (an article that only mentions it in passing has 0)
+            rows.append((i, [f[1][:12], f[4], title[:300], round(tone, 2), round(pos, 2), round(neg, 2), 1 if i in tid else 0]))
     return total, agg, rows
 
 
@@ -172,11 +176,12 @@ def update(out_dir, ents, ua, now=None, budget_s=120, log=print):
     days = {d: v for d, v in days.items() if d >= cut}
     rc = (now - dt.timedelta(days=7)).strftime("%Y%m%d%H%M")
     for i in list(recent):
-        seen, keep = set(), []
-        for r in sorted(recent[i], key=lambda r: r[0], reverse=True):
+        seen, keep, per_day = set(), [], {}
+        for r in sorted(recent[i], key=lambda r: (r[6] if len(r) > 6 else 0, r[0]), reverse=True):   # title matches first
             if r[0] < rc or r[1] in seen: continue
-            seen.add(r[1]); keep.append(r)
-        recent[i] = keep[:300]
+            if per_day.get(r[0][:8], 0) >= PER_DAY: continue
+            seen.add(r[1]); keep.append(r); per_day[r[0][:8]] = per_day.get(r[0][:8], 0) + 1
+        recent[i] = sorted(keep, key=lambda r: r[0], reverse=True)
         if not keep: recent.pop(i)
     cutf = (now - dt.timedelta(days=BACKFILL_DAYS + 2)).strftime("%Y%m%d%H%M%S")
     st["done"] = sorted(x for x in done if x >= cutf)

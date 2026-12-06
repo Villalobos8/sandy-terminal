@@ -176,7 +176,7 @@ async function show(id) {
   // Tone
   h += '<div class="grp">TONE · POSITIVE AND NEGATIVE KEPT APART</div><table><thead><tr><th class="l">TEXTS</th><th>N</th><th>POSITIVE</th><th>NEGATIVE</th><th class="l"></th><th class="l">NOTE</th></tr></thead><tbody>';
   if (d.social) h += row("Bluesky posts, 72 h", s.n, s.pos_share, s.neg_share, "FinBERT blended with VADER and finance slang" + (ok(s.pos_mean) ? " · mean prob. " + num(s.pos_mean, 2) + " / " + num(s.neg_mean, 2) : ""));
-  if (n.headlines) h += row("News headlines, 48 h", hl.n, hl.pos_share, hl.neg_share, "FinBERT on headlines (Loughran-McDonald as a check)");
+  if (n.headlines) h += row("News headlines, 48 h", hl.n, hl.pos_share, hl.neg_share, "FinBERT on headlines" + (hl.named_in_title ? " that name it in the title" : "") + " (Loughran-McDonald as a check)");
   if (n.tonechart_n) h += row("News articles, 3 days", n.tonechart_n, n.tone_pos_share, n.tone_neg_share, "GDELT full-text tone: positive ≥ +2, negative ≤ −2 · spread " + num(n.tone_sd, 1));
   h += "</tbody></table>";
   if (n.tonechart && n.tonechart.length) h += toneChart(n);
@@ -194,7 +194,8 @@ async function show(id) {
   themes.sort((a, b) => ((nn[b] || {}).now || 0) + ((ns[b] || {}).now || 0) - ((nn[a] || {}).now || 0) - ((ns[a] || {}).now || 0));
   if (themes.length) {
     h += '<div class="grp">NARRATIVES · SHARE OF THE TEXTS THAT CARRY A THEME</div><table><thead><tr><th class="l">THEME</th><th data-tip="Headlines of the last 48 hours">NEWS 48 H</th><th data-tip="Headlines of days 3 to 7">NEWS DAYS 3–7</th><th>CHANGE</th><th>BLUESKY 72 H</th><th class="l"></th></tr></thead><tbody>';
-    themes.slice(0, 8).forEach(k => { const a = nn[k] || {}, b = ns[k] || {}, ch = ok(a.now) && ok(a.prev) ? a.now - a.prev : null;
+    const havePrev = (hl.prev_n || 0) >= 10;
+    themes.slice(0, 8).forEach(k => { const a = Object.assign({}, nn[k] || {}); if (!havePrev) a.prev = null; const b = ns[k] || {}, ch = ok(a.now) && ok(a.prev) ? a.now - a.prev : null;
       h += "<tr><td class=l>" + esc(k) + "</td><td>" + pc(a.now) + "</td><td class=dim>" + pc(a.prev) + '</td><td class="' + (ch > 0.05 ? "up" : ch < -0.05 ? "dn" : "dim") + '">' + (ok(ch) ? sg(ch * 100, 0) + " pt" : "—") + "</td><td>" + pc(b.now) +
         '</td><td class=l><span class="bar" style="width:' + Math.round(Math.max(a.now || 0, b.now || 0) * 120) + 'px"></span></td></tr>'; });
     h += "</tbody></table>";
@@ -226,7 +227,8 @@ async function show(id) {
   else src.push('Social: Bluesky not available for this name' + ((d.warnings || []).some(x => /social/.test(x)) ? " (" + esc(d.warnings.find(x => /social/.test(x))) + ")" : "") + ".");
   if (w.title) src.push("Attention: " + A("https://wikimedia.org/api/rest_v1/", "Wikimedia page views") + " (see ALT).");
   src.push("Scoring: " + esc(idx.engine || "") + ". Each name refreshes every " + esc(idx.refresh_h || 3) + " h; card built " + ageTxt(d.fetched_at) + ".");
-  if ((d.warnings || []).length) src.push('<span class="dn">' + d.warnings.map(esc).join(" · ") + "</span>");
+  const wn = (d.warnings || []).filter(x => !(/^social:/.test(x) && !d.social));
+  if (wn.length) src.push('<span class="dn">' + wn.map(esc).join(" · ") + "</span>");
   $("src").innerHTML = src.join("<br>");
   $("status").textContent = "UPDATED " + ageTxt(d.fetched_at).toUpperCase();
 }

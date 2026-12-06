@@ -277,7 +277,12 @@ def one(ent, bs, scorer, sources):
         for d in keys[-3:]:
             if d in share: hist["days"].setdefault(d, {}).update({"news_n": nday[d], "news_share": round(share[d], 3), "news_tone": None if tone.get(d) is None else round(tone[d], 3)})
         cut2 = (NOW - dt.timedelta(days=2)).strftime("%Y%m%d%H%M"); cut3 = (NOW - dt.timedelta(days=3)).strftime("%Y%m%d%H%M")
-        heads = [{"text": r[2], "created": r[0], "url": r[1], "gtone": r[3]} for r in arts if r[2]]
+        # Headlines that name the company in the title say something about it; one that names it in passing (the
+        # article is about something else) would only add noise to tone, stance and narratives. Fall back to all
+        # when fewer than 20 titles name it (and for the market, matched by theme).
+        named = [r for r in arts if r[2] and len(r) > 6 and r[6]]
+        hsrc = named if len(named) >= 20 or (named and ent["kind"] == "stock" and len(named) >= len(arts) / 3) else [r for r in arts if r[2]]
+        heads = [{"text": r[2], "created": r[0], "url": r[1], "gtone": r[3]} for r in hsrc]
         heads, dd = tp.dedupe(heads)
         scorer.score(heads, social=False)
         recent = [h for h in heads if h["created"] >= cut2]
@@ -289,7 +294,8 @@ def one(ent, bs, scorer, sources):
         tot = len(a3)
         mean3 = sum(r[3] for r in a3) / tot if tot else None
         def ex(rev):
-            xs = sorted([r for r in a3 if r[2]], key=lambda r: r[3], reverse=rev)
+            pool = [r for r in a3 if r[2] and len(r) > 6 and r[6]] or [r for r in a3 if r[2]]
+            xs = sorted(pool, key=lambda r: r[3], reverse=rev)
             seen, outx = set(), []
             for r in xs:
                 k = tp.norm(r[2])
@@ -312,7 +318,7 @@ def one(ent, bs, scorer, sources):
             "tone_pos_share": round(sum(1 for r in a3 if r[3] >= 2) / tot, 3) if tot else None,
             "tone_neg_share": round(sum(1 for r in a3 if r[3] <= -2) / tot, 3) if tot else None,
             "tone_sd": round((sum((r[3] - mean3) ** 2 for r in a3) / tot) ** 0.5, 2) if tot else None,
-            "headlines": {"n": len(recent), "dedupe": dd, **{k: agg.get(k) for k in ("pos_share", "neg_share", "bull", "bear", "bull_bear", "disagreement", "emotion", "emotions")}},
+            "headlines": {"n": len(recent), "dedupe": dd, "named_in_title": hsrc is named, "prev_n": len(older), **{k: agg.get(k) for k in ("pos_share", "neg_share", "bull", "bear", "bull_bear", "disagreement", "emotion", "emotions")}},
             "narratives": {k: {"now": v[1], "n": v[0], "prev": (agg_prev.get("narratives", {}).get(k) or [0, 0])[1]} for k, v in list(agg.get("narratives", {}).items())[:8]},
             "terms": tp.terms([h["text"] for h in recent], exclude=sum((n.lower().split() for n in ent.get("names") or []), [])),
             "examples_pos": ex(True), "examples_neg": ex(False),
