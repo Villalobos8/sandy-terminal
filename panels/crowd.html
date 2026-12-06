@@ -149,7 +149,8 @@ async function show(id) {
   let h = "";
   const n = d.news || {}, s = d.social || {}, w = d.wiki || {}, at = d.attention || {}, cy = d.cycle || { label: "UNKNOWN", why: [] };
   const hl = n.headlines || {};
-  const sideS = s.n >= 20 ? s : null, sideSrc = sideS ? "posts" : "headlines", side = sideS || (hl.n ? hl : null);
+  const bz = d.biz || {}, sb = d.subs || {};
+  const sideS = s.n >= 20 ? s : bz.n >= 20 ? bz : null, sideSrc = s.n >= 20 ? "Bluesky posts" : bz.n >= 20 ? "/biz/ posts" : "headlines", side = sideS || (hl.n ? hl : null);
   const dirN = side ? side.bull + side.bear : 0;
   // Read line
   h += '<div class="read"><span class="cyc c-' + cy.label + '">' + cy.label + "</span> " + esc(CYCLE[cy.label] || "") +
@@ -163,7 +164,7 @@ async function show(id) {
     tile("DISAGREEMENT", side && ok(side.disagreement) ? num(side.disagreement, 2) : "—", side && ok(side.disagreement) ? (side.disagreement < 0.6 ? "one-sided" : side.disagreement > 0.9 ? "split" : "leaning") : "", "Antweiler and Frank (2004): 0 = every directional voice on one side, 1 = evenly split. Low disagreement at an extreme tends to mark late-stage moves; rising disagreement often comes before a turn.") +
     tile("POSITIVE · NEGATIVE", side ? '<span class="up">' + pc(side.pos_share) + '</span> · <span class="dn">' + pc(side.neg_share) + "</span>" : "—", sideSrc, "Share of " + sideSrc + " read as positive and as negative, kept apart: negative tone reacts more to losses than positive tone to gains, and only negative tone showed short-term predictive power in research.") +
     tile("DOMINANT EMOTION", (side && side.emotion) ? EMO[side.emotion] : "NONE CLEAR", side ? (side.emotion_hits != null ? side.emotion_hits + " emotion markers" : "") : "", "Euphoria (to the moon, can't lose, FOMO), fear, anger, capitulation (I give up, never again), surprise. Shown only when one emotion clearly leads.") +
-    tile("SAMPLE", (s.n != null ? s.n + " posts" : "no posts"), (hl.n != null ? hl.n + " headlines (48 h)" : "") + (s.n != null && s.n < 20 ? ' <small class="dn">THIN</small>' : ""), "Bluesky posts of the last 72 hours after removing duplicates and bot-like or promotional posts, and news headlines of the last 48 hours after removing duplicates.") +
+    tile("SAMPLE", (s.n != null ? s.n + " posts" : "no posts"), (bz.n ? bz.n + " on /biz/ · " : "") + (sb.n ? sb.n + " newsletter posts · " : "") + (hl.n != null ? hl.n + " headlines (48 h)" : "") + (s.n != null && s.n < 20 ? ' <small class="dn">THIN</small>' : ""), "Bluesky posts of the last 72 hours after removing duplicates and bot-like or promotional posts, and news headlines of the last 48 hours after removing duplicates.") +
     "</div>";
   // Attention
   h += '<div class="grp">ATTENTION · TODAY vs ITS OWN 90-DAY BASELINE</div><table><thead><tr><th class="l">SOURCE</th><th>Z</th><th>LATEST</th><th class="l">MEASURE</th><th class="l">LAST 90 DAYS</th></tr></thead><tbody>';
@@ -172,7 +173,18 @@ async function show(id) {
     '</td><td class=l data-tip="Counted in the GDELT files read so far today; the z-score uses the share of all articles, so a partly read day still compares">articles naming it today (UTC), as a share of all GDELT articles</td><td class=l>' + spark(n.spark_share) + "</td></tr>";
   if (d.social) h += "<tr><td class=l>Bluesky</td><td class='" + zCls(s.z) + "'>" + (ok(s.z) ? sg(s.z) : '<span class="dim" data-tip="Bluesky has no history API, so Sandy builds the baseline itself, one day per day. A z-score needs 30 full days.">' + (s.baseline_days || 0) + "/30 d</span>") + "</td><td>" + num(((s.per_day || []).slice(-2, -1)[0] || [])[1], 0) +
     "</td><td class=l>posts yesterday (UTC)" + (s.complete === false ? ' <span class="dn" data-tip="More posts than the job reads per refresh: the count is a lower bound and is kept out of the baseline">capped</span>' : "") + "</td><td class='l dim'>" + (s.per_day || []).map(p => esc(p[0].slice(5)) + " " + p[1]).join(" · ") + "</td></tr>";
+  if (d.biz) h += "<tr><td class=l>/biz/</td><td class='" + zCls(bz.z) + "'>" + (ok(bz.z) ? sg(bz.z) : '<span class="dim" data-tip="Sandy counts /biz/ mentions day by day; a z-score needs 30 days">' + (bz.baseline_days || 0) + "/30 d</span>") + "</td><td>" + num(((bz.per_day || []).slice(-2, -1)[0] || [])[1], 0) +
+    "</td><td class=l>posts naming it yesterday (UTC), as a share of all /biz/ posts</td><td class='l dim'>" + (bz.per_day || []).map(p => esc(p[0].slice(5)) + " " + p[1]).join(" · ") + "</td></tr>";
   h += "</tbody></table>";
+  // Voices: each source on its own, so the retail crowd, the loud end and the analysts can be compared
+  const V = [["Bluesky", "posts, 72 h", d.social ? s : null], ["/biz/", "posts, 72 h", d.biz ? bz : null], ["Newsletters", "posts, 14 days", d.subs ? sb : null], ["News", "headlines, 48 h", n.headlines ? hl : null]].filter(v => v[2]);
+  if (V.length) {
+    h += '<div class="grp">VOICES · EACH SOURCE ON ITS OWN</div><table><thead><tr><th class="l">SOURCE</th><th>N</th><th>POSITIVE</th><th>NEGATIVE</th><th>BULL / BEAR</th><th>% BULL</th><th data-tip="0 one-sided, 1 evenly split">DISAGREEMENT</th><th class="l">EMOTION</th></tr></thead><tbody>';
+    V.forEach(([nm, unit, v]) => { const dn = (v.bull || 0) + (v.bear || 0);
+      h += "<tr><td class=l>" + nm + ' <span class="dim">' + unit + "</span></td><td>" + num(v.n, 0) + (v.n < 20 ? ' <small class="dn">THIN</small>' : "") + '</td><td class="up">' + pc(v.pos_share) + '</td><td class="dn">' + pc(v.neg_share) + "</td><td>" + (dn ? v.bull + " / " + v.bear : "—") +
+        "</td><td>" + (dn ? Math.round(v.bull / dn * 100) + "%" : "—") + "</td><td>" + (ok(v.disagreement) ? num(v.disagreement, 2) : "—") + "</td><td class=l>" + esc(v.emotion ? EMO[v.emotion] : "") + "</td></tr>"; });
+    h += "</tbody></table>";
+  }
   // Tone
   h += '<div class="grp">TONE · POSITIVE AND NEGATIVE KEPT APART</div><table><thead><tr><th class="l">TEXTS</th><th>N</th><th>POSITIVE</th><th>NEGATIVE</th><th class="l"></th><th class="l">NOTE</th></tr></thead><tbody>';
   if (d.social) h += row("Bluesky posts, 72 h", s.n, s.pos_share, s.neg_share, "FinBERT blended with VADER and finance slang" + (ok(s.pos_mean) ? " · mean prob. " + num(s.pos_mean, 2) + " / " + num(s.neg_mean, 2) : ""));
@@ -205,6 +217,12 @@ async function show(id) {
   // Examples
   if (d.social && ((s.examples_bull || []).length || (s.examples_bear || []).length))
     h += '<div class="grp">EXAMPLE POSTS · MOST ENGAGED, LAST 72 H</div><div class="two"><div>' + posts(s.examples_bull, "BULLISH") + "</div><div>" + posts(s.examples_bear, "BEARISH") + "</div></div>";
+  if ((bz.examples || []).length) {
+    const bx = st => bz.examples.filter(e => e.stance === st).map(e => '<div class="post">' + esc(e.text) + '<div class="m">' + A(e.url, "/biz/ post") + " · " + ageTxt(e.time) + " · tone " + sg(e.tone, 2) + "</div></div>").join("") || '<div class="note">None.</div>';
+    h += '<div class="grp">/biz/ · STRONGEST BULLISH AND BEARISH POSTS, 72 H</div><div class="two"><div><div class="note" style="color:var(--up)">BULLISH</div>' + bx(1) + '</div><div><div class="note" style="color:var(--dn)">BEARISH</div>' + bx(-1) + "</div></div>";
+  }
+  if ((sb.items || []).length)
+    h += '<div class="grp">NEWSLETTERS · POSTS THAT NAME IT, 14 DAYS</div>' + sb.items.map(it => '<div class="post">' + A(it.url, esc(it.title)) + '<div class="m">' + esc(it.feed) + " · " + ageTxt(it.time) + ' · <span class="' + (it.stance > 0 ? "up" : it.stance < 0 ? "dn" : "dim") + '">' + (it.stance > 0 ? "BULLISH" : it.stance < 0 ? "BEARISH" : "NEUTRAL") + "</span> · tone " + sg(it.tone, 2) + (cur !== "_MARKET" ? " · " + it.n + " sentence" + (it.n > 1 ? "s" : "") + " scored" : "") + "</div></div>").join("");
   if ((n.examples_pos || []).length || (n.examples_neg || []).length)
     h += '<div class="grp">EXAMPLE HEADLINES · MOST POSITIVE AND MOST NEGATIVE TONE, 3 DAYS</div><div class="two"><div>' + heads(n.examples_pos, "POSITIVE") + "</div><div>" + heads(n.examples_neg, "NEGATIVE") + "</div></div>";
   // What was filtered
@@ -214,8 +232,8 @@ async function show(id) {
       (Object.keys(f).length ? Object.entries(f).map(([k, v]) => v + " " + esc(k)).join(", ") + " filtered out" : "none filtered out") + ", <b>" + num(s.n, 0) + "</b> scored. Search: " + esc(s.auth || "") + ".</div>";
   }
   // Other names
-  h += '<div class="grp">COVERED NAMES · CLICK ONE</div><table><thead><tr><th class="l">NAME</th><th class="l">CYCLE</th><th>ATTN z</th><th>POSTS</th><th>BULL/BEAR</th><th>POS · NEG</th><th class="l">EMOTION</th><th class="l">UPDATED</th></tr></thead><tbody>';
-  (idx.entities || []).forEach(e => h += '<tr data-id="' + esc(e.id) + '"' + (e.id === id ? ' style="background:#151515"' : "") + "><td class=l>" + esc(e.id === "_MARKET" ? "US STOCK MARKET" : e.id) + '</td><td class=l><span class="cyc c-' + esc(e.cycle) + '">' + esc(e.cycle) + '</span></td><td class="' + zCls(e.att_z) + '">' + sg(e.att_z) + "</td><td>" + num(e.posts, 0) +
+  h += '<div class="grp">COVERED NAMES · CLICK ONE</div><table><thead><tr><th class="l">NAME</th><th class="l">CYCLE</th><th>ATTN z</th><th>POSTS</th><th>/BIZ/</th><th data-tip="Newsletter posts naming it, 7 days">LETTERS</th><th>BULL/BEAR</th><th>POS · NEG</th><th class="l">EMOTION</th><th class="l">UPDATED</th></tr></thead><tbody>';
+  (idx.entities || []).forEach(e => h += '<tr data-id="' + esc(e.id) + '"' + (e.id === id ? ' style="background:#151515"' : "") + "><td class=l>" + esc(e.id === "_MARKET" ? "US STOCK MARKET" : e.id) + '</td><td class=l><span class="cyc c-' + esc(e.cycle) + '">' + esc(e.cycle) + '</span></td><td class="' + zCls(e.att_z) + '">' + sg(e.att_z) + "</td><td>" + num(e.posts, 0) + "</td><td>" + num(e.biz, 0) + "</td><td>" + num(e.subs, 0) +
     "</td><td>" + (ok(e.bull_bear) ? num(e.bull_bear, 2) : "—") + '</td><td><span class="up">' + pc(e.pos) + '</span> · <span class="dn">' + pc(e.neg) + "</span></td><td class=l>" + esc(e.emotion ? EMO[e.emotion] : "") + "</td><td class=l>" + ageTxt(e.updated) + "</td></tr>");
   h += "</tbody></table>";
   $("view").innerHTML = h;
@@ -225,6 +243,8 @@ async function show(id) {
   if (n.query) src.push("News: " + A("https://blog.gdeltproject.org/gdelt-2-0-our-global-world-in-realtime/", "GDELT Global Knowledge Graph") + " raw 15-minute files, English-language sources (" + esc(n.query) + "), last file read " + ageTxt(d.news_at) + (d.news_at && (Date.now() - Date.parse(d.news_at)) / 3600e3 > 3 ? ' <span class="dn">(stale)</span>' : "") + ".");
   if (d.social) src.push("Social: " + A("https://docs.bsky.app/docs/api/app-bsky-feed-search-posts", "Bluesky public posts") + ", fetched " + ageTxt(d.social_at) + (s.stale_since ? ' <span class="dn">(last refresh failed: numbers from ' + ageTxt(s.stale_since) + ")</span>" : "") + ".");
   else src.push('Social: Bluesky not available for this name' + ((d.warnings || []).some(x => /social/.test(x)) ? " (" + esc(d.warnings.find(x => /social/.test(x))) + ")" : "") + ".");
+  if (d.biz) src.push("/biz/: posts from " + A("https://boards.4chan.org/biz/", "4chan /biz/") + " through 4chan's read-only API, read " + ageTxt(bz.fetched_at) + "; only scores are kept, excerpts link to the post.");
+  if (d.subs) src.push("Newsletters: public RSS feeds of " + esc(((idx.sources || {}).newsletters || "").replace(/^[^:]*: /, "")) + ", read " + ageTxt(sb.fetched_at) + ".");
   if (w.title) src.push("Attention: " + A("https://wikimedia.org/api/rest_v1/", "Wikimedia page views") + " (see ALT).");
   src.push("Scoring: " + esc(idx.engine || "") + ". Each name refreshes every " + esc(idx.refresh_h || 3) + " h; card built " + ageTxt(d.fetched_at) + ".");
   const wn = (d.warnings || []).filter(x => !(/^social:/.test(x) && !d.social));

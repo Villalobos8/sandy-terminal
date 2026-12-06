@@ -28,6 +28,7 @@ import datetime as dt, json, math, os, re, sys, time, urllib.error, urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import textpipe as tp
 import gdeltgkg
+import forums
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "out"
 REPO = os.environ.get("GITHUB_REPOSITORY", "Villalobos8/sandy-terminal")
@@ -40,6 +41,7 @@ BUDGET_S = float(os.environ.get("SENT_BUDGET_S", "150"))
 GKG_BUDGET_S = float(os.environ.get("SENT_GKG_BUDGET_S", "90"))
 NEWS_H = float(os.environ.get("SENT_NEWS_H", "1"))     # cards are rebuilt hourly from the GDELT aggregates
 GKG = {"days": {}, "recent": {}, "fetched_at": None, "status": {}}
+FORUMS = {"biz": None, "subs": None}
 MODEL_DIR = os.environ.get("FINBERT_DIR", os.path.expanduser("~/.cache/sandy-finbert"))
 WARN = []
 
@@ -404,6 +406,34 @@ def one(ent, bs, scorer, sources):
                 if age_h(old.get("social_at") or "") > 2 * REFRESH_H: out["social"]["stale_since"] = old.get("social_at")
     out["social_at"] = STAMP if fresh_soc else old.get("social_at")
 
+    # /biz/ (4chan's read-only API) and newsletters (RSS): scores only, see forums.py
+    bz = None
+    if FORUMS["biz"]:
+        items, bshare, bex = forums.biz_for(FORUMS["biz"], t, keys)
+        agg = tp.aggregate(items)
+        bl = [None if bshare.get(d) is None else math.log(bshare[d] + 0.5) for d in keys]
+        zb = tp.robust_z(bl, len(keys) - 2, min_n=30, floor=0.25)
+        out["biz"] = {"source": "4chan /biz/", "window_h": 72, "n": agg.get("n", 0), "z": None if zb is None else round(zb, 2),
+                      "baseline_days": sum(1 for x in bl[-92:-8] if x is not None),
+                      "per_day": [[d, (FORUMS["biz"]["days"].get(d) or {}).get(t, 0)] for d in keys[-4:]],
+                      **{k: agg.get(k) for k in ("pos_share", "neg_share", "pos_mean", "neg_mean", "bull", "bear", "bull_bear", "disagreement", "emotion", "emotions", "emotion_hits")},
+                      "narratives": {k: {"now": v[1], "n": v[0]} for k, v in list(agg.get("narratives", {}).items())[:8]},
+                      "examples": bex, "fetched_at": FORUMS["biz"].get("fetched_at")}
+        if agg.get("n"): bz = agg
+    if FORUMS["subs"]:
+        its = forums.subs_for(FORUMS["subs"], t)
+        n7 = [x for x in its if x["time"] >= (NOW - dt.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")]
+        dirn = [x for x in its if x["stance"]]
+        bull = sum(1 for x in dirn if x["stance"] > 0); bear = len(dirn) - bull
+        a_ = (bull - bear) / (bull + bear) if dirn else 0
+        out["subs"] = {"source": "Newsletters (RSS)", "window_d": 14, "n": len(its), "n7": len(n7),
+                       "feeds": len({x["feed"] for x in its}),
+                       "pos_share": round(sum(1 for x in its if x["tone"] > 0.25) / len(its), 3) if its else None,
+                       "neg_share": round(sum(1 for x in its if x["tone"] < -0.25) / len(its), 3) if its else None,
+                       "bull": bull, "bear": bear, "bull_bear": round((bull + 1) / (bear + 1), 2) if its else None,
+                       "disagreement": round(math.sqrt(max(0, 1 - a_ * a_)), 3) if dirn else None,
+                       "items": its[:8], "fetched_at": FORUMS["subs"].get("fetched_at")}
+
     # Wikipedia
     wk = wiki_attention(t) if ent["kind"] == "stock" else None
     if wk: out["wiki"] = wk
@@ -413,7 +443,8 @@ def one(ent, bs, scorer, sources):
     p3 = [x for x in [(wk or {}).get("z_prev3_max"), (out.get("news") or {}).get("z_prev3_max")] if x is not None]
     att = sorted(zs)[len(zs) // 2] if len(zs) % 2 else (sum(sorted(zs)[len(zs) // 2 - 1: len(zs) // 2 + 1]) / 2 if zs else None)
     out["attention"] = {"z": None if att is None else round(att, 2), "parts": len(zs), "prev3_max": max(p3) if p3 else None}
-    lab, why = cycle(att, out["attention"]["prev3_max"], soc, nws)
+    # The crowd's side of the cycle: Bluesky when it has 20 posts, else /biz/, else headlines
+    lab, why = cycle(att, out["attention"]["prev3_max"], soc if soc and soc.get("n", 0) >= 20 else (bz if bz and bz.get("n", 0) >= 20 else soc), nws)
     out["cycle"] = {"label": lab, "why": why}
     hist["days"] = {d: v for d, v in sorted(hist["days"].items())[-400:]}
     save(path("hist", t + ".json"), hist)
@@ -431,11 +462,24 @@ def main():
     except Exception as e: warn("GDELT GKG update failed: %s: %s" % (type(e).__name__, e)); GKG["status"] = {"error": str(e)[:120]}
     GKG["days"] = load(path("gkg", "days.json")) or {}; GKG["recent"] = load(path("gkg", "recent.json")) or {}
     GKG["fetched_at"] = (load(path("gkg", "state.json")) or {}).get("fetched_at")
+    # /biz/ every 20 minutes, newsletters every 3 hours (forums.py); each keeps its last state when it fails
+    fscorer = None
+    for k, fn in (("biz", forums.biz), ("subs", forums.subs)):
+        try:
+            due_f = age_h((load(path(k, "state.json")) or {}).get("fetched_at") or "") >= (forums.BIZ_EVERY_MIN / 60 if k == "biz" else forums.SUBS_EVERY_H)
+            if due_f and fscorer is None: fscorer = tp.Scorer(tp.ensure_finbert(MODEL_DIR), cache_path=path("finbert-cache.json"))
+            st_, err = fn(OUT, list(ents.values()), UA, fscorer, tp, NOW, log=log) if due_f else (load(path(k, "state.json")), None)
+            FORUMS[k] = st_
+            if err: warn("%s: %s" % (k, err))
+        except Exception as e:
+            warn("%s failed: %s: %s" % (k, type(e).__name__, e)); FORUMS[k] = load(path(k, "state.json"))
+    if fscorer: fscorer.save_cache()
     # A card is rebuilt when its news side is older than NEWS_H or its social side older than REFRESH_H; oldest first
     oldest = lambda i: min((prev.get(i) or {}).get("updated") or "", (prev.get(i) or {}).get("social_at") or "")
     due = sorted([e for e in ents.values() if age_h((prev.get(e["id"]) or {}).get("updated") or "") >= NEWS_H
                   or age_h((prev.get(e["id"]) or {}).get("social_at") or "") >= REFRESH_H], key=lambda e: oldest(e["id"]))
-    sources = {"gdelt": GKG["status"], "bluesky": {"ok": 0, "fail": 0}}
+    sources = {"gdelt": GKG["status"], "bluesky": {"ok": 0, "fail": 0},
+               "biz": (FORUMS["biz"] or {}).get("last_run"), "newsletters": (FORUMS["subs"] or {}).get("last_run")}
     if not due:
         log("Sentiment: nothing due (%d names)" % len(ents)); return
     model = tp.ensure_finbert(MODEL_DIR)
@@ -458,7 +502,8 @@ def main():
                            "social_z": s.get("z"), "posts": s.get("n"), "headlines": (n.get("headlines") or {}).get("n"),
                            "pos": s.get("pos_share"), "neg": s.get("neg_share"), "bull_bear": s.get("bull_bear"),
                            "disagreement": s.get("disagreement"), "emotion": s.get("emotion") or (n.get("headlines") or {}).get("emotion"),
-                           "tone_today": n.get("tone_today"), "warnings": len(o["warnings"])}
+                           "tone_today": n.get("tone_today"), "biz": (o.get("biz") or {}).get("n"), "subs": (o.get("subs") or {}).get("n7"),
+                           "warnings": len(o["warnings"])}
         for w in o["warnings"]: warn("%s %s" % (ent["id"], w))
     scorer.save_cache()
     order = {"_MARKET": -1}
@@ -468,7 +513,9 @@ def main():
         "bluesky_auth": bs.mode if bs else "unavailable",
         "sources": {"news": "GDELT Global Knowledge Graph 2.1 raw files (data.gdeltproject.org), English-language sources",
                     "social": "Bluesky public posts (app.bsky.feed.searchPosts)",
-                    "attention": "Wikimedia page views (alt/wiki), GDELT article share, Bluesky post counts"},
+                    "attention": "Wikimedia page views (alt/wiki), GDELT article share, Bluesky post counts",
+                    "biz": "4chan /biz/ through 4chan's read-only JSON API (boards.4chan.org/biz/)",
+                    "newsletters": "Finance newsletters' public RSS feeds: " + ", ".join(forums.FEEDS)},
         "round": {"done": done, "due": len(due), "seconds": round(time.time() - t0), "status": sources, "scored_now": scorer.scored_now},
         "entities": ent_rows, "warnings": WARN[:30]})
     log("Sentiment ok: %d of %d due names in %.0fs (%s), engine %s, FinBERT scored %d new texts"
