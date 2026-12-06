@@ -121,7 +121,10 @@ BSKY_SESSION = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "sandy-bsky-s
 
 class Bsky:
     def __init__(self):
-        self.handle, self.pw = os.environ.get("BSKY_HANDLE", "").strip(), os.environ.get("BSKY_APP_PASSWORD", "").strip()
+        self.handle = os.environ.get("BSKY_HANDLE", "").strip().lstrip("@")
+        if self.handle and "." not in self.handle and "@" not in self.handle: self.handle += ".bsky.social"   # "name" → "name.bsky.social"
+        self.pw = os.environ.get("BSKY_APP_PASSWORD", "").strip()
+        self.pds = "https://bsky.social"
         self.jwt = None; self.mode = "public"; self.calls = 0; self.dead = ""
         if self.handle and self.pw: self.login()
 
@@ -130,17 +133,31 @@ class Bsky:
         try:
             if refresh and s.get("refreshJwt") and age_h(s.get("at", "")) < 24 * 30:
                 if age_h(s.get("at", "")) < 1.5: self.jwt = s["accessJwt"]; self.mode = "app password"; return
-                r = json.loads(http("https://bsky.social/xrpc/com.atproto.server.refreshSession", data=b"",
+                self.pds = s.get("pds") or self.pds
+                r = json.loads(http(self.pds + "/xrpc/com.atproto.server.refreshSession", data=b"",
                                     headers={"Authorization": "Bearer " + s["refreshJwt"]}))
             else:
-                r = json.loads(http("https://bsky.social/xrpc/com.atproto.server.createSession",
+                self.pds = self.find_pds()
+                r = json.loads(http(self.pds + "/xrpc/com.atproto.server.createSession",
                                     data=json.dumps({"identifier": self.handle, "password": self.pw}).encode(),
                                     headers={"Content-Type": "application/json"}))
             self.jwt = r["accessJwt"]; self.mode = "app password"
-            save(BSKY_SESSION, {"accessJwt": r["accessJwt"], "refreshJwt": r["refreshJwt"], "at": STAMP})
+            save(BSKY_SESSION, {"accessJwt": r["accessJwt"], "refreshJwt": r["refreshJwt"], "at": STAMP, "pds": self.pds})
         except Exception as e:
             if refresh and s: return self.login(refresh=False)
             warn("Bluesky login failed (%s): trying anonymous search" % str(e)[:80]); self.jwt = None; self.mode = "public"
+
+    def find_pds(self):
+        """The account's own server (accounts on a self-hosted or non-bsky.social PDS must log in there)."""
+        if "@" in self.handle: return "https://bsky.social"          # an email: bsky.social accounts only
+        try:
+            did = json.loads(http("https://public.api.bsky.app/xrpc/com.atproto.identity.resolveHandle?handle=" + urllib.parse.quote(self.handle)))["did"]
+            doc = json.loads(http(("https://plc.directory/" + did) if did.startswith("did:plc:") else "https://%s/.well-known/did.json" % did.split(":", 2)[2]))
+            for sv in doc.get("service", []):
+                if sv.get("type") == "AtprotoPersonalDataServer": return sv["serviceEndpoint"].rstrip("/")
+        except Exception as e:
+            warn("Bluesky: could not resolve the handle %s (%s)" % ("(set)" if self.handle else "(empty)", str(e)[:80]))
+        return "https://bsky.social"
 
     def search(self, q, since, pages=5):
         """Latest English posts matching q since `since`. Returns (posts, complete): complete when the window was exhausted."""
@@ -148,7 +165,7 @@ class Bsky:
         for _ in range(pages):
             prm = {"q": q, "sort": "latest", "lang": "en", "limit": 100, "since": since}
             if cursor: prm["cursor"] = cursor
-            base = "https://bsky.social/xrpc/" if self.jwt else "https://public.api.bsky.app/xrpc/"
+            base = (self.pds + "/xrpc/") if self.jwt else "https://public.api.bsky.app/xrpc/"
             u = base + "app.bsky.feed.searchPosts?" + urllib.parse.urlencode(prm)
             try:
                 self.calls += 1
