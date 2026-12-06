@@ -72,7 +72,7 @@ jobs:
         continue-on-error: true
         run: |
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -q transformers
+          pip install -q transformers onnx onnxscript
           python .github/scripts/fomc_model.py ~/.cache/sandy-fomc
           [ -s ~/.cache/sandy-fomc/model_quantized.onnx ] && echo "ok=1" >> "$GITHUB_OUTPUT"
       - if: steps.fomcx.outputs.ok == '1'

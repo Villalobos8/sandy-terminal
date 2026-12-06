@@ -30,6 +30,7 @@
     { c: "BRDTH",  n: "Market breadth: S&P members above 50/200-day averages, NYSE new highs and lows", g: "MARKETS", st: "live" },
     { c: "XAST",   n: "Cross-asset monitor: equities, bonds, FX, commodities, crypto (1D, 1W, 1M, YTD)", g: "MARKETS", st: "live" },
     { c: "ECST",   n: "Economic statistics: US macro (FRED) and world outlook (IMF)", g: "MARKETS", st: "live" },
+    { c: "FED",    n: "Fed speech tone: FOMC statements, minutes, press conferences and Board speeches scored hawkish / dovish, change vs prior, statement wording changes", g: "MARKETS", st: "live" },
     { c: "CRP",    n: "Country risk premiums (Damodaran) with IMF growth and inflation", g: "MARKETS", st: "live" },
     { c: "IPOTRA", n: "IPO monitor",                         g: "MARKETS",   st: "live" },
     { c: "IPO",    n: "IPO monitor (same as IPOTRA)",        g: "MARKETS",   to: "IPOTRA" },

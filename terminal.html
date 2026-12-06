@@ -270,9 +270,9 @@ const PRESETS = {
     slots: { earn: ECO_CAL } },
 
   // MACRO: the top of the top-down chain. Regime read (curve, real rates, breakevens, dollar, oil, credit, conditions),
-  // cross-asset moves, the economic calendar (actual vs consensus) and US/world statistics. lv: layout version, so a
-  // MACRO layout saved before this screen was rebuilt starts fresh once.
-  MACRO: { label: "MACRO", lead: "FOREXCOM:SPXUSD", noTop: true, lv: 2, panels: L => {
+  // cross-asset moves, the economic calendar (actual vs consensus), US/world statistics and the Fed's tone (FED).
+  // lv: layout version, so a MACRO layout saved before this screen was rebuilt starts fresh once.
+  MACRO: { label: "MACRO", lead: "FOREXCOM:SPXUSD", noTop: true, lv: 3, panels: L => {
     const x = L && L.s ? { s: L.s, lb: L.lb || L.tk } : { s: "FOREXCOM:SPXUSD", lb: "SPX" };
     return [
       { id: "regime", title: "REGIME · RISK-ON / RISK-OFF", src: BASE + "panels/regime.html", d: [0, 0, 7, 24] },
@@ -282,7 +282,8 @@ const PRESETS = {
       { id: "m10y",  title: "US 10Y", src: mini("FRED:DGS10", "12M"), d: [9, 24, 3, 7] },
       { id: "mdxy",  title: "DXY", src: mini("CAPITALCOM:DXY", "12M"), d: [9, 31, 3, 7] },
       { id: "chart", title: "CHART <" + x.lb + ">", src: chart(x.s), d: [0, 38, 7, 16] },
-      { id: "news",  title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [7, 38, 5, 16] }
+      { id: "news",  title: "NEWS WIRE", src: BASE + "panels/news-wire.html", d: [7, 38, 5, 16] },
+      Object.assign(fnPanel("fn|FED"), { d: [0, 54, 12, 26] })
     ]; } },
 
   // SECTORS: the second level of the top-down chain. Sector rotation against the S&P (RRG), the S&P heatmap by sector,
@@ -1247,6 +1248,8 @@ const FN_PANELS = {
   TSA:  () => ({ title: "TSA · AIR-TRAVEL DEMAND", src: BASE + "panels/alt.html#f=TSA", s: [6, 18] }),
   // Crowd psychology: panels/crowd.html, fed by the data job's sent/*.json (.github/scripts/sentiment.py)
   CROWD: x => ({ title: "CROWD <" + x.lb + "> · CROWD PSYCHOLOGY", src: BASE + "panels/crowd.html#f=CROWD&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [7, 22] }),
+  // Fed speech tone: panels/fed.html, fed by the data job's fed/*.json (.github/scripts/fedtone.py)
+  FED:  () => ({ title: "FED · FED SPEECH TONE · HAWKISH / DOVISH", src: BASE + "panels/fed.html", s: [10, 24] }),
   BOOK: () => ({ title: "BOOK · PORTFOLIO NET GREEKS", src: BASE + "panels/book.html", s: [8, 18] }),
   ALRT: () => ({ title: "ALRT · ALERTS", src: BASE + "panels/alerts.html", s: [5, 16] }),
   BRIEF: () => ({ title: "BRIEF · DAILY BRIEFING", src: BASE + "panels/brief.html", s: [7, 26] }),
