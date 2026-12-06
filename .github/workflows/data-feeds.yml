@@ -19,6 +19,9 @@
 # and, from .github/scripts/sentiment.py (free sources, shared text pipeline in textpipe.py):
 #   sent/*.json      Crowd Psychology: GDELT news (raw GKG files, every round), Bluesky posts (FinBERT + lexicons, every
 #                    3 hours per name), Wikipedia attention (optional BSKY_HANDLE / BSKY_APP_PASSWORD secrets: a Bluesky app password)
+# and, from .github/scripts/fedtone.py (federalreserve.gov feeds and pages):
+#   fed/*.json       Fed speech tone: FOMC statements, minutes, press conferences and Board speeches scored hawkish / dovish
+#                    (FOMC-RoBERTa, int8 ONNX, exported once by fomc_model.py and cached; rule-based score as a check)
 # and publishes them on the "data" branch (one commit, replaced each round).
 # Pages read them from raw.githubusercontent.com, which allows cross-site reads. See docs/HOW-IT-WORKS.md.
 name: Refresh data feeds
@@ -56,6 +59,30 @@ jobs:
         with:
           path: ~/.cache/sandy-finbert
           key: finbert-xenova-int8-v1
+      # FOMC-RoBERTa for Fed speech tone: exported to int8 ONNX once (torch only for that step), then restored from the cache.
+      # Saved right after the export, not at job end, so a run that gets cancelled doesn't throw the export away.
+      - id: fomc
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/sandy-fomc
+          key: fomc-roberta-int8-v1
+      - name: Export FOMC-RoBERTa to ONNX (first run only)
+        id: fomcx
+        if: steps.fomc.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}   # the model is gated: a free Hugging Face read token, after accepting its terms
+        run: |
+          [ -n "$HF_TOKEN" ] || { echo "::notice::No HF_TOKEN secret: Fed tone uses the rule-based score"; exit 0; }
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers onnx onnxscript
+          python .github/scripts/fomc_model.py ~/.cache/sandy-fomc
+          [ -s ~/.cache/sandy-fomc/model_quantized.onnx ] && echo "ok=1" >> "$GITHUB_OUTPUT"
+      - if: steps.fomcx.outputs.ok == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/sandy-fomc
+          key: fomc-roberta-int8-v1
       - name: Fetch and publish every 10 minutes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -195,6 +222,8 @@ jobs:
             python .github/scripts/altdata.py out || echo "::warning::altdata.py failed"
             # Crowd Psychology: news and Bluesky tone, attention, emotion and narratives for covered names (sent/*.json)
             python .github/scripts/sentiment.py out || echo "::warning::sentiment.py failed"
+            # Fed speech tone: FOMC statements, minutes, press conferences, Board speeches (fed/*.json)
+            python .github/scripts/fedtone.py out || echo "::warning::fedtone.py failed"
             # RBT (quant tools): FRED regime series as first published (ALFRED), once a day
             python .github/scripts/regime_hist.py out || echo "::warning::regime_hist.py failed"
             ls -la out | head -20; echo "edgar files: $(ls out/edgar 2>/dev/null | wc -l)"

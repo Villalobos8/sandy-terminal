@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Fed speech tone</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #status { margin-left:auto; color:var(--dim); }
+  select { background:#000; color:var(--txt); border:1px solid var(--rule); font:inherit; font-size:var(--fs-ui); padding:0 2px; }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:700; font-size:13px; } .tile small { color:var(--dim); font-size:var(--fs-ui); display:block; }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); border-top:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls); text-align:right; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 7px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  td.wrap { white-space:normal; }
+  tr[data-id] { cursor:pointer; } tr[data-id]:hover td { background:#151515; } tr.open td { background:#111; }
+  tr.off td { color:var(--dim); }
+  .hk { color:var(--amber); } .dv { color:#3fa7ff; } .dim { color:var(--dim); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .read { padding:5px 8px; line-height:1.55; border-bottom:1px solid var(--rule); }
+  .read b { font-weight:400; }
+  .tag { font-weight:700; padding:0 5px; color:#000; }
+  .t-HAWKISH { background:var(--amber); } .t-LEANS-HAWKISH { background:#c98a3a; } .t-BALANCED { background:#777; }
+  .t-LEANS-DOVISH { background:#3a7fc9; } .t-DOVISH { background:#3fa7ff; }
+  .sent { padding:3px 8px 3px 18px; border-bottom:1px solid var(--rule); line-height:1.45; white-space:normal; text-indent:-10px; }
+  .sent.rm { color:var(--dim); text-decoration:line-through; }
+  .det { white-space:normal; padding:0; }
+  .two { display:grid; grid-template-columns:1fr 1fr; }
+  .two > div + div { border-left:1px solid var(--rule); }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; max-height:30%; overflow:auto; }
+  a { color:var(--dim); } a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; max-width:380px; white-space:normal; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg text { font-family:var(--font); font-size:9px; fill:var(--dim); }
+  @media (max-width:560px) { .two { grid-template-columns:1fr; } .two > div + div { border-left:0; } }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">FED</span>
+  <span class="dim">FED SPEECH TONE · HAWKISH / DOVISH</span>
+  <select id="pick" title="Texts shown in the list">
+    <option value="all">ALL TEXTS</option><option value="fomc">FOMC ONLY</option><option value="speech">SPEECHES</option>
+  </select>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script>
+// Fed speech tone, from the data job's fed/*.json (.github/scripts/fedtone.py).
+// Every policy-relevant sentence of FOMC statements, minutes, the Chair's press-conference answers and Board members'
+// speeches is labelled hawkish, dovish or neutral (FOMC-RoBERTa, with a rule-based check). A text's index is
+// 100 × (hawkish − dovish) / policy sentences, and each is set against the one before it. Context, not a trade signal.
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const parts = location.pathname.split("/");
+const GH = /github\.io$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
+const PREVIEW = !/github\.io$/.test(location.hostname);
+const BRANCHES = H.get("data") ? [H.get("data")] : PREVIEW ? ["data", "fed-sample"] : ["data"];
+let branch = BRANCHES[0];
+const base = b => "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/" + b + "/" + (b === "data" ? "fed/" : "");
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 0) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const sg = (n, d = 0) => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) : "—";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const A = (href, t) => /^https:\/\/www\.federalreserve\.gov\//.test(href || "") ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + t + "</a>" : t;
+const ageTxt = iso => { if (!iso) return "—"; const h = (Date.now() - Date.parse(iso)) / 3600e3; return h < 1 ? Math.round(h * 60) + " min ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " days ago"; };
+const fmtD = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—";
+const cls = s => !ok(s) ? "dim" : s > 0 ? "hk" : s < 0 ? "dv" : "";
+// Words for an index. Bands are wide on purpose: most Fed sentences are neutral, so ±15 is already a clear lean.
+const word = s => !ok(s) ? null : s >= 15 ? "HAWKISH" : s >= 5 ? "LEANS-HAWKISH" : s <= -15 ? "DOVISH" : s <= -5 ? "LEANS-DOVISH" : "BALANCED";
+const tag = s => word(s) ? '<span class="tag t-' + word(s) + '">' + word(s).replace("-", " ") + "</span>" : "";
+const chgTxt = c => !ok(c) ? '<span class="dim">no prior</span>' : '<span class="' + cls(c) + '">' + sg(c) + "</span>" + (Math.abs(c) < 5 ? " (about the same)" : c > 0 ? " (more hawkish)" : " (more dovish)");
+const KIND = { statement: "STATEMENT", minutes: "MINUTES", presconf: "PRESS CONF", speech: "SPEECH", testimony: "TESTIMONY" };
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.max(4, Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4)) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+const cache = {};
+function getJ(name) {
+  const key = branch + "/" + name;
+  if (!cache[key]) cache[key] = fetch(base(branch) + name + "?t=" + Math.floor(Date.now() / 600e3)).then(r => {
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error("DATA " + r.status);
+    return r.json();
+  }).catch(e => { delete cache[key]; throw e; });
+  return cache[key];
+}
+let F = null;
+
+async function boot() {
+  $("status").textContent = "LOADING…";
+  try {
+    for (const b of BRANCHES) { branch = b; F = await getJ("fed.json"); if (F) break; }
+    if (!F) { $("view").innerHTML = '<div class="note">The Fed tone data has not been published yet: the data job writes it on its next round (<b>fed/fed.json</b> on the data branch).</div>'; $("status").textContent = ""; return; }
+    render();
+  } catch (e) { $("status").textContent = "ERROR"; $("view").innerHTML = '<div class="note">' + esc(e.message) + "</div>"; console.error(e); }
+}
+$("pick").addEventListener("change", render);
+
+function tile(label, val, sub, tipTxt) {
+  return '<div class="tile"' + (tipTxt ? ' data-tip="' + esc(tipTxt) + '"' : "") + "><i>" + label + "</i><b class=\"" + cls(val) + '">' + sg(val) + "</b> " + tag(val) + "<small>" + sub + "</small></div>";
+}
+
+function render() {
+  const L = F.latest || {}, fs = F.fedspeak || {}, st = L.statement, mn = L.minutes, pc = L.presconf;
+  $("status").textContent = (branch === "data" ? "" : "SAMPLE · ") + "UPDATED " + ageTxt(F.fetched_at).toUpperCase();
+  let h = "";
+  // Read line: the latest decision text and the speeches since, in words
+  const r = [];
+  if (st) r.push("The latest FOMC statement (" + fmtD(st.date) + ") reads " + tag(st.score) + " (" + sg(st.score) + "), " + (ok(st.chg) ? chgTxt(st.chg) + " vs " + fmtD(st.prior && st.prior.date) : "with no earlier statement to compare") + ".");
+  if (pc && (!st || pc.meeting === st.meeting)) r.push("At the press conference the Chair sounded " + tag(pc.score) + " (" + sg(pc.score) + ", " + chgTxt(pc.chg) + " vs the previous one).");
+  if (fs.d30 && fs.d30.n) r.push("Board speeches over the last 30 days average " + tag(fs.d30.mean) + " (" + sg(fs.d30.mean) + ", " + fs.d30.n + " speech" + (fs.d30.n > 1 ? "es" : "") + (fs.prev30 && fs.prev30.n ? "; " + sg(fs.prev30.mean) + " in the 30 days before" : "") + ").");
+  if (st && st.dissent && st.dissent.length) r.push('<span class="dim">Dissent: ' + st.dissent.map(esc).join(" ") + "</span>");
+  h += '<div class="read">' + (r.join(" ") || "No scored texts yet.") + '<br><span class="dim">Index = 100 × (hawkish − dovish sentences) / policy sentences. Hawkish leans toward higher rates for longer, dovish toward cuts. The market reacts to tone against what it expected, so read the change, not only the level.</span></div>';
+  // Tiles
+  h += '<div class="tiles">' +
+    (st ? tile("STATEMENT · " + fmtD(st.date).toUpperCase(), st.score, chgTxt(st.chg) + " vs prior", st.h + " hawkish, " + st.d + " dovish of " + st.n + " policy sentences. Rule-based check: " + sg(st.rule)) : "") +
+    (pc ? tile("PRESS CONF · " + fmtD(pc.date).toUpperCase(), pc.score, chgTxt(pc.chg) + " vs prior", "Chair " + esc(pc.speaker) + "'s opening statement and answers (questions left out). " + pc.h + " hawkish, " + pc.d + " dovish of " + pc.n + " policy sentences.") : "") +
+    (mn ? tile("MINUTES · " + fmtD(mn.date).toUpperCase(), mn.score, chgTxt(mn.chg) + " vs prior", "Minutes of the " + fmtD(mn.meeting) + " meeting. " + mn.h + " hawkish, " + mn.d + " dovish of " + mn.n + " policy sentences.") : "") +
+    tile("FED-SPEAK · 30 DAYS", fs.d30 && fs.d30.mean, (fs.d30 ? fs.d30.n : 0) + " speeches · prior 30 d " + sg(fs.prev30 && fs.prev30.mean), "Average index of Board members' speeches and testimony about monetary policy in the last 30 days. Speeches with fewer than 8 policy sentences (supervision, payments…) are left out.") +
+    tile("FED-SPEAK · 7 DAYS", fs.d7 && fs.d7.mean, (fs.d7 ? fs.d7.n : 0) + " speeches", "Same, last 7 days. Before an FOMC meeting the blackout period means no speeches for about 10 days.") +
+    "</div>";
+  h += chart(F.docs || []);
+  // What changed in the statement
+  if (st && (st.added || []).length + (st.removed || []).length) {
+    h += '<div class="grp">STATEMENT WORDING · ' + fmtD(st.date).toUpperCase() + " vs " + fmtD(st.prior && st.prior.date).toUpperCase() + "</div>";
+    (st.added || []).forEach(([s, l]) => h += '<div class="sent"><span class="' + (l > 0 ? "hk" : l < 0 ? "dv" : "dim") + '">+ </span>' + esc(s) + "</div>");
+    (st.removed || []).forEach(([s]) => h += '<div class="sent rm">− ' + esc(s) + "</div>");
+  } else if (st) h += '<div class="grp">STATEMENT WORDING</div><div class="note">No sentence changed from the previous statement.</div>';
+  // Officials
+  const P = F.speakers || [];
+  if (P.length) {
+    h += '<div class="grp">OFFICIALS · BOARD MEMBERS\' RECENT TONE</div><table><thead><tr><th class="l">OFFICIAL</th><th data-tip="Average of their last three policy speeches">LAST 3</th><th>vs 3 BEFORE</th><th>LATEST</th><th class="l">LATEST SPEECH</th><th>N</th></tr></thead><tbody>';
+    P.forEach(p => h += "<tr><td class=l>" + esc(p.name) + '</td><td class="' + cls(p.avg3) + '">' + sg(p.avg3) + '</td><td class="' + cls(p.chg) + '">' + sg(p.chg) + '</td><td class="' + cls(p.last.score) + '">' + sg(p.last.score) + "</td><td class='l wrap'>" + esc(fmtD(p.last.date)) + " · " + A(p.last.url, esc(p.last.title || "")) + "</td><td>" + p.n + "</td></tr>");
+    h += "</tbody></table>";
+  }
+  // Every text
+  const f = $("pick").value;
+  const D = (F.docs || []).filter(d => !d.missing && (f === "all" || (f === "fomc" ? !["speech", "testimony"].includes(d.kind) : ["speech", "testimony"].includes(d.kind))));
+  h += '<div class="grp">TEXTS · CLICK ONE FOR ITS MOST HAWKISH AND DOVISH SENTENCES</div><table><thead><tr><th class="l">DATE</th><th class="l">TYPE</th><th class="l">WHO</th><th class="l">TITLE</th><th>INDEX</th><th data-tip="Against the previous text of the same kind (statement vs statement) or the same official">CHANGE</th><th data-tip="Hawkish / dovish / policy sentences">H / D / N</th></tr></thead><tbody>';
+  D.slice(0, 200).forEach(d => h += '<tr data-id="' + esc(d.id) + '" data-eng="' + esc(d.engine || "") + '" class="' + (d.off ? "off" : "") + '"' + (d.off ? ' data-tip="Few monetary-policy sentences: listed, left out of the averages"' : "") + "><td class=l>" + esc(fmtD(d.date)) + "</td><td class=l>" + (KIND[d.kind] || esc(d.kind)) + "</td><td class=l>" + esc(d.speaker || "") +
+    "</td><td class='l wrap'>" + A(d.url, esc((d.title || "").slice(0, 90))) + '</td><td class="' + (d.off ? "dim" : cls(d.score)) + '">' + sg(d.score) + '</td><td class="' + cls(d.chg) + '">' + sg(d.chg) + "</td><td>" + d.h + " / " + d.d + " / " + d.n + "</td></tr>");
+  h += "</tbody></table>";
+  $("view").innerHTML = h;
+  $("src").innerHTML = "Sources: " + A("https://www.federalreserve.gov/feeds/default.htm", "federalreserve.gov feeds") + ", " + A("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", "FOMC calendar") + " (statements, minutes, press-conference transcripts) since " + esc(F.since) +
+    ". Board members only: regional Fed presidents publish on their own banks' sites. Scoring: " + esc(F.engine) + ". FOMC-RoBERTa: Shah, Paturi and Chava, “Trillion Dollar Words” (ACL 2023), CC BY-NC 4.0." + (F.backlog ? " " + F.backlog + " texts still being scored." : "") + ((F.warnings || []).length ? '<br><span class="hk">' + F.warnings.map(esc).join(" · ") + "</span>" : "");
+}
+
+// Timeline: every scored text since FED_SINCE, FOMC texts as large marks, speeches small, with a 90-day speech average
+function chart(docs) {
+  const X = docs.filter(d => ok(d.score) && !d.off && !d.missing);
+  if (X.length < 2) return "";
+  const W = 760, Hh = 150, l = 30, r = 8, t = 8, b = 18;
+  const t0 = Math.min(...X.map(d => Date.parse(d.date))), t1 = Date.now();
+  const x = d => l + (Date.parse(d) - t0) / (t1 - t0 || 1) * (W - l - r);
+  const lim = Math.max(40, Math.ceil(Math.max(...X.map(d => Math.abs(d.score))) / 20) * 20);
+  const y = v => t + (lim - v) / (2 * lim) * (Hh - t - b);
+  let s = '<svg viewBox="0 0 ' + W + " " + Hh + '" width="100%" style="display:block;border-bottom:1px solid var(--rule)">';
+  [-lim, -lim / 2, 0, lim / 2, lim].forEach(v => s += '<line x1="' + l + '" x2="' + (W - r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + (v ? "#1a1a1a" : "#444") + '"/><text x="' + (l - 4) + '" y="' + (y(v) + 3) + '" text-anchor="end">' + sg(v) + "</text>");
+  s += '<text x="' + (l + 2) + '" y="' + (y(lim) + 9) + '" style="fill:var(--amber)">HAWKISH</text><text x="' + (l + 2) + '" y="' + (y(-lim) - 3) + '" style="fill:#3fa7ff">DOVISH</text>';
+  for (let yr = new Date(t0).getUTCFullYear() + 1; yr <= new Date(t1).getUTCFullYear(); yr++) { const xx = x(yr + "-01-01"); s += '<line x1="' + xx + '" x2="' + xx + '" y1="' + t + '" y2="' + (Hh - b) + '" stroke="#222"/><text x="' + xx + '" y="' + (Hh - 5) + '" text-anchor="middle">' + yr + "</text>"; }
+  // 90-day rolling average of speeches
+  const sp = X.filter(d => d.kind === "speech" || d.kind === "testimony").sort((a, c) => a.date < c.date ? -1 : 1);
+  const pts = sp.map(d => { const lo = Date.parse(d.date) - 90 * 864e5; const w = sp.filter(e => Date.parse(e.date) > lo && e.date <= d.date); return w.length >= 3 ? [x(d.date), y(w.reduce((a, e) => a + e.score, 0) / w.length)] : null; }).filter(Boolean);
+  if (pts.length > 1) s += '<polyline fill="none" stroke="#777" stroke-width="1.2" points="' + pts.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ") + '"/>';
+  const lines = { statement: "var(--amber)", presconf: "#e6e6e6", minutes: "#8a6dff" };
+  Object.entries(lines).forEach(([k, c]) => { const q = X.filter(d => d.kind === k).sort((a, e) => a.date < e.date ? -1 : 1); if (q.length > 1) s += '<polyline fill="none" stroke="' + c + '" stroke-opacity=".5" points="' + q.map(d => x(d.date).toFixed(1) + "," + y(d.score).toFixed(1)).join(" ") + '"/>'; });
+  X.forEach(d => {
+    const big = !!lines[d.kind], c = lines[d.kind] || (d.score > 0 ? "#c98a3a" : d.score < 0 ? "#3a7fc9" : "#666");
+    const tt = "<b>" + esc(fmtD(d.date)) + " · " + (KIND[d.kind] || "") + "</b><br>" + esc(d.speaker || "") + " · " + esc((d.title || "").slice(0, 80)) + "<br>Index " + sg(d.score) + " · change " + sg(d.chg);
+    s += (big ? '<rect x="' + (x(d.date) - 3) + '" y="' + (y(d.score) - 3) + '" width="6" height="6" fill="' + c + '"' : '<circle cx="' + x(d.date) + '" cy="' + y(d.score) + '" r="2.2" fill="' + c + '"') + ' data-tip="' + esc(tt) + '"/>';
+  });
+  s += "</svg>";
+  return '<div class="note"><span style="color:var(--amber)">■</span> statements · <span>■</span> press conferences · <span style="color:#8a6dff">■</span> minutes · ● speeches · <span>—</span> 90-day speech average</div>' + s;
+}
+
+// A text's most hawkish and most dovish sentences, under its row
+document.addEventListener("click", async e => {
+  const tr = e.target.closest("tr[data-id]");
+  if (!tr || e.target.closest("a")) return;
+  const nx = tr.nextElementSibling;
+  if (nx && nx.classList.contains("detrow")) { nx.remove(); tr.classList.remove("open"); return; }
+  tr.classList.add("open");
+  const row = document.createElement("tr"); row.className = "detrow"; row.innerHTML = '<td colspan="7" class="det"><div class="note">LOADING…</div></td>'; tr.after(row);
+  try {
+    const d = await getJ("d/" + tr.dataset.id + ".json");
+    const m = tr.dataset.eng === "model";
+    const col = (lab, xs, c) => "<div><div class='note'>" + lab + "</div>" + (xs && xs.length ? xs.map(([s, p]) => '<div class="sent"><span class="' + c + '">' + (m ? num(p * 100) + "%" : "•") + "</span> " + esc(s) + "</div>").join("") : "<div class='note'>None.</div>") + "</div>";
+    row.firstChild.innerHTML = d ? '<div class="two">' + col("MOST HAWKISH" + (m ? " (FOMC-RoBERTa probability)" : " (rule-based)"), d.hawk, "hk") + col("MOST DOVISH", d.dove, "dv") + "</div>" : '<div class="note">No detail for this text.</div>';
+  } catch (err) { row.firstChild.innerHTML = '<div class="note">' + esc(err.message) + "</div>"; }
+});
+boot();
+</script>
+</body>
+</html>
