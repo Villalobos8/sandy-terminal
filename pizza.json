@@ -1,0 +1,3928 @@
+{
+  "fetched_at": "2026-12-06T17:53:59Z",
+  "overall_index": 0,
+  "defcon_level": 5,
+  "defcon_details": {
+    "at_time": "2026-12-06T17:00:00.000Z",
+    "defcon_severity_decimal": 0,
+    "raw_index": 0,
+    "smoothed_index": 0,
+    "open_places": 0,
+    "total_places": 6,
+    "intensity_score": 0,
+    "breadth_score": 0,
+    "night_multiplier": 0.9,
+    "persistence_factor": 1,
+    "places_above_150": 0,
+    "places_above_200": 0,
+    "high_count": 0,
+    "extreme_count": 0,
+    "max_pct": 0,
+    "max_current_popularity": 0,
+    "sustained": false,
+    "sentinel": false,
+    "reason": "compute_doughcon_v9: quiet"
+  },
+  "active_spikes": 0,
+  "has_active_spikes": false,
+  "timestamp": "2026-12-06T17:48:11.067Z",
+  "data_freshness": "fresh",
+  "places": [
+    {
+      "name": "Extreme Pizza",
+      "current_popularity": null,
+      "percentage_of_usual": null,
+      "is_spike": false,
+      "spike_magnitude": null,
+      "data_source": "none",
+      "data_freshness": "fresh",
+      "recorded_at": "2026-12-06T17:48:11.067Z",
+      "address": "https://www.google.com/maps/place/Extreme+Pizza/@38.8602396,-77.0585603,17z/data=!3m1!4b1!4m6!3m5!1s0x89b7b72778ab8871:0x3762c646ac6ddfe1!8m2!3d38.8602396!4d-77.0559854!16s%2Fg%2F12llsn19l?entry=ttu&g_ep=EgoyMDI1MDYxNi4wIKXMDSoASAFQAw%3D%3D",
+      "is_closed_now": false,
+      "baseline": {
+        "0": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 29
+          },
+          {
+            "hour": 12,
+            "popularity": 35
+          },
+          {
+            "hour": 13,
+            "popularity": 35
+          },
+          {
+            "hour": 14,
+            "popularity": 33
+          },
+          {
+            "hour": 15,
+            "popularity": 34
+          },
+          {
+            "hour": 16,
+            "popularity": 46
+          },
+          {
+            "hour": 17,
+            "popularity": 53
+          },
+          {
+            "hour": 18,
+            "popularity": 57
+          },
+          {
+            "hour": 19,
+            "popularity": 57
+          },
+          {
+            "hour": 20,
+            "popularity": 44
+          },
+          {
+            "hour": 21,
+            "popularity": 34
+          },
+          {
+            "hour": 22,
+            "popularity": 0
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ],
+        "1": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 44
+          },
+          {
+            "hour": 12,
+            "popularity": 59
+          },
+          {
+            "hour": 13,
+            "popularity": 56
+          },
+          {
+            "hour": 14,
+            "popularity": 56
+          },
+          {
+            "hour": 15,
+            "popularity": 53
+          },
+          {
+            "hour": 16,
+            "popularity": 56
+          },
+          {
+            "hour": 17,
+            "popularity": 62
+          },
+          {
+            "hour": 18,
+            "popularity": 70
+          },
+          {
+            "hour": 19,
+            "popularity": 80
+          },
+          {
+            "hour": 20,
+            "popularity": 82
+          },
+          {
+            "hour": 21,
+            "popularity": 73
+          },
+          {
+            "hour": 22,
+            "popularity": 0
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ],
+        "2": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 33
+          },
+          {
+            "hour": 12,
+            "popularity": 39
+          },
+          {
+            "hour": 13,
+            "popularity": 42
+          },
+          {
+            "hour": 14,
+            "popularity": 44
+          },
+          {
+            "hour": 15,
+            "popularity": 52
+          },
+          {
+            "hour": 16,
+            "popularity": 59
+          },
+          {
+            "hour": 17,
+            "popularity": 69
+          },
+          {
+            "hour": 18,
+            "popularity": 73
+          },
+          {
+            "hour": 19,
+            "popularity": 73
+          },
+          {
+            "hour": 20,
+            "popularity": 59
+          },
+          {
+            "hour": 21,
+            "popularity": 44
+          },
+          {
+            "hour": 22,
+            "popularity": 0
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ],
+        "3": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 38
+          },
+          {
+            "hour": 12,
+            "popularity": 41
+          },
+          {
+            "hour": 13,
+            "popularity": 49
+          },
+          {
+            "hour": 14,
+            "popularity": 43
+          },
+          {
+            "hour": 15,
+            "popularity": 45
+          },
+          {
+            "hour": 16,
+            "popularity": 47
+          },
+          {
+            "hour": 17,
+            "popularity": 50
+          },
+          {
+            "hour": 18,
+            "popularity": 59
+          },
+          {
+            "hour": 19,
+            "popularity": 58
+          },
+          {
+            "hour": 20,
+            "popularity": 51
+          },
+          {
+            "hour": 21,
+            "popularity": 42
+          },
+          {
+            "hour": 22,
+            "popularity": 0
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ],
+        "4": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 34
+          },
+          {
+            "hour": 12,
+            "popularity": 36
+          },
+          {
+            "hour": 13,
+            "popularity": 42
+          },
+          {
+            "hour": 14,
+            "popularity": 48
+          },
+          {
+            "hour": 15,
+            "popularity": 64
+          },
+          {
+            "hour": 16,
+            "popularity": 67
+          },
+          {
+            "hour": 17,
+            "popularity": 69
+          },
+          {
+            "hour": 18,
+            "popularity": 69
+          },
+          {
+            "hour": 19,
+            "popularity": 70
+          },
+          {
+            "hour": 20,
+            "popularity": 56
+          },
+          {
+            "hour": 21,
+            "popularity": 41
+          },
+          {
+            "hour": 22,
+            "popularity": 0
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ],
+        "5": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 31
+          },
+          {
+            "hour": 12,
+            "popularity": 36
+          },
+          {
+            "hour": 13,
+            "popularity": 36
+          },
+          {
+            "hour": 14,
+            "popularity": 34
+          },
+          {
+            "hour": 15,
+            "popularity": 40
+          },
+          {
+            "hour": 16,
+            "popularity": 48
+          },
+          {
+            "hour": 17,
+            "popularity": 66
+          },
+          {
+            "hour": 18,
+            "popularity": 81
+          },
+          {
+            "hour": 19,
+            "popularity": 100
+          },
+          {
+            "hour": 20,
+            "popularity": 91
+          },
+          {
+            "hour": 21,
+            "popularity": 73
+          },
+          {
+            "hour": 22,
+            "popularity": 54
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ],
+        "6": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 32
+          },
+          {
+            "hour": 12,
+            "popularity": 40
+          },
+          {
+            "hour": 13,
+            "popularity": 44
+          },
+          {
+            "hour": 14,
+            "popularity": 42
+          },
+          {
+            "hour": 15,
+            "popularity": 44
+          },
+          {
+            "hour": 16,
+            "popularity": 48
+          },
+          {
+            "hour": 17,
+            "popularity": 53
+          },
+          {
+            "hour": 18,
+            "popularity": 58
+          },
+          {
+            "hour": 19,
+            "popularity": 64
+          },
+          {
+            "hour": 20,
+            "popularity": 63
+          },
+          {
+            "hour": 21,
+            "popularity": 59
+          },
+          {
+            "hour": 22,
+            "popularity": 54
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ]
+      },
+      "spark": [
+        {
+          "t": "2026-12-05T18:09:16.312+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T19:08:45.417+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T20:11:56.474+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T21:10:08.711+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T22:08:53.368+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T23:09:30.615+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T00:07:16.575+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T01:07:50.03+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T02:07:35.128+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T03:07:58.388+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T04:11:52.982+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T05:11:04.308+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T06:08:50.981+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T07:08:03.403+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T08:11:31.348+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T09:07:39.338+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T10:10:09.685+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T11:10:42.875+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T12:11:27.22+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T13:08:23.27+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T14:10:31.381+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T15:07:17.024+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T16:11:03.299+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T17:07:40.295+00:00",
+          "v": null
+        }
+      ]
+    },
+    {
+      "name": "District Pizza Palace",
+      "current_popularity": null,
+      "percentage_of_usual": null,
+      "is_spike": false,
+      "spike_magnitude": null,
+      "data_source": "none",
+      "data_freshness": "fresh",
+      "recorded_at": "2026-12-06T17:48:11.067Z",
+      "address": "https://www.google.com/maps/place/District+Pizza+Palace/@38.8527414,-77.0557157,17z/data=!3m1!4b1!4m6!3m5!1s0x89b7b77b2d1e64e3:0x70a3f6ac71ef0a9c!8m2!3d38.8527414!4d-77.0531408!16s%2Fg%2F11vc1fb80v?entry=ttu&g_ep=EgoyMDI1MDYxNi4wIKXMDSoASAFQAw%3D%3D",
+      "is_closed_now": false,
+      "baseline": {
+        "0": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 25
+          },
+          {
+            "hour": 12,
+            "popularity": 31
+          },
+          {
+            "hour": 13,
+            "popularity": 37
+          },
+          {
+            "hour": 14,
+            "popularity": 40
+          },
+          {
+            "hour": 15,
+            "popularity": 34
+          },
+          {
+            "hour": 16,
+            "popularity": 42
+          },
+          {
+            "hour": 17,
+            "popularity": 48
+          },
+          {
+            "hour": 18,
+            "popularity": 60
+          },
+          {
+            "hour": 19,
+            "popularity": 60
+          },
+          {
+            "hour": 20,
+            "popularity": 54
+          },
+          {
+            "hour": 21,
+            "popularity": 48
+          },
+          {
+            "hour": 22,
+            "popularity": 45
+          },
+          {
+            "hour": 23,
+            "popularity": 40
+          }
+        ],
+        "1": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 20
+          },
+          {
+            "hour": 12,
+            "popularity": 25
+          },
+          {
+            "hour": 13,
+            "popularity": 22
+          },
+          {
+            "hour": 14,
+            "popularity": 34
+          },
+          {
+            "hour": 15,
+            "popularity": 20
+          },
+          {
+            "hour": 16,
+            "popularity": 28
+          },
+          {
+            "hour": 17,
+            "popularity": 34
+          },
+          {
+            "hour": 18,
+            "popularity": 68
+          },
+          {
+            "hour": 19,
+            "popularity": 82
+          },
+          {
+            "hour": 20,
+            "popularity": 77
+          },
+          {
+            "hour": 21,
+            "popularity": 54
+          },
+          {
+            "hour": 22,
+            "popularity": 40
+          },
+          {
+            "hour": 23,
+            "popularity": 28
+          }
+        ],
+        "2": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 22
+          },
+          {
+            "hour": 12,
+            "popularity": 28
+          },
+          {
+            "hour": 13,
+            "popularity": 22
+          },
+          {
+            "hour": 14,
+            "popularity": 25
+          },
+          {
+            "hour": 15,
+            "popularity": 40
+          },
+          {
+            "hour": 16,
+            "popularity": 57
+          },
+          {
+            "hour": 17,
+            "popularity": 62
+          },
+          {
+            "hour": 18,
+            "popularity": 57
+          },
+          {
+            "hour": 19,
+            "popularity": 45
+          },
+          {
+            "hour": 20,
+            "popularity": 37
+          },
+          {
+            "hour": 21,
+            "popularity": 45
+          },
+          {
+            "hour": 22,
+            "popularity": 34
+          },
+          {
+            "hour": 23,
+            "popularity": 20
+          }
+        ],
+        "3": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 42
+          },
+          {
+            "hour": 12,
+            "popularity": 48
+          },
+          {
+            "hour": 13,
+            "popularity": 45
+          },
+          {
+            "hour": 14,
+            "popularity": 40
+          },
+          {
+            "hour": 15,
+            "popularity": 28
+          },
+          {
+            "hour": 16,
+            "popularity": 28
+          },
+          {
+            "hour": 17,
+            "popularity": 34
+          },
+          {
+            "hour": 18,
+            "popularity": 31
+          },
+          {
+            "hour": 19,
+            "popularity": 37
+          },
+          {
+            "hour": 20,
+            "popularity": 40
+          },
+          {
+            "hour": 21,
+            "popularity": 54
+          },
+          {
+            "hour": 22,
+            "popularity": 62
+          },
+          {
+            "hour": 23,
+            "popularity": 62
+          }
+        ],
+        "4": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 54
+          },
+          {
+            "hour": 12,
+            "popularity": 57
+          },
+          {
+            "hour": 13,
+            "popularity": 34
+          },
+          {
+            "hour": 14,
+            "popularity": 25
+          },
+          {
+            "hour": 15,
+            "popularity": 22
+          },
+          {
+            "hour": 16,
+            "popularity": 28
+          },
+          {
+            "hour": 17,
+            "popularity": 40
+          },
+          {
+            "hour": 18,
+            "popularity": 48
+          },
+          {
+            "hour": 19,
+            "popularity": 57
+          },
+          {
+            "hour": 20,
+            "popularity": 45
+          },
+          {
+            "hour": 21,
+            "popularity": 40
+          },
+          {
+            "hour": 22,
+            "popularity": 40
+          },
+          {
+            "hour": 23,
+            "popularity": 37
+          }
+        ],
+        "5": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 28
+          },
+          {
+            "hour": 12,
+            "popularity": 40
+          },
+          {
+            "hour": 13,
+            "popularity": 45
+          },
+          {
+            "hour": 14,
+            "popularity": 48
+          },
+          {
+            "hour": 15,
+            "popularity": 40
+          },
+          {
+            "hour": 16,
+            "popularity": 45
+          },
+          {
+            "hour": 17,
+            "popularity": 42
+          },
+          {
+            "hour": 18,
+            "popularity": 54
+          },
+          {
+            "hour": 19,
+            "popularity": 51
+          },
+          {
+            "hour": 20,
+            "popularity": 68
+          },
+          {
+            "hour": 21,
+            "popularity": 71
+          },
+          {
+            "hour": 22,
+            "popularity": 62
+          },
+          {
+            "hour": 23,
+            "popularity": 51
+          },
+          {
+            "hour": 0,
+            "popularity": 37
+          }
+        ],
+        "6": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 17
+          },
+          {
+            "hour": 12,
+            "popularity": 20
+          },
+          {
+            "hour": 13,
+            "popularity": 34
+          },
+          {
+            "hour": 14,
+            "popularity": 40
+          },
+          {
+            "hour": 15,
+            "popularity": 37
+          },
+          {
+            "hour": 16,
+            "popularity": 40
+          },
+          {
+            "hour": 17,
+            "popularity": 51
+          },
+          {
+            "hour": 18,
+            "popularity": 62
+          },
+          {
+            "hour": 19,
+            "popularity": 88
+          },
+          {
+            "hour": 20,
+            "popularity": 100
+          },
+          {
+            "hour": 21,
+            "popularity": 82
+          },
+          {
+            "hour": 22,
+            "popularity": 68
+          },
+          {
+            "hour": 23,
+            "popularity": 45
+          },
+          {
+            "hour": 0,
+            "popularity": 25
+          }
+        ]
+      },
+      "spark": [
+        {
+          "t": "2026-12-05T18:09:27.666+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T19:08:57.365+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T20:12:07.535+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T21:10:19.846+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T22:09:04.387+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T23:09:42.247+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T00:07:27.37+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T01:08:01.438+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T02:07:46.369+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T03:08:09.375+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T04:12:03.991+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T05:11:15.333+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T06:09:03.527+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T07:08:14.187+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T08:11:42.313+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T09:07:51.502+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T10:10:20.496+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T11:10:53.436+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T12:11:38.142+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T13:08:34.005+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T14:10:42.394+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T15:07:27.754+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T16:11:14.375+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T17:07:51.189+00:00",
+          "v": null
+        }
+      ]
+    },
+    {
+      "name": "We, The Pizza",
+      "current_popularity": null,
+      "percentage_of_usual": null,
+      "is_spike": false,
+      "spike_magnitude": null,
+      "data_source": "none",
+      "data_freshness": "fresh",
+      "recorded_at": "2026-12-06T17:48:11.067Z",
+      "address": "https://www.google.com/maps/place/We,+The+Pizza/@38.8663614,-77.0588449,15.76z/data=!3m1!5s0x89b7b72f331803b7:0x7edf0a3adffa41c8!4m6!3m5!1s0x89b7b72f38e95a4b:0xc933eda7e98cbcb0!8m2!3d38.8551791!4d-77.049733!16s%2Fg%2F1q62g66vf?entry=ttu&g_ep=EgoyMDI1MDYxNi4wIKXMDSoASAFQAw%3D%3D",
+      "is_closed_now": false,
+      "baseline": {
+        "0": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 27
+          },
+          {
+            "hour": 12,
+            "popularity": 39
+          },
+          {
+            "hour": 13,
+            "popularity": 40
+          },
+          {
+            "hour": 14,
+            "popularity": 47
+          },
+          {
+            "hour": 15,
+            "popularity": 65
+          },
+          {
+            "hour": 16,
+            "popularity": 78
+          },
+          {
+            "hour": 17,
+            "popularity": 94
+          },
+          {
+            "hour": 18,
+            "popularity": 85
+          },
+          {
+            "hour": 19,
+            "popularity": 78
+          },
+          {
+            "hour": 20,
+            "popularity": 61
+          },
+          {
+            "hour": 21,
+            "popularity": 0
+          },
+          {
+            "hour": 22,
+            "popularity": 0
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ],
+        "1": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 48
+          },
+          {
+            "hour": 11,
+            "popularity": 56
+          },
+          {
+            "hour": 12,
+            "popularity": 82
+          },
+          {
+            "hour": 13,
+            "popularity": 81
+          },
+          {
+            "hour": 14,
+            "popularity": 89
+          },
+          {
+            "hour": 15,
+            "popularity": 72
+          },
+          {
+            "hour": 16,
+            "popularity": 76
+          },
+          {
+            "hour": 17,
+            "popularity": 84
+          },
+          {
+            "hour": 18,
+            "popularity": 98
+          },
+          {
+            "hour": 19,
+            "popularity": 100
+          },
+          {
+            "hour": 20,
+            "popularity": 81
+          },
+          {
+            "hour": 21,
+            "popularity": 56
+          },
+          {
+            "hour": 22,
+            "popularity": 0
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ],
+        "2": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 42
+          },
+          {
+            "hour": 11,
+            "popularity": 67
+          },
+          {
+            "hour": 12,
+            "popularity": 92
+          },
+          {
+            "hour": 13,
+            "popularity": 93
+          },
+          {
+            "hour": 14,
+            "popularity": 84
+          },
+          {
+            "hour": 15,
+            "popularity": 76
+          },
+          {
+            "hour": 16,
+            "popularity": 76
+          },
+          {
+            "hour": 17,
+            "popularity": 82
+          },
+          {
+            "hour": 18,
+            "popularity": 90
+          },
+          {
+            "hour": 19,
+            "popularity": 80
+          },
+          {
+            "hour": 20,
+            "popularity": 57
+          },
+          {
+            "hour": 21,
+            "popularity": 38
+          },
+          {
+            "hour": 22,
+            "popularity": 0
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ],
+        "3": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 50
+          },
+          {
+            "hour": 11,
+            "popularity": 63
+          },
+          {
+            "hour": 12,
+            "popularity": 77
+          },
+          {
+            "hour": 13,
+            "popularity": 71
+          },
+          {
+            "hour": 14,
+            "popularity": 64
+          },
+          {
+            "hour": 15,
+            "popularity": 71
+          },
+          {
+            "hour": 16,
+            "popularity": 75
+          },
+          {
+            "hour": 17,
+            "popularity": 90
+          },
+          {
+            "hour": 18,
+            "popularity": 94
+          },
+          {
+            "hour": 19,
+            "popularity": 80
+          },
+          {
+            "hour": 20,
+            "popularity": 52
+          },
+          {
+            "hour": 21,
+            "popularity": 35
+          },
+          {
+            "hour": 22,
+            "popularity": 0
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ],
+        "4": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 51
+          },
+          {
+            "hour": 11,
+            "popularity": 64
+          },
+          {
+            "hour": 12,
+            "popularity": 77
+          },
+          {
+            "hour": 13,
+            "popularity": 75
+          },
+          {
+            "hour": 14,
+            "popularity": 61
+          },
+          {
+            "hour": 15,
+            "popularity": 61
+          },
+          {
+            "hour": 16,
+            "popularity": 69
+          },
+          {
+            "hour": 17,
+            "popularity": 86
+          },
+          {
+            "hour": 18,
+            "popularity": 80
+          },
+          {
+            "hour": 19,
+            "popularity": 81
+          },
+          {
+            "hour": 20,
+            "popularity": 65
+          },
+          {
+            "hour": 21,
+            "popularity": 61
+          },
+          {
+            "hour": 22,
+            "popularity": 0
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ],
+        "5": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 52
+          },
+          {
+            "hour": 11,
+            "popularity": 73
+          },
+          {
+            "hour": 12,
+            "popularity": 92
+          },
+          {
+            "hour": 13,
+            "popularity": 81
+          },
+          {
+            "hour": 14,
+            "popularity": 63
+          },
+          {
+            "hour": 15,
+            "popularity": 47
+          },
+          {
+            "hour": 16,
+            "popularity": 46
+          },
+          {
+            "hour": 17,
+            "popularity": 57
+          },
+          {
+            "hour": 18,
+            "popularity": 68
+          },
+          {
+            "hour": 19,
+            "popularity": 73
+          },
+          {
+            "hour": 20,
+            "popularity": 67
+          },
+          {
+            "hour": 21,
+            "popularity": 53
+          },
+          {
+            "hour": 22,
+            "popularity": 0
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ],
+        "6": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 63
+          },
+          {
+            "hour": 12,
+            "popularity": 73
+          },
+          {
+            "hour": 13,
+            "popularity": 57
+          },
+          {
+            "hour": 14,
+            "popularity": 42
+          },
+          {
+            "hour": 15,
+            "popularity": 34
+          },
+          {
+            "hour": 16,
+            "popularity": 44
+          },
+          {
+            "hour": 17,
+            "popularity": 65
+          },
+          {
+            "hour": 18,
+            "popularity": 69
+          },
+          {
+            "hour": 19,
+            "popularity": 65
+          },
+          {
+            "hour": 20,
+            "popularity": 50
+          },
+          {
+            "hour": 21,
+            "popularity": 44
+          },
+          {
+            "hour": 22,
+            "popularity": 0
+          },
+          {
+            "hour": 23,
+            "popularity": 0
+          }
+        ]
+      },
+      "spark": [
+        {
+          "t": "2026-12-05T18:09:39.592+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T19:09:08.326+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T20:12:19.448+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T21:10:31.745+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T22:09:16.278+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T23:09:53.245+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T00:07:38.287+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T01:08:12.602+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T02:07:58.014+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T03:08:20.258+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T04:12:15.105+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T05:11:26.092+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T06:09:14.979+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T07:08:25.365+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T08:11:53.139+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T09:08:03.107+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T10:10:31.564+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T11:11:04.215+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T12:11:49.135+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T13:08:44.645+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T14:10:53.348+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T15:07:38.842+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T16:11:26.217+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T17:08:03.143+00:00",
+          "v": null
+        }
+      ]
+    },
+    {
+      "name": "Papa Johns Pizza",
+      "current_popularity": null,
+      "percentage_of_usual": null,
+      "is_spike": false,
+      "spike_magnitude": null,
+      "data_source": "none",
+      "data_freshness": "fresh",
+      "recorded_at": "2026-12-06T17:48:11.067Z",
+      "address": "https://www.google.com/maps/place/Papa+Johns+Pizza/@38.8292633,-77.1901741,11.83z/data=!4m6!3m5!1s0x89b7b77f69c14da3:0xa3bad34a334f286f!8m2!3d38.8606821!4d-77.0922272!16s%2Fg%2F11t104lmtl?entry=ttu&g_ep=EgoyMDI1MDYxNy4wIKXMDSoASAFQAw%3D%3D",
+      "is_closed_now": false,
+      "baseline": {
+        "0": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 34
+          },
+          {
+            "hour": 11,
+            "popularity": 50
+          },
+          {
+            "hour": 12,
+            "popularity": 65
+          },
+          {
+            "hour": 13,
+            "popularity": 62
+          },
+          {
+            "hour": 14,
+            "popularity": 65
+          },
+          {
+            "hour": 15,
+            "popularity": 65
+          },
+          {
+            "hour": 16,
+            "popularity": 59
+          },
+          {
+            "hour": 17,
+            "popularity": 50
+          },
+          {
+            "hour": 18,
+            "popularity": 43
+          },
+          {
+            "hour": 19,
+            "popularity": 40
+          },
+          {
+            "hour": 20,
+            "popularity": 40
+          },
+          {
+            "hour": 21,
+            "popularity": 50
+          },
+          {
+            "hour": 22,
+            "popularity": 59
+          },
+          {
+            "hour": 23,
+            "popularity": 53
+          }
+        ],
+        "1": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 9
+          },
+          {
+            "hour": 11,
+            "popularity": 15
+          },
+          {
+            "hour": 12,
+            "popularity": 25
+          },
+          {
+            "hour": 13,
+            "popularity": 28
+          },
+          {
+            "hour": 14,
+            "popularity": 31
+          },
+          {
+            "hour": 15,
+            "popularity": 50
+          },
+          {
+            "hour": 16,
+            "popularity": 50
+          },
+          {
+            "hour": 17,
+            "popularity": 50
+          },
+          {
+            "hour": 18,
+            "popularity": 59
+          },
+          {
+            "hour": 19,
+            "popularity": 62
+          },
+          {
+            "hour": 20,
+            "popularity": 59
+          },
+          {
+            "hour": 21,
+            "popularity": 40
+          },
+          {
+            "hour": 22,
+            "popularity": 31
+          },
+          {
+            "hour": 23,
+            "popularity": 28
+          }
+        ],
+        "2": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 18
+          },
+          {
+            "hour": 11,
+            "popularity": 34
+          },
+          {
+            "hour": 12,
+            "popularity": 43
+          },
+          {
+            "hour": 13,
+            "popularity": 43
+          },
+          {
+            "hour": 14,
+            "popularity": 50
+          },
+          {
+            "hour": 15,
+            "popularity": 43
+          },
+          {
+            "hour": 16,
+            "popularity": 40
+          },
+          {
+            "hour": 17,
+            "popularity": 53
+          },
+          {
+            "hour": 18,
+            "popularity": 46
+          },
+          {
+            "hour": 19,
+            "popularity": 56
+          },
+          {
+            "hour": 20,
+            "popularity": 46
+          },
+          {
+            "hour": 21,
+            "popularity": 53
+          },
+          {
+            "hour": 22,
+            "popularity": 46
+          },
+          {
+            "hour": 23,
+            "popularity": 34
+          }
+        ],
+        "3": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 37
+          },
+          {
+            "hour": 11,
+            "popularity": 43
+          },
+          {
+            "hour": 12,
+            "popularity": 37
+          },
+          {
+            "hour": 13,
+            "popularity": 40
+          },
+          {
+            "hour": 14,
+            "popularity": 28
+          },
+          {
+            "hour": 15,
+            "popularity": 31
+          },
+          {
+            "hour": 16,
+            "popularity": 43
+          },
+          {
+            "hour": 17,
+            "popularity": 62
+          },
+          {
+            "hour": 18,
+            "popularity": 62
+          },
+          {
+            "hour": 19,
+            "popularity": 62
+          },
+          {
+            "hour": 20,
+            "popularity": 56
+          },
+          {
+            "hour": 21,
+            "popularity": 53
+          },
+          {
+            "hour": 22,
+            "popularity": 40
+          },
+          {
+            "hour": 23,
+            "popularity": 31
+          }
+        ],
+        "4": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 21
+          },
+          {
+            "hour": 11,
+            "popularity": 25
+          },
+          {
+            "hour": 12,
+            "popularity": 40
+          },
+          {
+            "hour": 13,
+            "popularity": 46
+          },
+          {
+            "hour": 14,
+            "popularity": 53
+          },
+          {
+            "hour": 15,
+            "popularity": 46
+          },
+          {
+            "hour": 16,
+            "popularity": 56
+          },
+          {
+            "hour": 17,
+            "popularity": 59
+          },
+          {
+            "hour": 18,
+            "popularity": 87
+          },
+          {
+            "hour": 19,
+            "popularity": 84
+          },
+          {
+            "hour": 20,
+            "popularity": 75
+          },
+          {
+            "hour": 21,
+            "popularity": 53
+          },
+          {
+            "hour": 22,
+            "popularity": 37
+          },
+          {
+            "hour": 23,
+            "popularity": 31
+          }
+        ],
+        "5": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 53
+          },
+          {
+            "hour": 11,
+            "popularity": 37
+          },
+          {
+            "hour": 12,
+            "popularity": 34
+          },
+          {
+            "hour": 13,
+            "popularity": 31
+          },
+          {
+            "hour": 14,
+            "popularity": 31
+          },
+          {
+            "hour": 15,
+            "popularity": 50
+          },
+          {
+            "hour": 16,
+            "popularity": 62
+          },
+          {
+            "hour": 17,
+            "popularity": 84
+          },
+          {
+            "hour": 18,
+            "popularity": 100
+          },
+          {
+            "hour": 19,
+            "popularity": 93
+          },
+          {
+            "hour": 20,
+            "popularity": 87
+          },
+          {
+            "hour": 21,
+            "popularity": 71
+          },
+          {
+            "hour": 22,
+            "popularity": 62
+          },
+          {
+            "hour": 23,
+            "popularity": 53
+          },
+          {
+            "hour": 0,
+            "popularity": 37
+          }
+        ],
+        "6": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 43
+          },
+          {
+            "hour": 11,
+            "popularity": 53
+          },
+          {
+            "hour": 12,
+            "popularity": 50
+          },
+          {
+            "hour": 13,
+            "popularity": 53
+          },
+          {
+            "hour": 14,
+            "popularity": 56
+          },
+          {
+            "hour": 15,
+            "popularity": 71
+          },
+          {
+            "hour": 16,
+            "popularity": 81
+          },
+          {
+            "hour": 17,
+            "popularity": 75
+          },
+          {
+            "hour": 18,
+            "popularity": 62
+          },
+          {
+            "hour": 19,
+            "popularity": 40
+          },
+          {
+            "hour": 20,
+            "popularity": 37
+          },
+          {
+            "hour": 21,
+            "popularity": 37
+          },
+          {
+            "hour": 22,
+            "popularity": 43
+          },
+          {
+            "hour": 23,
+            "popularity": 50
+          },
+          {
+            "hour": 0,
+            "popularity": 37
+          }
+        ]
+      },
+      "spark": [
+        {
+          "t": "2026-12-05T18:10:13.38+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T19:09:43.009+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T20:12:54.481+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T21:11:06.878+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T22:09:50.199+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T23:10:26.619+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T00:08:11.959+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T01:08:47.359+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T02:08:33.475+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T03:08:54.161+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T04:12:49.418+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T05:11:59.405+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T06:09:50.33+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T07:08:59.194+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T08:12:26.679+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T09:08:34.827+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T10:11:06.082+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T11:11:37.584+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T12:12:23.24+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T13:09:17.742+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T14:11:27.664+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T15:08:12.422+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T16:12:00.743+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T17:08:37.305+00:00",
+          "v": null
+        }
+      ]
+    },
+    {
+      "name": "Pizzato Pizza",
+      "current_popularity": null,
+      "percentage_of_usual": null,
+      "is_spike": false,
+      "spike_magnitude": null,
+      "data_source": "none",
+      "data_freshness": "fresh",
+      "recorded_at": "2026-12-06T17:48:11.067Z",
+      "address": "https://www.google.com/maps/place/Pizzato+Pizza/@38.8791607,-77.096414,15.18z/data=!4m6!3m5!1s0x89b7b709fda7b8ad:0x583383fdc3ad2c55!8m2!3d38.8806865!4d-77.089827!16s%2Fg%2F11v5zglw6h?entry=ttu&g_ep=EgoyMDI1MDYxNy4wIKXMDSoASAFQAw%3D%3D",
+      "is_closed_now": false,
+      "baseline": {
+        "0": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 40
+          },
+          {
+            "hour": 12,
+            "popularity": 48
+          },
+          {
+            "hour": 13,
+            "popularity": 60
+          },
+          {
+            "hour": 14,
+            "popularity": 92
+          },
+          {
+            "hour": 15,
+            "popularity": 100
+          },
+          {
+            "hour": 16,
+            "popularity": 88
+          },
+          {
+            "hour": 17,
+            "popularity": 84
+          },
+          {
+            "hour": 18,
+            "popularity": 72
+          },
+          {
+            "hour": 19,
+            "popularity": 64
+          },
+          {
+            "hour": 20,
+            "popularity": 52
+          },
+          {
+            "hour": 21,
+            "popularity": 36
+          },
+          {
+            "hour": 22,
+            "popularity": 36
+          },
+          {
+            "hour": 23,
+            "popularity": 36
+          },
+          {
+            "hour": 0,
+            "popularity": 36
+          },
+          {
+            "hour": 1,
+            "popularity": 40
+          },
+          {
+            "hour": 2,
+            "popularity": 40
+          }
+        ],
+        "1": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 24
+          },
+          {
+            "hour": 12,
+            "popularity": 32
+          },
+          {
+            "hour": 13,
+            "popularity": 40
+          },
+          {
+            "hour": 14,
+            "popularity": 48
+          },
+          {
+            "hour": 15,
+            "popularity": 48
+          },
+          {
+            "hour": 16,
+            "popularity": 52
+          },
+          {
+            "hour": 17,
+            "popularity": 64
+          },
+          {
+            "hour": 18,
+            "popularity": 60
+          },
+          {
+            "hour": 19,
+            "popularity": 52
+          },
+          {
+            "hour": 20,
+            "popularity": 32
+          },
+          {
+            "hour": 21,
+            "popularity": 48
+          },
+          {
+            "hour": 22,
+            "popularity": 68
+          },
+          {
+            "hour": 23,
+            "popularity": 84
+          },
+          {
+            "hour": 0,
+            "popularity": 56
+          },
+          {
+            "hour": 1,
+            "popularity": 40
+          },
+          {
+            "hour": 2,
+            "popularity": 48
+          }
+        ],
+        "2": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 36
+          },
+          {
+            "hour": 12,
+            "popularity": 40
+          },
+          {
+            "hour": 13,
+            "popularity": 28
+          },
+          {
+            "hour": 14,
+            "popularity": 24
+          },
+          {
+            "hour": 15,
+            "popularity": 20
+          },
+          {
+            "hour": 16,
+            "popularity": 32
+          },
+          {
+            "hour": 17,
+            "popularity": 40
+          },
+          {
+            "hour": 18,
+            "popularity": 56
+          },
+          {
+            "hour": 19,
+            "popularity": 68
+          },
+          {
+            "hour": 20,
+            "popularity": 84
+          },
+          {
+            "hour": 21,
+            "popularity": 68
+          },
+          {
+            "hour": 22,
+            "popularity": 56
+          },
+          {
+            "hour": 23,
+            "popularity": 40
+          },
+          {
+            "hour": 0,
+            "popularity": 28
+          },
+          {
+            "hour": 1,
+            "popularity": 28
+          },
+          {
+            "hour": 2,
+            "popularity": 28
+          }
+        ],
+        "3": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 48
+          },
+          {
+            "hour": 12,
+            "popularity": 48
+          },
+          {
+            "hour": 13,
+            "popularity": 56
+          },
+          {
+            "hour": 14,
+            "popularity": 44
+          },
+          {
+            "hour": 15,
+            "popularity": 44
+          },
+          {
+            "hour": 16,
+            "popularity": 36
+          },
+          {
+            "hour": 17,
+            "popularity": 40
+          },
+          {
+            "hour": 18,
+            "popularity": 48
+          },
+          {
+            "hour": 19,
+            "popularity": 48
+          },
+          {
+            "hour": 20,
+            "popularity": 60
+          },
+          {
+            "hour": 21,
+            "popularity": 52
+          },
+          {
+            "hour": 22,
+            "popularity": 48
+          },
+          {
+            "hour": 23,
+            "popularity": 44
+          },
+          {
+            "hour": 0,
+            "popularity": 28
+          },
+          {
+            "hour": 1,
+            "popularity": 24
+          },
+          {
+            "hour": 2,
+            "popularity": 16
+          }
+        ],
+        "4": [
+          {
+            "hour": 14,
+            "popularity": 60
+          },
+          {
+            "hour": 15,
+            "popularity": 36
+          },
+          {
+            "hour": 16,
+            "popularity": 32
+          },
+          {
+            "hour": 17,
+            "popularity": 40
+          },
+          {
+            "hour": 18,
+            "popularity": 36
+          },
+          {
+            "hour": 19,
+            "popularity": 36
+          },
+          {
+            "hour": 20,
+            "popularity": 40
+          },
+          {
+            "hour": 21,
+            "popularity": 48
+          },
+          {
+            "hour": 22,
+            "popularity": 56
+          },
+          {
+            "hour": 23,
+            "popularity": 60
+          },
+          {
+            "hour": 0,
+            "popularity": 56
+          },
+          {
+            "hour": 1,
+            "popularity": 52
+          },
+          {
+            "hour": 2,
+            "popularity": 48
+          },
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 60
+          },
+          {
+            "hour": 12,
+            "popularity": 76
+          },
+          {
+            "hour": 13,
+            "popularity": 60
+          }
+        ],
+        "5": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 48
+          },
+          {
+            "hour": 12,
+            "popularity": 64
+          },
+          {
+            "hour": 13,
+            "popularity": 68
+          },
+          {
+            "hour": 14,
+            "popularity": 68
+          },
+          {
+            "hour": 15,
+            "popularity": 56
+          },
+          {
+            "hour": 16,
+            "popularity": 64
+          },
+          {
+            "hour": 17,
+            "popularity": 52
+          },
+          {
+            "hour": 18,
+            "popularity": 72
+          },
+          {
+            "hour": 19,
+            "popularity": 60
+          },
+          {
+            "hour": 20,
+            "popularity": 56
+          },
+          {
+            "hour": 21,
+            "popularity": 48
+          },
+          {
+            "hour": 22,
+            "popularity": 40
+          },
+          {
+            "hour": 23,
+            "popularity": 32
+          },
+          {
+            "hour": 0,
+            "popularity": 36
+          },
+          {
+            "hour": 1,
+            "popularity": 28
+          },
+          {
+            "hour": 2,
+            "popularity": 32
+          },
+          {
+            "hour": 3,
+            "popularity": 16
+          }
+        ],
+        "6": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 0
+          },
+          {
+            "hour": 11,
+            "popularity": 28
+          },
+          {
+            "hour": 12,
+            "popularity": 40
+          },
+          {
+            "hour": 13,
+            "popularity": 36
+          },
+          {
+            "hour": 14,
+            "popularity": 32
+          },
+          {
+            "hour": 15,
+            "popularity": 36
+          },
+          {
+            "hour": 16,
+            "popularity": 52
+          },
+          {
+            "hour": 17,
+            "popularity": 76
+          },
+          {
+            "hour": 18,
+            "popularity": 80
+          },
+          {
+            "hour": 19,
+            "popularity": 56
+          },
+          {
+            "hour": 20,
+            "popularity": 56
+          },
+          {
+            "hour": 21,
+            "popularity": 56
+          },
+          {
+            "hour": 22,
+            "popularity": 68
+          },
+          {
+            "hour": 23,
+            "popularity": 68
+          },
+          {
+            "hour": 0,
+            "popularity": 52
+          },
+          {
+            "hour": 1,
+            "popularity": 48
+          },
+          {
+            "hour": 2,
+            "popularity": 48
+          },
+          {
+            "hour": 3,
+            "popularity": 36
+          }
+        ]
+      },
+      "spark": [
+        {
+          "t": "2026-12-05T18:10:24.142+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T19:09:53.607+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T20:13:05.197+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T21:11:17.749+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T22:10:00.67+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T23:10:37.467+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T00:08:23.366+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T01:08:58.544+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T02:08:44.433+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T03:09:04.648+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T04:13:00.147+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T05:12:10.027+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T06:10:00.977+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T07:09:09.895+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T08:12:36.99+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T09:08:45.439+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T10:11:16.651+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T11:11:48.03+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T12:12:35.215+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T13:09:28.375+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T14:11:38.405+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T15:08:23.098+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T16:12:11.536+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T17:08:48.187+00:00",
+          "v": null
+        }
+      ]
+    },
+    {
+      "name": "Domino's Pizza (Pentagon Closest)",
+      "current_popularity": null,
+      "percentage_of_usual": null,
+      "is_spike": false,
+      "spike_magnitude": null,
+      "data_source": "none",
+      "data_freshness": "fresh",
+      "recorded_at": "2026-12-06T17:48:11.067Z",
+      "address": "https://www.google.com/maps/place/Domino's+Pizza/@38.8627308,-77.0879692,17z/data=!3m1!4b1!4m6!3m5!1s0x89b7b6ba2b02a023:0x15622e1516edc315!8m2!3d38.8627267!4d-77.0853943!16s%2Fg%2F1wbryp46?entry=ttu&g_ep=EgoyMDI1MDYxNi4wIKXMDSoASAFQAw%3D%3D",
+      "is_closed_now": false,
+      "baseline": {
+        "0": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 48
+          },
+          {
+            "hour": 11,
+            "popularity": 48
+          },
+          {
+            "hour": 12,
+            "popularity": 36
+          },
+          {
+            "hour": 13,
+            "popularity": 24
+          },
+          {
+            "hour": 14,
+            "popularity": 20
+          },
+          {
+            "hour": 15,
+            "popularity": 24
+          },
+          {
+            "hour": 16,
+            "popularity": 28
+          },
+          {
+            "hour": 17,
+            "popularity": 36
+          },
+          {
+            "hour": 18,
+            "popularity": 60
+          },
+          {
+            "hour": 19,
+            "popularity": 72
+          },
+          {
+            "hour": 20,
+            "popularity": 100
+          },
+          {
+            "hour": 21,
+            "popularity": 88
+          },
+          {
+            "hour": 22,
+            "popularity": 68
+          },
+          {
+            "hour": 23,
+            "popularity": 72
+          }
+        ],
+        "1": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 20
+          },
+          {
+            "hour": 11,
+            "popularity": 16
+          },
+          {
+            "hour": 12,
+            "popularity": 24
+          },
+          {
+            "hour": 13,
+            "popularity": 48
+          },
+          {
+            "hour": 14,
+            "popularity": 68
+          },
+          {
+            "hour": 15,
+            "popularity": 64
+          },
+          {
+            "hour": 16,
+            "popularity": 44
+          },
+          {
+            "hour": 17,
+            "popularity": 36
+          },
+          {
+            "hour": 18,
+            "popularity": 40
+          },
+          {
+            "hour": 19,
+            "popularity": 48
+          },
+          {
+            "hour": 20,
+            "popularity": 52
+          },
+          {
+            "hour": 21,
+            "popularity": 56
+          },
+          {
+            "hour": 22,
+            "popularity": 52
+          },
+          {
+            "hour": 23,
+            "popularity": 48
+          }
+        ],
+        "2": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 36
+          },
+          {
+            "hour": 11,
+            "popularity": 32
+          },
+          {
+            "hour": 12,
+            "popularity": 28
+          },
+          {
+            "hour": 13,
+            "popularity": 36
+          },
+          {
+            "hour": 14,
+            "popularity": 36
+          },
+          {
+            "hour": 15,
+            "popularity": 36
+          },
+          {
+            "hour": 16,
+            "popularity": 36
+          },
+          {
+            "hour": 17,
+            "popularity": 40
+          },
+          {
+            "hour": 18,
+            "popularity": 48
+          },
+          {
+            "hour": 19,
+            "popularity": 56
+          },
+          {
+            "hour": 20,
+            "popularity": 52
+          },
+          {
+            "hour": 21,
+            "popularity": 48
+          },
+          {
+            "hour": 22,
+            "popularity": 44
+          },
+          {
+            "hour": 23,
+            "popularity": 48
+          }
+        ],
+        "3": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 20
+          },
+          {
+            "hour": 11,
+            "popularity": 24
+          },
+          {
+            "hour": 12,
+            "popularity": 32
+          },
+          {
+            "hour": 13,
+            "popularity": 28
+          },
+          {
+            "hour": 14,
+            "popularity": 32
+          },
+          {
+            "hour": 15,
+            "popularity": 52
+          },
+          {
+            "hour": 16,
+            "popularity": 56
+          },
+          {
+            "hour": 17,
+            "popularity": 44
+          },
+          {
+            "hour": 18,
+            "popularity": 44
+          },
+          {
+            "hour": 19,
+            "popularity": 44
+          },
+          {
+            "hour": 20,
+            "popularity": 48
+          },
+          {
+            "hour": 21,
+            "popularity": 44
+          },
+          {
+            "hour": 22,
+            "popularity": 48
+          },
+          {
+            "hour": 23,
+            "popularity": 44
+          }
+        ],
+        "4": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 36
+          },
+          {
+            "hour": 11,
+            "popularity": 44
+          },
+          {
+            "hour": 12,
+            "popularity": 40
+          },
+          {
+            "hour": 13,
+            "popularity": 28
+          },
+          {
+            "hour": 14,
+            "popularity": 28
+          },
+          {
+            "hour": 15,
+            "popularity": 32
+          },
+          {
+            "hour": 16,
+            "popularity": 20
+          },
+          {
+            "hour": 17,
+            "popularity": 20
+          },
+          {
+            "hour": 18,
+            "popularity": 12
+          },
+          {
+            "hour": 19,
+            "popularity": 24
+          },
+          {
+            "hour": 20,
+            "popularity": 16
+          },
+          {
+            "hour": 21,
+            "popularity": 20
+          },
+          {
+            "hour": 22,
+            "popularity": 24
+          },
+          {
+            "hour": 23,
+            "popularity": 20
+          }
+        ],
+        "5": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 24
+          },
+          {
+            "hour": 11,
+            "popularity": 16
+          },
+          {
+            "hour": 12,
+            "popularity": 20
+          },
+          {
+            "hour": 13,
+            "popularity": 24
+          },
+          {
+            "hour": 14,
+            "popularity": 44
+          },
+          {
+            "hour": 15,
+            "popularity": 56
+          },
+          {
+            "hour": 16,
+            "popularity": 68
+          },
+          {
+            "hour": 17,
+            "popularity": 48
+          },
+          {
+            "hour": 18,
+            "popularity": 60
+          },
+          {
+            "hour": 19,
+            "popularity": 44
+          },
+          {
+            "hour": 20,
+            "popularity": 56
+          },
+          {
+            "hour": 21,
+            "popularity": 60
+          },
+          {
+            "hour": 22,
+            "popularity": 56
+          },
+          {
+            "hour": 23,
+            "popularity": 40
+          },
+          {
+            "hour": 0,
+            "popularity": 40
+          }
+        ],
+        "6": [
+          {
+            "hour": 6,
+            "popularity": 0
+          },
+          {
+            "hour": 7,
+            "popularity": 0
+          },
+          {
+            "hour": 8,
+            "popularity": 0
+          },
+          {
+            "hour": 9,
+            "popularity": 0
+          },
+          {
+            "hour": 10,
+            "popularity": 44
+          },
+          {
+            "hour": 11,
+            "popularity": 60
+          },
+          {
+            "hour": 12,
+            "popularity": 68
+          },
+          {
+            "hour": 13,
+            "popularity": 60
+          },
+          {
+            "hour": 14,
+            "popularity": 60
+          },
+          {
+            "hour": 15,
+            "popularity": 40
+          },
+          {
+            "hour": 16,
+            "popularity": 44
+          },
+          {
+            "hour": 17,
+            "popularity": 28
+          },
+          {
+            "hour": 18,
+            "popularity": 32
+          },
+          {
+            "hour": 19,
+            "popularity": 24
+          },
+          {
+            "hour": 20,
+            "popularity": 28
+          },
+          {
+            "hour": 21,
+            "popularity": 36
+          },
+          {
+            "hour": 22,
+            "popularity": 52
+          },
+          {
+            "hour": 23,
+            "popularity": 48
+          },
+          {
+            "hour": 0,
+            "popularity": 36
+          }
+        ]
+      },
+      "spark": [
+        {
+          "t": "2026-12-05T18:10:35.69+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T19:10:04.491+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T20:13:16.308+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T21:11:28.696+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T22:10:12.106+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-05T23:10:48.201+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T00:08:34.954+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T01:09:09.639+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T02:08:56.267+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T03:09:16.105+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T04:13:11.572+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T05:12:21.868+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T06:10:12.721+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T07:09:20.999+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T08:12:47.818+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T09:08:56.591+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T10:11:28.067+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T11:11:59.217+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T12:12:46.981+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T13:09:39.447+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T14:11:50.035+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T15:08:34.786+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T16:12:22.749+00:00",
+          "v": null
+        },
+        {
+          "t": "2026-12-06T17:08:59.057+00:00",
+          "v": null
+        }
+      ]
+    }
+  ]
+}

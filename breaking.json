@@ -1,0 +1,185 @@
+{
+  "fetched_at": "2026-12-06T17:53:59Z",
+  "markets": [
+    {
+      "title": "Will Thomas Aeschi win the Swiss Federal Council by-election?",
+      "slug": "swiss-federal-council-by-election-winner",
+      "market_slug": "will-thomas-aeschi-win-the-swiss-federal-council-by-election",
+      "start": 0.72,
+      "last": 0.18,
+      "move": 0.5349999999999999,
+      "vol": 6150.068305999998,
+      "places": []
+    },
+    {
+      "title": "Will Zhang Guoqing be the next Party Secretary of Shanghai?",
+      "slug": "next-party-secretary-of-shanghai",
+      "market_slug": "will-zhang-guoqing-be-the-next-party-secretary-of-shanghai",
+      "start": 0.175,
+      "last": 0.75,
+      "move": 0.49500000000000005,
+      "vol": 3484.8503019999994,
+      "places": []
+    },
+    {
+      "title": "Will 16+ ships transit the Strait of Hormuz week of November 30?",
+      "slug": "ship-traffic-through-the-strait-of-hormuz-week-of-november-30",
+      "market_slug": "will-16-ships-transit-the-strait-of-hormuz-week-of-november-30",
+      "start": 0.32,
+      "last": 0.38,
+      "move": 0.18,
+      "vol": 1239.969861,
+      "places": []
+    },
+    {
+      "title": "Will David Lisnard receive the most signatures from elected officials in the 2027 French presidential election?",
+      "slug": "french-presidential-election-candidate-with-most-signatures-from-elected-officials",
+      "market_slug": "will-david-lisnard-receive-the-most-signatures-from-elected-officials-in-the-2027-french-presidential-election-20261019133954357",
+      "start": 0.655,
+      "last": 0.86,
+      "move": 0.17999999999999994,
+      "vol": 1094.588291,
+      "places": []
+    },
+    {
+      "title": "Will the next governing coalition of Israel consist of Yashar + Together + YB + Democrats?",
+      "slug": "next-israeli-government-coalition",
+      "market_slug": "will-the-next-israeli-coalition-be-y-t-b-d",
+      "start": 0.419,
+      "last": 0.514,
+      "move": 0.172,
+      "vol": 1598.7877170000002,
+      "places": []
+    },
+    {
+      "title": "Will China's annual inflation in 2026 be between 0.1% and 0.5%?",
+      "slug": "china-annual-inflation-2026",
+      "market_slug": "will-chinas-annual-inflation-in-2026-be-between-0pt1-and-0pt5",
+      "start": 0.356,
+      "last": 0.499,
+      "move": 0.16249999999999998,
+      "vol": 1223.243756,
+      "places": []
+    },
+    {
+      "title": "Will Kuwait recognize Israel by December 31, 2027?",
+      "slug": "which-countries-will-recognize-israel-by-december-31-2027",
+      "market_slug": "will-kuwait-recognize-israel-by-december-31-2027",
+      "start": 0.24,
+      "last": 0.18,
+      "move": 0.145,
+      "vol": 1541.5281049999996,
+      "places": []
+    },
+    {
+      "title": "Shapiro's Democratic nomination odds dip to 4% by December 31?",
+      "slug": "shapiros-democratic-nomination-odds-hit-by-december-31",
+      "market_slug": "shapiros-democratic-nomination-odds-dip-to-4-by-december-31",
+      "start": 0.029,
+      "last": 0.037,
+      "move": 0.1405,
+      "vol": 1367.434218,
+      "places": []
+    },
+    {
+      "title": "Will the United States send warships through the Strait of Hormuz by December 31, 2026?",
+      "slug": "which-countries-will-send-warships-through-the-strait-of-hormuz-by-december-31",
+      "market_slug": "will-the-united-states-send-warships-through-the-strait-of-hormuz-by-december-31-2026",
+      "start": 0.285,
+      "last": 0.21,
+      "move": 0.11499999999999996,
+      "vol": 3411.123329,
+      "places": []
+    },
+    {
+      "title": "Iran coup attempt by December 31, 2027?",
+      "slug": "iran-coup-attempt-by-june-30",
+      "market_slug": "iran-coup-attempt-by-december-31-2027",
+      "start": 0.415,
+      "last": 0.5,
+      "move": 0.10999999999999999,
+      "vol": 1096.0860320000002,
+      "places": []
+    },
+    {
+      "title": "Russia military action against an EU country by December 31, 2026?",
+      "slug": "russia-military-action-against-eu-country-byptptpt",
+      "market_slug": "russia-military-action-against-eu-country-by-december-31-2026",
+      "start": 0.5375,
+      "last": 0.445,
+      "move": 0.10599999999999998,
+      "vol": 223287.955512,
+      "places": []
+    },
+    {
+      "title": "UN Security Council formally recommends a Secretary-General by December 15?",
+      "slug": "un-security-council-formally-recommends-a-secretary-general-byptptpt",
+      "market_slug": "un-security-council-formally-recommends-a-secretary-general-by-december-15",
+      "start": 0.29,
+      "last": 0.18,
+      "move": 0.10499999999999998,
+      "vol": 1440.980057,
+      "places": []
+    },
+    {
+      "title": "Will the US federal government take a stake in NVIDIA by March 31, 2027?",
+      "slug": "us-takes-a-stake-in-nvidia-byptptpt",
+      "market_slug": "will-the-us-federal-government-take-a-stake-in-nvidia-by-march-31-2027",
+      "start": 0.185,
+      "last": 0.33,
+      "move": 0.10499999999999998,
+      "vol": 1135.6816540000002,
+      "places": []
+    },
+    {
+      "title": "Will the Bank of Brazil decrease the target for the Selic rate by 25 bps at the April meeting?",
+      "slug": "bank-of-brazil-decision-in-april-2027",
+      "market_slug": "will-the-bank-of-brazil-decrease-the-target-for-the-selic-rate-by-25-bps-at-the-april-2027-meeting",
+      "start": 0.41,
+      "last": 0.41,
+      "move": 0.10499999999999998,
+      "vol": 1571.731321,
+      "places": []
+    },
+    {
+      "title": "Will Benjamin Netanyahu receive the second mandate to form a government after the 2026 Israeli election?",
+      "slug": "who-will-receive-the-second-mandate-to-form-israels-next-government-20261105190000000",
+      "market_slug": "will-benjamin-netanyahu-receive-the-second-mandate-to-form-a-government-after-the-2026-israeli-election-20261105190000000",
+      "start": 0.064,
+      "last": 0.145,
+      "move": 0.0965,
+      "vol": 2693.875024,
+      "places": []
+    },
+    {
+      "title": "Will Alexandria Ocasio-Cortez run for President in 2028?",
+      "slug": "will-aoc-announce-a-run-for-senate-or-president-before-2028",
+      "market_slug": "will-alexandria-ocasio-cortez-run-for-senate-in-2028",
+      "start": 0.6,
+      "last": 0.56,
+      "move": 0.09499999999999997,
+      "vol": 3178.991208,
+      "places": []
+    },
+    {
+      "title": "Will UK GDP growth in Q4 2026 be between 0.2% and 0.3%?",
+      "slug": "uk-gdp-growth-in-q4-2026-qoq",
+      "market_slug": "will-uk-gdp-growth-in-q4-2026-be-between-0pt2-and-0pt3",
+      "start": 0.07,
+      "last": 0.19,
+      "move": 0.09,
+      "vol": 1059.969991,
+      "places": []
+    },
+    {
+      "title": "Pedro Sánchez out as PM of Spain by January 22, 2027?",
+      "slug": "pedro-snchez-out-as-pm-of-spain-by",
+      "market_slug": "pedro-snchez-out-as-pm-of-spain-by-january-22-2027",
+      "start": 0.635,
+      "last": 0.75,
+      "move": 0.08999999999999997,
+      "vol": 5970.581203999999,
+      "places": []
+    }
+  ]
+}
