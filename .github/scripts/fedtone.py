@@ -266,8 +266,8 @@ DOVE = re.compile(r"lower(ing)? the (target range|federal funds rate|policy rate
 UP = r"((moved|edged|ticked|picked) up|ris(e|es|ing|en)|rose|increas\w*|higher|elevated|accelerat\w*|firm(ed|ing)?|sticky|persistent|picked up|strong|stronger|solid|robust|resilient|tight|expand\w*)"
 DN = r"(declin\w*|lower|eas(ed|ing)|moderat\w*|slow\w*|cool\w*|fell|fall\w*|subsid\w*|come down|weak\w*|soft\w*|deteriorat\w*|contract\w*|decelerat\w*|loosen\w*)"
 GAP = r"\W+(?:\w+\W+){0,5}?"
-INF = r"(inflation|prices|price pressures|wage growth|wages|core pce|inflation expectations)"
-ACT = r"(economy|economic activity|growth|spending|demand|labou?r market|job gains|employment|hiring|payrolls)"
+INF = r"(inflation|(?<!equity )(?<!asset )(?<!stock )(?<!home )(?<!house )(?<!housing )(?<!oil )(?<!energy )(?<!commodity )(?<!bond )(?<!share )prices|price pressures|wage growth|wages|core pce|inflation expectations)"
+ACT = r"(economy|economic activity|(?<!earnings )(?<!profit )(?<!money )(?<!credit )(?<!loan )growth|spending|demand|labou?r market|job gains|employment|hiring|payrolls)"
 UNE = r"(unemployment|jobless)"
 PAIRS = [(re.compile(INF + GAP + UP, re.I), 1), (re.compile(UP + GAP + INF, re.I), 1),
          (re.compile(INF + GAP + DN, re.I), -1), (re.compile(DN + GAP + INF, re.I), -1),
@@ -434,11 +434,13 @@ def main():
         except Exception as e:
             code = getattr(e, "code", None)
             if code == 404 and doc["kind"] in ("minutes", "presconf") and doc["date"] < (NOW.date() - dt.timedelta(days=60)).isoformat():
-                docs[doc["id"]] = dict(doc, missing=True); continue     # an old meeting without minutes or a press conference
+                docs[doc["id"]] = dict(doc, missing=True); state["pending"].pop(doc["id"], None); continue     # an old meeting without minutes or a press conference
             doc["tried"] = STAMP; state["pending"][doc["id"]] = doc
             if code != 404: warn("%s: %s" % (doc["id"], e))
             continue
         if not txt or len(txt) < 300:
+            if doc["date"] < (NOW.date() - dt.timedelta(days=21)).isoformat():
+                docs[doc["id"]] = dict(doc, missing=True); state["pending"].pop(doc["id"], None); continue   # no transcript was posted
             doc["tried"] = STAMP; state["pending"][doc["id"]] = doc     # transcript not posted yet: try again in 30 minutes
             continue
         if chair: doc["speaker"] = chair

@@ -84,7 +84,7 @@ const cls = s => !ok(s) ? "dim" : s > 0 ? "hk" : s < 0 ? "dv" : "";
 // Words for an index. Bands are wide on purpose: most Fed sentences are neutral, so ±15 is already a clear lean.
 const word = s => !ok(s) ? null : s >= 15 ? "HAWKISH" : s >= 5 ? "LEANS-HAWKISH" : s <= -15 ? "DOVISH" : s <= -5 ? "LEANS-DOVISH" : "BALANCED";
 const tag = s => word(s) ? '<span class="tag t-' + word(s) + '">' + word(s).replace("-", " ") + "</span>" : "";
-const chgTxt = c => !ok(c) ? '<span class="dim">no prior</span>' : '<span class="' + cls(c) + '">' + sg(c) + "</span>" + (Math.abs(c) < 5 ? " (about the same)" : c > 0 ? " more hawkish" : " more dovish");
+const chgTxt = c => !ok(c) ? '<span class="dim">no prior</span>' : '<span class="' + cls(c) + '">' + sg(c) + "</span>" + (Math.abs(c) < 5 ? " (about the same)" : c > 0 ? " (more hawkish)" : " (more dovish)");
 const KIND = { statement: "STATEMENT", minutes: "MINUTES", presconf: "PRESS CONF", speech: "SPEECH", testimony: "TESTIMONY" };
 const tip = $("tip");
 document.addEventListener("mousemove", e => {
@@ -126,7 +126,7 @@ function render() {
   let h = "";
   // Read line: the latest decision text and the speeches since, in words
   const r = [];
-  if (st) r.push("The latest FOMC statement (" + fmtD(st.date) + ") reads " + tag(st.score) + " (" + sg(st.score) + "), " + (ok(st.chg) ? chgTxt(st.chg) + " than " + fmtD(st.prior && st.prior.date) : "with no earlier statement to compare") + ".");
+  if (st) r.push("The latest FOMC statement (" + fmtD(st.date) + ") reads " + tag(st.score) + " (" + sg(st.score) + "), " + (ok(st.chg) ? chgTxt(st.chg) + " vs " + fmtD(st.prior && st.prior.date) : "with no earlier statement to compare") + ".");
   if (pc && (!st || pc.meeting === st.meeting)) r.push("At the press conference the Chair sounded " + tag(pc.score) + " (" + sg(pc.score) + ", " + chgTxt(pc.chg) + " vs the previous one).");
   if (fs.d30 && fs.d30.n) r.push("Board speeches over the last 30 days average " + tag(fs.d30.mean) + " (" + sg(fs.d30.mean) + ", " + fs.d30.n + " speech" + (fs.d30.n > 1 ? "es" : "") + (fs.prev30 && fs.prev30.n ? "; " + sg(fs.prev30.mean) + " in the 30 days before" : "") + ").");
   if (st && st.dissent && st.dissent.length) r.push('<span class="dim">Dissent: ' + st.dissent.map(esc).join(" ") + "</span>");
@@ -157,7 +157,7 @@ function render() {
   const f = $("pick").value;
   const D = (F.docs || []).filter(d => !d.missing && (f === "all" || (f === "fomc" ? !["speech", "testimony"].includes(d.kind) : ["speech", "testimony"].includes(d.kind))));
   h += '<div class="grp">TEXTS · CLICK ONE FOR ITS MOST HAWKISH AND DOVISH SENTENCES</div><table><thead><tr><th class="l">DATE</th><th class="l">TYPE</th><th class="l">WHO</th><th class="l">TITLE</th><th>INDEX</th><th data-tip="Against the previous text of the same kind (statement vs statement) or the same official">CHANGE</th><th data-tip="Hawkish / dovish / policy sentences">H / D / N</th></tr></thead><tbody>';
-  D.slice(0, 200).forEach(d => h += '<tr data-id="' + esc(d.id) + '" class="' + (d.off ? "off" : "") + '"' + (d.off ? ' data-tip="Few monetary-policy sentences: listed, left out of the averages"' : "") + "><td class=l>" + esc(fmtD(d.date)) + "</td><td class=l>" + (KIND[d.kind] || esc(d.kind)) + "</td><td class=l>" + esc(d.speaker || "") +
+  D.slice(0, 200).forEach(d => h += '<tr data-id="' + esc(d.id) + '" data-eng="' + esc(d.engine || "") + '" class="' + (d.off ? "off" : "") + '"' + (d.off ? ' data-tip="Few monetary-policy sentences: listed, left out of the averages"' : "") + "><td class=l>" + esc(fmtD(d.date)) + "</td><td class=l>" + (KIND[d.kind] || esc(d.kind)) + "</td><td class=l>" + esc(d.speaker || "") +
     "</td><td class='l wrap'>" + A(d.url, esc((d.title || "").slice(0, 90))) + '</td><td class="' + (d.off ? "dim" : cls(d.score)) + '">' + sg(d.score) + '</td><td class="' + cls(d.chg) + '">' + sg(d.chg) + "</td><td>" + d.h + " / " + d.d + " / " + d.n + "</td></tr>");
   h += "</tbody></table>";
   $("view").innerHTML = h;
@@ -203,8 +203,9 @@ document.addEventListener("click", async e => {
   const row = document.createElement("tr"); row.className = "detrow"; row.innerHTML = '<td colspan="7" class="det"><div class="note">LOADING…</div></td>'; tr.after(row);
   try {
     const d = await getJ("d/" + tr.dataset.id + ".json");
-    const col = (lab, xs, c) => "<div><div class='note'>" + lab + "</div>" + (xs && xs.length ? xs.map(([s, p]) => '<div class="sent"><span class="' + c + '">' + num(p * 100) + "%</span> " + esc(s) + "</div>").join("") : "<div class='note'>None.</div>") + "</div>";
-    row.firstChild.innerHTML = d ? '<div class="two">' + col("MOST HAWKISH (model probability)", d.hawk, "hk") + col("MOST DOVISH", d.dove, "dv") + "</div>" : '<div class="note">No detail for this text.</div>';
+    const m = tr.dataset.eng === "model";
+    const col = (lab, xs, c) => "<div><div class='note'>" + lab + "</div>" + (xs && xs.length ? xs.map(([s, p]) => '<div class="sent"><span class="' + c + '">' + (m ? num(p * 100) + "%" : "•") + "</span> " + esc(s) + "</div>").join("") : "<div class='note'>None.</div>") + "</div>";
+    row.firstChild.innerHTML = d ? '<div class="two">' + col("MOST HAWKISH" + (m ? " (FOMC-RoBERTa probability)" : " (rule-based)"), d.hawk, "hk") + col("MOST DOVISH", d.dove, "dv") + "</div>" : '<div class="note">No detail for this text.</div>';
   } catch (err) { row.firstChild.innerHTML = '<div class="note">' + esc(err.message) + "</div>"; }
 });
 boot();

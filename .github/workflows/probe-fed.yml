@@ -24,7 +24,10 @@ jobs:
         id: fomcx
         if: steps.fomc.outputs.cache-hit != 'true'
         continue-on-error: true
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}   # the model is gated: a free Hugging Face read token, after accepting its terms
         run: |
+          [ -n "$HF_TOKEN" ] || { echo "::notice::No HF_TOKEN secret: Fed tone uses the rule-based score"; exit 0; }
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu
           pip install -q transformers onnx onnxscript
           time python .github/scripts/fomc_model.py ~/.cache/sandy-fomc
