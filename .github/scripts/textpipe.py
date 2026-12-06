@@ -149,7 +149,7 @@ EMOTIONS = {
 EMOTIONS = {k: re.compile(v, re.I) for k, v in EMOTIONS.items()}
 # Narrative themes (what story is moving the crowd). Shares are of texts matching at least one theme.
 NARRATIVES = {
-    "AI / data centres": r"\bai\b|artificial intelligence|data ?cent|\bgpu|chatgpt|openai|\bllm|machine learning|nvidia|hyperscal|capex",
+    "AI / data centres": r"\bai\b|artificial intelligence|data ?cent|\bgpu|chatgpt|openai|\bllm|machine learning|hyperscal|capex|\bchips?\b|semiconductor",
     "Earnings / guidance": r"earnings|\beps\b|revenue|guidance|outlook|quarter|\bq[1-4]\b|results|forecast|beat|\bmiss(ed|es)?\b",
     "Rates / Fed": r"\bfed\b|federal reserve|powell|rate (cut|hike)|interest rate|inflation|\bcpi\b|treasur|yields?\b|fomc",
     "Tariffs / trade": r"tariff|trade war|export (ban|control)|import|sanction|customs|trade deal",
