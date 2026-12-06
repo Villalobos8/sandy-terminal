@@ -1,0 +1,45 @@
+name: Probe Fed speech tone (temporary)
+on:
+  push:
+    branches: [fed-probe]
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - run: |
+          pip install -q pypdf onnxruntime tokenizers numpy
+          pip install -q --no-deps pysentiment2
+      - id: fomc
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/sandy-fomc
+          key: fomc-roberta-int8-v1
+      - name: Export FOMC-RoBERTa
+        id: fomcx
+        if: steps.fomc.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers
+          time python .github/scripts/fomc_model.py ~/.cache/sandy-fomc
+          [ -s ~/.cache/sandy-fomc/model_quantized.onnx ] && echo "ok=1" >> "$GITHUB_OUTPUT"
+      - if: steps.fomcx.outputs.ok == '1'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/sandy-fomc
+          key: fomc-roberta-int8-v1
+      - name: Run fedtone.py, publish the sample on fed-sample
+        env:
+          FED_BUDGET_S: "3000"
+        run: |
+          curl -sS -A "SandyTerminal/1.0" https://www.federalreserve.gov/robots.txt | head -40 || true
+          mkdir -p out
+          time python .github/scripts/fedtone.py out
+          python .github/probe/fed_report.py out
+          cd out/fed && git init -q && git checkout -q -b fed-sample && git add -A && git -c user.name=probe -c user.email=actions@users.noreply.github.com commit -qm sample && git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" fed-sample
