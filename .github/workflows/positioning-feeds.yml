@@ -1,0 +1,52 @@
+# Sandy positioning feeds (open regulatory data only, see .github/scripts/positioning.py and docs/POSITIONING.md):
+#   short.json    FINRA short interest (twice a month), FINRA daily short-sale volume, SEC fails-to-deliver, per covered ticker
+#   own13f.json   13F holders of each covered stock, last two quarters, from the SEC's EDGAR filings
+#   13f/*.json.gz working files (one quarter's 13F holdings in covered securities), so each run only reads new filings
+# Published on the "data-pos" branch (one commit, replaced each run), separate from the "data" branch so the 10-minute data job
+# and this slower one never overwrite each other. Pages read it from raw.githubusercontent.com like the data branch.
+# Every source here updates at most daily (short interest twice a month, 13F quarterly), so a run every 3 hours is plenty
+# (GitHub may fire scheduled runs less often; the panels show each file's own date).
+name: Refresh positioning feeds
+
+on:
+  schedule:
+    - cron: "41 */3 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/positioning-feeds.yml", ".github/scripts/positioning.py"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: positioning-feeds
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5          # the script and terminal.html (screen tickers)
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - name: Fetch and publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SEC_CONTACT: ${{ secrets.SEC_CONTACT }}   # masked in logs; only sent in the User-Agent to sec.gov
+          POS_BUDGET_MIN: "60"                      # minutes of 13F reading per run (the first quarters take two or three runs)
+        run: |
+          set -uo pipefail
+          # members.json and edgar/*.json (shares outstanding) from the data branch; last published positioning files
+          git clone -q --depth 1 -b data "https://github.com/${GITHUB_REPOSITORY}.git" data || echo "::warning::could not read the data branch"
+          mkdir -p pos
+          if git clone -q --depth 1 -b data-pos "https://github.com/${GITHUB_REPOSITORY}.git" prev; then
+            rm -rf prev/.git; cp -r prev/. pos/; rm -rf prev
+          fi
+          python .github/scripts/positioning.py pos data || echo "::warning::positioning.py failed"
+          ls -la pos pos/13f 2>/dev/null | head -20
+          cd pos && ls *.json >/dev/null 2>&1 || { echo "nothing to publish"; exit 0; }
+          git init -q && git checkout -q -b data-pos && git add -A
+          git -c user.name="data-feeds" -c user.email="actions@users.noreply.github.com" commit -qm "Positioning data $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data-pos
