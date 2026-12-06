@@ -17,6 +17,7 @@
     background:transparent; border:1px solid #000; padding:0 6px; height:16px; cursor:pointer; }
   .bar select option { background:var(--bg); color:var(--txt); font-weight:400; }
   .bar button.on { background:#000; color:var(--amber); }
+  .bar button.sure { background:#000; color:#ff4d4d; border-color:#000; }
   .bar button:disabled { opacity:.4; cursor:default; }
   /* Tab bar: one tab per workspace, each with its own layout, saved layouts and linked security */
   .tabs { flex:0 0 18px; display:flex; align-items:stretch; gap:1px; padding:0 6px 0 0; background:#000; border-bottom:1px solid var(--amber);
@@ -115,6 +116,7 @@
   <button id="add" title="Add a panel to this tab: every panel and function, grouped like FL" aria-haspopup="true">+ PANEL ▾</button>
   <button id="undo" title="Undo the last layout change in this tab (Ctrl+Z)">UNDO</button>
   <button id="lock" title="Freeze the layout: panels can't be moved, resized or closed. Remembered after a reload.">LOCK</button>
+  <button id="clear" title="Close every panel in this tab (click twice; UNDO brings them back)">CLEAR</button>
   <button id="reset" title="Restore this tab's default layout (UNDO brings it back)">RESET</button>
   <button id="refresh" title="Reload every panel in this tab">REFRESH</button>
   <button id="full" title="Fullscreen, or open the terminal in its own browser tab when the page around it blocks fullscreen">FULL</button>
@@ -785,7 +787,7 @@ function loadLayout() {
   const P = PRESETS[tab().base], lvKey = "mt-lv:" + cur;
   if (P && P.lv && ls.get(lvKey) !== P.lv) { saved = null; ls.set(lvKey, P.lv); }   // the screen was rebuilt: start from its new default once
   grid.batchUpdate();
-  if (Array.isArray(saved) && saved.length) saved.forEach(n => addPanel(n.id, { x: n.x, y: n.y, w: n.w, h: n.h }));
+  if (Array.isArray(saved)) saved.forEach(n => addPanel(n.id, { x: n.x, y: n.y, w: n.w, h: n.h }));
   else PANELS.filter(p => p.d).forEach(p => addPanel(p.id));
   grid.batchUpdate(false);
   busy = false;
@@ -962,6 +964,24 @@ document.addEventListener("keydown", e => {
 });
 
 document.getElementById("reset").addEventListener("click", resetScreen);
+// CLEAR: empties the tab (a second click within 3 s confirms). The empty tab stays empty after a reload; RESET restores its default.
+const clearBtn = document.getElementById("clear");
+let clearTimer = null;
+clearBtn.addEventListener("click", () => {
+  if (locked) return say("LAYOUT LOCKED · UNLOCK TO CLEAR THE TAB");
+  if (!clearBtn.classList.contains("sure")) {
+    clearBtn.classList.add("sure"); clearBtn.textContent = "CLEAR ALL?";
+    clearTimer = setTimeout(() => { clearBtn.classList.remove("sure"); clearBtn.textContent = "CLEAR"; }, 3000);
+    return;
+  }
+  clearTimeout(clearTimer); clearBtn.classList.remove("sure"); clearBtn.textContent = "CLEAR";
+  clearTab();
+});
+function clearTab() {
+  const n = grid.engine.nodes.length;
+  unmax(); grid.removeAll(); save(); refreshMenu();
+  say("CLEARED " + n + " PANEL" + (n === 1 ? "" : "S") + " FROM TAB " + tab().name + " · UNDO BRINGS THEM BACK · + PANEL TO ADD");
+}
 function resetScreen() { ls.del(layoutKey()); ls.del(linkKey(cur)); loadLayout(); save(); showLink(); say("TAB " + tab().name + " BACK TO ITS DEFAULT LAYOUT · UNDO BRINGS YOURS BACK"); }
 
 // ---------- Command line ----------
