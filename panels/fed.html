@@ -37,7 +37,7 @@
   .t-LEANS-DOVISH { background:#3a7fc9; } .t-DOVISH { background:#3fa7ff; }
   .sent { padding:3px 8px 3px 18px; border-bottom:1px solid var(--rule); line-height:1.45; white-space:normal; text-indent:-10px; }
   .sent.rm { color:var(--dim); text-decoration:line-through; }
-  .det { white-space:normal; padding:0; }
+  .det { white-space:normal; padding:0; text-align:left; }
   .two { display:grid; grid-template-columns:1fr 1fr; }
   .two > div + div { border-left:1px solid var(--rule); }
   .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; max-height:30%; overflow:auto; }
@@ -75,7 +75,7 @@ let branch = BRANCHES[0];
 const base = b => "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/" + b + "/" + (b === "data" ? "fed/" : "");
 const ok = n => n != null && !isNaN(n) && isFinite(n);
 const num = (n, d = 0) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
-const sg = (n, d = 0) => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) : "—";
+const sg = (n, d = 0) => { if (!ok(n)) return "—"; const r = Math.round(n * 10 ** d) / 10 ** d; return (r > 0 ? "+" : r < 0 ? "−" : "") + num(Math.abs(r), d); };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const A = (href, t) => /^https:\/\/www\.federalreserve\.gov\//.test(href || "") ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + t + "</a>" : t;
 const ageTxt = iso => { if (!iso) return "—"; const h = (Date.now() - Date.parse(iso)) / 3600e3; return h < 1 ? Math.round(h * 60) + " min ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " days ago"; };
