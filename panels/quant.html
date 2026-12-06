@@ -66,6 +66,7 @@
 <script src="../assets/sandyfund.js"></script>
 <script src="../assets/sandymkt.js"></script>
 <script src="../assets/sandyvol.js"></script>
+<script src="../assets/sandyregime.js"></script>
 <script src="../assets/sandyquant.js"></script>
 <script>
 // Quant tools (build step 6), one page for five functions, from #f=CODE&s=SYMBOL[,SYMBOL2]&lb=LABEL:
@@ -533,7 +534,7 @@ async function RBT() {
   const [rh, b, spy, hyg, ief] = await Promise.all([SandyData.json("regime-hist.json", 60).catch(() => null), px(T), px("SPY"), px("HYG").catch(() => []), px("IEF").catch(() => [])]);
   if (!rh || !rh.series) { $("view").innerHTML = '<div class="note">The regime history (regime-hist.json) is not on the data branch yet: the data job builds it once a day from FRED. Try again after its next run.</div>'; status(""); return; }
   const qs = [quality(b, spy.map(x => x.d))];
-  const { rows: reg, assumed } = Q.regimeHistory(rh, { SPY: spy, HYG: hyg, IEF: ief }, spy.map(x => x.d));
+  const { rows: reg, assumed } = Q.regimeHistory(rh, { SPY: spy, HYG: hyg, IEF: ief }, spy.map(x => x.d), window.SandyRegime && SandyRegime.SIGNALS);
   const bt = Q.regimeBacktest(b, reg, { bps: set.bps });
   if (!bt) { $("view").innerHTML = qualityNote(qs) + '<div class="note">Not enough overlapping history between ' + esc(T) + " and the regime read.</div>"; status(""); return; }
   const now = reg[reg.length - 1], LAB = { ON: ["RISK-ON", "on"], NEUTRAL: ["NEUTRAL", ""], OFF: ["RISK-OFF", "off"] };

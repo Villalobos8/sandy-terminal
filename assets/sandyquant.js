@@ -462,7 +462,8 @@
 
 
   // ---- RBT: MACRO's regime read rebuilt day by day from data as first published, then a security's returns by regime.
-  // The rules are those of panels/regime.html (SIGNALS): keep the two in step (a test compares them).
+  // The rules are REGIME's own (assets/sandyregime.js): the page passes SandyRegime.SIGNALS when it is loaded; the copy below
+  // is the fallback for tests under Node, kept identical by a test.
   const REGIME_RULES = {
     T10Y3M:     { kind: "lvl", rule: v => v < 0 ? -1 : v > 0.5 ? 1 : 0 },
     DFII10:     { kind: "lvl", rule: (v, d) => d > 0.25 ? -1 : d < -0.25 ? 1 : 0 },
@@ -483,10 +484,11 @@
   // rh: regime-hist.json; px: { SPY, HYG, IEF } adjusted bars; dates: trading days to score.
   // Each day uses only FRED values public by that day, and prices up to that day's close.
   // Returns [{ d, score, n, s: { ID: −1|0|1 }, lab: "ON"|"NEUTRAL"|"OFF" }] and per-series counts of assumed publication dates.
-  function regimeHistory(rh, px, dates) {
+  function regimeHistory(rh, px, dates, signals) {
+    const RULES = signals ? Object.fromEntries(signals.map(S => [S.id, { kind: S.kind, rule: (v, d) => S.rule(v, d)[0] }])) : REGIME_RULES;
     const series = (rh && rh.series) || {}, prep = {}, assumed = {};
     for (const [id, S] of Object.entries(series)) {
-      if (!REGIME_RULES[id] || !S.obs || !S.obs.length) continue;
+      if (!RULES[id] || !S.obs || !S.obs.length) continue;
       let run = "", a = 0;
       const obs = S.obs.map(([d, v, k]) => {
         let kk = k;
@@ -507,13 +509,13 @@
       for (const [id, obs] of Object.entries(prep)) {
         let j = ptr[id]; while (j + 1 < obs.length && obs[j + 1][2] <= d) j++; ptr[id] = j;
         if (j < 0) continue;
-        const v = obs[j][1], b = onOrBefore(obs, j, addD(obs[j][0], -30)), R = REGIME_RULES[id];
+        const v = obs[j][1], b = onOrBefore(obs, j, addD(obs[j][0], -30)), R = RULES[id];
         const ch = ok(b) ? (R.kind === "pct" ? (v / b - 1) * 100 : v - b) : null;
         s[id] = R.rule(v, ch);
       }
-      if (sm.has(d)) s.SPY200 = REGIME_RULES.SPY200.rule(sm.get(d));
+      if (sm.has(d)) s.SPY200 = RULES.SPY200.rule(sm.get(d));
       while (ri + 1 < ratio.length && ratio[ri + 1][0] <= d) ri++;
-      if (ri >= 0 && ratio[ri][0] === d) { const b = onOrBefore(ratio, ri, addD(d, -30)); if (ok(b)) s.HYIEF = REGIME_RULES.HYIEF.rule(ratio[ri][1], (ratio[ri][1] / b - 1) * 100); }
+      if (ri >= 0 && ratio[ri][0] === d) { const b = onOrBefore(ratio, ri, addD(d, -30)); if (ok(b)) s.HYIEF = RULES.HYIEF.rule(ratio[ri][1], (ratio[ri][1] / b - 1) * 100); }
       const vals = Object.values(s), score = vals.reduce((x, y) => x + y, 0);
       return { d, score, n: vals.length, s, lab: score >= 2 ? "ON" : score <= -2 ? "OFF" : "NEUTRAL" };
     }) };
