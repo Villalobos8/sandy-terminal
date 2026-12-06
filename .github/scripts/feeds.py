@@ -16,7 +16,7 @@ only when its file is older than its own interval, so a 10-minute round is cheap
 Environment: FRED_API_KEY (FRED), SEC_CONTACT (the contact email the SEC asks automated clients to send in
 their User-Agent; kept as a repository secret so it is never written to a file or a log).
 """
-import datetime as dt, gzip, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import datetime as dt, gzip, html, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "out"
 REPO = os.environ.get("GITHUB_REPOSITORY", "Villalobos8/sandy-terminal")
@@ -295,7 +295,7 @@ def members():
             asof = (re.search(r"<repPdDate>([^<]+)<", x) or [None, None])[1]
             rows = []
             for blk in re.findall(r"<invstOrSec>(.*?)</invstOrSec>", x, re.S):
-                g = lambda t: (re.search(r"<%s>([^<]*)</%s>" % (t, t), blk) or [None, ""])[1]
+                g = lambda t: html.unescape((re.search(r"<%s>([^<]*)</%s>" % (t, t), blk) or [None, ""])[1])   # XML text: &amp; → &
                 if g("assetCat") != "EC": continue
                 isin = (re.search(r'<isin value="([^"]+)"', blk) or [None, None])[1]
                 rows.append({"isin": isin, "n": g("name"), "w": rnd(g("pctVal"), 4), "v": rnd(g("valUSD"), 0), "c": g("invCountry")})
@@ -309,6 +309,8 @@ def members():
             log("Members %s ok: %d holdings as of %s" % (code, len(mem), asof))
         except Exception as e:
             warn("Index members %s failed, keeping previous list: %s" % (code, e))
+    for ix in out["indices"].values():          # lists kept from before the parser unescaped XML text ("Eli Lilly &amp; Co.")
+        for r in ix.get("m") or []: r[2] = html.unescape(r[2]) if isinstance(r[2], str) else r[2]
     save("members.json", out)
 
 
@@ -335,7 +337,7 @@ def _nport_rows(cik, acc):
     asof = (re.search(r"<repPdDate>([^<]+)<", x) or [None, None])[1]
     rows = []
     for blk in re.findall(r"<invstOrSec>(.*?)</invstOrSec>", x, re.S):
-        g = lambda t: (re.search(r"<%s>([^<]*)</%s>" % (t, t), blk) or [None, ""])[1]
+        g = lambda t: html.unescape((re.search(r"<%s>([^<]*)</%s>" % (t, t), blk) or [None, ""])[1])   # XML text: &amp; → &
         if g("assetCat") != "EC": continue
         isin = (re.search(r'<isin value="([^"]+)"', blk) or [None, None])[1]
         rows.append((isin, g("name"), rnd(g("pctVal"), 4), g("invCountry")))
@@ -359,6 +361,8 @@ def sectors():
             log("Sector %s ok: %d holdings as of %s" % (etf, len(mem), asof))
         except Exception as e:
             warn("Sector members %s failed, keeping previous list: %s" % (etf, e))
+    for sec in out["sectors"].values():
+        for r in sec.get("m") or []: r[1] = html.unescape(r[1]) if isinstance(r[1], str) else r[1]
     save("sectors.json", out)
 
 
@@ -522,13 +526,13 @@ def edgar_universe():
         for m in ((load("members.json") or {}).get("indices", {}).get(code, {}) or {}).get("m", []):
             if m[0] and m[1] == "US": tick.add(m[0].replace("/", ".").replace(" ", "."))
     try:
-        with open("terminal.html") as f: html = f.read()
-        tick |= {t.replace("_", ".") for t in re.findall(r'"(?:NASDAQ|NYSE|AMEX|CBOE):([A-Z][A-Z._]{0,6})"', html)}
+        with open("terminal.html") as f: page = f.read()
+        tick |= {t.replace("_", ".") for t in re.findall(r'"(?:NASDAQ|NYSE|AMEX|CBOE):([A-Z][A-Z._]{0,6})"', page)}
     except Exception: pass
     return tick
 
 
-FILING_FORMS = re.compile(r"^(8-K|8-K/A|10-K|10-K/A|10-Q|10-Q/A|4|4/A|3|5|SC 13D|SC 13D/A|SC 13G|SC 13G/A|SCHEDULE 13D|SCHEDULE 13D/A|SCHEDULE 13G|SCHEDULE 13G/A|"
+FILING_FORMS = re.compile(r"^(8-K|8-K/A|10-K|10-K/A|10-Q|10-Q/A|NT 10-K|NT 10-K/A|NT 10-Q|NT 10-Q/A|NT 20-F|NT 20-F/A|4|4/A|3|5|SC 13D|SC 13D/A|SC 13G|SC 13G/A|SCHEDULE 13D|SCHEDULE 13D/A|SCHEDULE 13G|SCHEDULE 13G/A|"
                           r"S-1|S-1/A|S-3|S-3ASR|S-4|S-8|424B\d|DEF 14A|DEFA14A|PRE 14A|6-K|20-F|40-F|11-K|SD|25-NSE|15-12B|DEF 14C|425|SC TO-T|SC 14D9)$")
 
 
@@ -572,7 +576,8 @@ def edgar():
     ciks = CIKS
     uni = sorted(t for t in edgar_universe() if t.replace(".", "-") in ciks or t in ciks)
     comp = idx.setdefault("companies", {})
-    stale = lambda t: age_h(comp.get(t), "at") > 20 or (comp.get(t) or {}).get("v") != EDGAR_V
+    # IFRS filers (BP, TECK: 20-F/40-F in ifrs-full, no us-gaap facts) are not read yet; they are re-checked weekly, not daily
+    stale = lambda t: age_h(comp.get(t), "at") > (168 if (comp.get(t) or {}).get("ifrs") else 20) or (comp.get(t) or {}).get("v") != EDGAR_V
     due = sorted((t for t in uni if stale(t)), key=lambda t: ((comp.get(t) or {}).get("v") == EDGAR_V, (comp.get(t) or {}).get("at", "")))
     budget, done, fail = 140, 0, 0     # about 140 companies a round keeps a round under ~3 minutes
     for t in due[:budget]:
@@ -580,6 +585,8 @@ def edgar():
         try:
             j = json.loads(sec_get("https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json" % cik, timeout=90))
             f, docs = trim_facts(j)
+            if not f and "ifrs-full" in (j.get("facts") or {}):
+                comp[t] = {"cik": cik, "at": STAMP, "v": EDGAR_V, "ifrs": True}; log("SEC company facts %s: IFRS filer, not read (us-gaap only)" % t); continue
             if not f: raise ValueError("no us-gaap facts")
             try: er, fl = submissions(cik)
             except Exception as e: er = fl = None; warn("SEC submissions %s failed: %s" % (t, e))

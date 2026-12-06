@@ -128,6 +128,7 @@ async function load() {
   SandyEvt.consensus(reps, eps, calRows);
   // Coming report's time checked against the company's habit (Finnhub listed JPM, a pre-open reporter, after the close)
   next = SandyEvt.settleNext(next, reps);
+  if (!reps.length && !next) { $("status").textContent = ""; $("view").innerHTML = '<div class="note">No earnings reports for ' + esc(LB) + ': ETFs and funds do not report earnings. ERN covers US-listed companies, e.g. <b>NVDA US EQUITY ERN</b>.</div>'; return; }
   draw(reps, next, null, "LOADING IMPLIED MOVES…");
   // Implied moves: past (historical option bars) and next (live chain)
   let relayNote = null;

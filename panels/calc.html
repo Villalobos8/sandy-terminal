@@ -703,8 +703,9 @@ async function OVME(t) {
   setStatus("");
   if (qq && qq.c > 0) setv("S", qq.c, "FINNHUB QUOTE", 2);
   if (m && ok(m["3MonthADReturnStd"])) setv("vol", m["3MonthADReturnStd"], "3M REALISED (FINNHUB)", 2);
-  if (m && ok(m.currentDividendYieldTTM)) setv("q", m.currentDividendYieldTTM, "FINNHUB DIV YIELD", 2);
-  src(theory() + ". Spot and dividend yield: " + FH + " (quote, stock/metric); volatility: implied from the listed option nearest your strike and expiry (" +
+  if (m) { const dy = await SandyData.divYield(t, m.marketCapitalization, null);
+    if (ok(dy)) setv("q", dy, "DIV YIELD (10-K DPS)", 2); else if (ok(m.currentDividendYieldTTM)) setv("q", m.currentDividendYieldTTM, "FINNHUB DIV YIELD", 2); }
+  src(theory() + ". Spot: " + FH + " (quote); dividend yield: the last 10-K's dividends per share (SEC), else Finnhub; volatility: implied from the listed option nearest your strike and expiry (" +
     A(SandyMkt.SOURCE.url, SandyMkt.SOURCE.name) + ", delayed), else 3-month realised (Finnhub).");
   recalc();
   // Real implied vol from the chain, refreshed when the strike, expiry or call/put changes (unless σ was typed)
@@ -807,7 +808,7 @@ async function OSA() {
     const [qq, m] = await Promise.all([settle(quote(t)), settle(metric(t))]);
     if (qq && qq.c > 0) p.spot = +qq.c.toFixed(2);
     if (m && ok(m["3MonthADReturnStd"]) && p.volAuto !== false) p.vol = +m["3MonthADReturnStd"].toFixed(2);
-    if (m && ok(m.currentDividendYieldTTM)) p.q = +m.currentDividendYieldTTM.toFixed(2);
+    if (m) { const dy = await SandyData.divYield(t, m.marketCapitalization, ok(m.currentDividendYieldTTM) ? m.currentDividendYieldTTM : null); if (ok(dy)) p.q = +dy.toFixed(2); }
     // Option lines: implied vol of the nearest listed contract (delayed chain), when σ was not typed by hand
     if (p.cp !== "S" && p.volAuto !== false && p.spot > 0 && p.k > 0 && p.exp) {
       const iv = await chainIV(t, p.cp, +p.k, parseDate(p.exp) || new Date(p.exp), p.spot, (+p.q || 0) / 100);
@@ -1255,8 +1256,11 @@ async function RATIO(t) {
       ["Cash dividend coverage", "", "operating cash flow ÷ dividends paid", i => div_(Y[i].ocf, Y[i].div), x]]]
   ];
   let h = gapNote;
-  if (m) h += tiles([["P/E TTM (#172)", ok(m.peTTM) ? num(m.peTTM, 1) + "×" : "—"], ["P/B (#174)", ok(m.pbQuarterly) ? num(m.pbQuarterly, 2) + "×" : "—"],
-    ["P/S TTM", ok(m.psTTM) ? num(m.psTTM, 2) + "×" : "—"], ["DIVIDEND YIELD", ok(m.currentDividendYieldTTM) ? num(m.currentDividendYieldTTM, 2) + "%" : "—"],
+  const dy = m ? await SandyData.divYield(t, m.marketCapitalization, ok(m.currentDividendYieldTTM) ? m.currentDividendYieldTTM : null) : null;
+  if (m) h += tiles([["P/E TTM (#172)", ok(m.peTTM) ? num(m.peTTM, 1) + "×" : "—", false, "Finnhub, trailing twelve months (may include a quarter the SEC table below does not have yet)"],
+    ["P/B (#174)", ok(m.pbQuarterly) ? num(m.pbQuarterly, 2) + "×" : "—", false, "Finnhub, most recent quarter"],
+    ["P/S TTM", ok(m.psTTM) ? num(m.psTTM, 2) + "×" : "—", false, "Finnhub, trailing twelve months"],
+    ["DIVIDEND YIELD", ok(dy) ? num(dy, 2) + "%" : "—", false, "Last fiscal year's dividends per share (10-K) × shares ÷ market value; Finnhub's figure when the filings lack it"],
     ["CURRENT RATIO (LATEST Q)", ok(m.currentRatioQuarterly) ? num(m.currentRatioQuarterly, 2) + "×" : "—", false, "Finnhub, most recent quarter"],
     ["ROE TTM", ok(m.roeTTM) ? num(m.roeTTM, 1) + "%" : "—", false, "Finnhub, trailing twelve months"]]);
   h += '<div class="wide"><table><tr><th class="l">RATIO</th><th class="l">#</th>' + yrs.map(i => "<th>FY" + Y[i].r.year + "</th>").join("") + "<th>TREND</th></tr>";
@@ -1280,6 +1284,10 @@ const NEEDS_SEC = { WACC: 1, DDM: 1, OVME: 1, DUPONT: 1, RATIO: 1 };
   try {
     await RUN[F](S ? usTicker(S) : null);
     if (NEEDS_SEC[F] && S && !usTicker(S) && F !== "DUPONT" && F !== "RATIO") setStatus("NON-US: ENTER FIGURES BY HAND");
+    if ((F === "DUPONT" || F === "RATIO") && S && usTicker(S)) {   // a late 10-Q / 10-K: say the figures stop at the last report
+      const E = await SandyData.edgar(usTicker(S)).catch(() => null), ln = E && E.lateNote ? E.lateNote() : "";
+      if (ln) $("view").insertAdjacentHTML("afterbegin", ln);
+    }
   } catch (e) {
     setStatus("");
     $("view").insertAdjacentHTML("afterbegin", '<div class="warn">' + esc(String(e.message || e).toUpperCase()) + "</div>");

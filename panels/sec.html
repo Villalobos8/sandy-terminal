@@ -387,6 +387,8 @@ function fallback(why) {
     setStatus("");
     if (!C) return fallback(LB + " is not in Sandy's SEC coverage yet (S&P 500, Nasdaq-100 and the stocks on Sandy's screens, refreshed daily).");
     await RUN[F](t);
+    const ln = C.lateNote ? C.lateNote() : "";          // a late 10-Q / 10-K: say the figures stop at the last report
+    if (ln) $("view").insertAdjacentHTML("afterbegin", ln);
   } catch (e) {
     setStatus("");
     note(esc(String(e.message || e).toUpperCase()));

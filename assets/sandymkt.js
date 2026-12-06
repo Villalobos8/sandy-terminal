@@ -26,6 +26,13 @@
       let r;
       try { r = await fetch(RELAY + path, { headers: { Accept: "application/json" } }); }
       catch (e) { throw new Error("MARKET DATA RELAY UNREACHABLE"); }
+      if (r.status === 404) {
+        // The relay answers "Not allowed" (404) both when its Alpaca key is missing and when the path is not one it serves,
+        // e.g. a symbol with characters no US listing has; Alpaca's own 404 means it has no such symbol.
+        const b = await r.text().catch(() => ""), m = /stocks\/([^/?]+)|snapshots\/([^/?]+)/.exec(path), sy = m ? decodeURIComponent(m[1] || m[2]) : "";
+        if (sy && !/^[A-Z0-9.]{1,12}$/.test(sy)) throw new Error("NO US MARKET DATA FOR " + sy.toUpperCase());
+        if (!/^Not allowed/.test(b)) throw new Error("NO MARKET DATA" + (sy ? " FOR " + sy : ""));
+      }
       if (r.status === 404 || r.status === 403 || r.status === 401) throw new NotSetUp("PRICE AND OPTION DATA ARE NOT SET UP YET (ALPACA KEY IN THE RELAY)");
       if (r.status === 429) throw new Error("MARKET DATA RATE LIMIT: TRY AGAIN IN A MINUTE");
       if (!r.ok) throw new Error("MARKET DATA ERROR " + r.status);
@@ -40,8 +47,8 @@
     let out = null, tok = null, n = 0;
     do {
       const d = await get(path + (tok ? "&page_token=" + encodeURIComponent(tok) : ""), ms);
-      const part = (d && d[key]) || (Array.isArray(out) ? [] : {});
-      out = out == null ? part : Array.isArray(out) ? out.concat(part) : Object.assign(out, part);
+      const part = d && d[key];                      // null when the symbol has no data (e.g. {"bars": null})
+      if (part != null) out = out == null ? part : Array.isArray(out) ? out.concat(part) : Object.assign(out, part);
       tok = d && d.next_page_token;
     } while (tok && ++n < max);
     return out || [];

@@ -75,9 +75,10 @@ const ITEMS = { "1.01": "Material agreement", "1.02": "Agreement terminated", "1
   "4.01": "Auditor changed", "4.02": "Past financials no longer reliable", "5.01": "Change in control", "5.02": "Director or officer change", "5.03": "Charter or bylaws amended",
   "5.05": "Code of ethics change", "5.07": "Shareholder vote results", "5.08": "Shareholder nominations", "7.01": "Regulation FD disclosure", "8.01": "Other events", "9.01": "Exhibits" };
 const MATERIAL = new Set(["1.03", "1.05", "2.01", "2.04", "2.05", "2.06", "3.01", "4.01", "4.02", "5.01", "5.02"]);
-const KIND = f => /^8-K/.test(f) ? "8-K" : /^[345](\/A)?$/.test(f) ? "INSIDER" : /^(10-[KQ]|20-F|40-F|6-K|11-K)/.test(f) ? "PERIODIC" :
+const KIND = f => /^8-K/.test(f) ? "8-K" : /^[345](\/A)?$/.test(f) ? "INSIDER" : /^(NT )?(10-[KQ]|20-F|40-F|6-K|11-K)/.test(f) ? "PERIODIC" :
   /13[DG]/.test(f) ? "OWNERSHIP" : /^(S-|424B|F-)/.test(f) ? "OFFERING" : /14[AC]|^PRE 14|^DEFA/.test(f) ? "PROXY" : "OTHER";
-const FORMS = { "10-K": "Annual report", "10-Q": "Quarterly report", "20-F": "Annual report (foreign issuer)", "6-K": "Foreign issuer report", "DEF 14A": "Proxy statement",
+const FORMS = { "10-K": "Annual report", "10-Q": "Quarterly report", "NT 10-K": "Late filing notice: annual report delayed",
+  "NT 10-Q": "Late filing notice: quarterly report delayed", "NT 20-F": "Late filing notice: annual report delayed", "20-F": "Annual report (foreign issuer)", "6-K": "Foreign issuer report", "DEF 14A": "Proxy statement",
   "DEFA14A": "Additional proxy material", "S-3": "Shelf registration", "S-3ASR": "Automatic shelf registration", "S-8": "Employee share plan registration", "S-1": "Registration statement",
   "S-4": "Merger registration", "3": "Insider: initial ownership", "4": "Insider: change in ownership", "5": "Insider: annual statement", "SC 13D": "Activist stake (over 5%)",
   "SC 13G": "Passive stake (over 5%)", "SCHEDULE 13D": "Activist stake (over 5%)", "SCHEDULE 13G": "Passive stake (over 5%)", "425": "Merger communication", "SD": "Conflict minerals report",
@@ -112,10 +113,10 @@ async function load() {
   rows.forEach(r => {
     const kind = KIND(r.form);
     if (kind === "INSIDER" && insiderDays.has(r.at.slice(0, 10))) return;   // shown with Finnhub's detail below
-    const its = r.items.filter(i => i !== "9.01"), mat = its.some(i => MATERIAL.has(i)) || /4\.02|1\.03/.test(r.items.join());
+    const its = r.items.filter(i => i !== "9.01"), mat = its.some(i => MATERIAL.has(i)) || /4\.02|1\.03/.test(r.items.join()) || /^NT /.test(r.form);
     const what = kind === "8-K" ? its.map(i => (MATERIAL.has(i) ? '<span class="flag">' : "<span>") + esc(ITEMS[i] || "Item " + i) + "</span>").join(" · ") || "Current report"
-               : esc(formName(r.form));
-    items.push({ at: r.at.replace("T", " "), kind: its.includes("2.02") ? "EARNINGS" : kind, cat: kind, mat, fresh: r.fresh,
+               : /^NT /.test(r.form) ? '<span class="flag">' + esc(formName(r.form)) + "</span>" : esc(formName(r.form));
+    items.push({ form: r.form, at: r.at.replace("T", " "), kind: its.includes("2.02") ? "EARNINGS" : kind, cat: kind, mat, fresh: r.fresh,
       html: A(link(r.acc), esc(r.form)) + " · " + what });
   });
   Object.values(groups).forEach(g => {
@@ -144,11 +145,13 @@ function draw() {
   const since = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
   const recent = tx.filter(r => r.transactionDate >= since && /^[PS]$/.test(r.transactionCode));
   const v = c => recent.filter(r => r.transactionCode === c).reduce((s, r) => s + Math.abs(r.change || 0) * (r.transactionPrice || 0), 0);
-  const last8 = items.find(i => i.cat === "8-K"), lastQ = items.find(i => i.cat === "PERIODIC");
+  const last8 = items.find(i => i.cat === "8-K"), lastQ = items.find(i => i.cat === "PERIODIC" && !/^NT /.test(i.form || "")),
+        lateQ = items.find(i => /^NT /.test(i.form || "") && (!lastQ || i.at > lastQ.at));   // a late-filing notice newer than the last report
   let h = '<div class="tiles"><div class="tile"><i>INSIDERS · 90 DAYS OPEN MARKET</i><b class="' + (v("P") > v("S") ? "up" : v("S") > 0 ? "dn" : "") + '">' +
     (v("P") > v("S") ? "NET BUYING" : v("S") > 0 ? "NET SELLING" : "NO TRADES") + '</b></div><div class="tile"><i>BOUGHT / SOLD</i><b><span class="up">' + usd(v("P")) +
     '</span> / <span class="dn">' + usd(v("S")) + '</span></b></div><div class="tile"><i>MATERIAL 8-K ITEMS · 90 DAYS</i><b>' + items.filter(i => i.cat === "8-K" && i.mat && i.at >= since).length +
-    '</b></div><div class="tile"><i>LAST 8-K</i><b>' + (last8 ? esc(last8.at.slice(0, 10)) : "—") + '</b></div><div class="tile"><i>LAST 10-Q / 10-K</i><b>' + (lastQ ? esc(lastQ.at.slice(0, 10)) : "—") + "</b></div></div>";
+    '</b></div><div class="tile"><i>LAST 8-K</i><b>' + (last8 ? esc(last8.at.slice(0, 10)) : "—") + '</b></div><div class="tile"><i>LAST 10-Q / 10-K</i><b>' + (lastQ ? esc(lastQ.at.slice(0, 10)) : "—") +
+    (lateQ ? ' <span class="flag">· LATE (' + esc(lateQ.form) + " " + esc(lateQ.at.slice(0, 10)) + ")</span>" : "") + "</b></div></div>";
   const shown = items.filter(i => TAB === "ALL" || (TAB === "MATERIAL" ? i.mat || i.kind === "EARNINGS" : TAB === "INSIDER" ? i.cat === "INSIDER" : i.cat === TAB)).slice(0, 300);
   const fresh = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
   h += '<table><tr><th>FILED (ET)</th><th>TYPE</th><th>WHAT</th></tr>' + shown.map(i => "<tr" + (i.at >= fresh ? ' class="new"' : "") + '><td class="t">' + esc(i.at) +

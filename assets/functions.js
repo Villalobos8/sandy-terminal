@@ -100,7 +100,7 @@
     { c: "ATTN",   n: "Abnormal attention scanner: every covered stock ranked by its Wikipedia page-view spike, bot-checked", g: "ALT DATA", st: "live" },
     { c: "CONG",   n: "Congress trades: House and Senate STOCK Act filings, clusters of members trading the same stock", g: "ALT DATA", st: "live" },
     { c: "TSA",    n: "Air-travel demand: daily TSA checkpoint numbers against last year (airlines, travel)", g: "ALT DATA", st: "live" },
-    { c: "CROWD",  n: "Crowd psychology: attention vs 90-day baseline, news and Bluesky tone, bull/bear, disagreement, emotion, narratives, cycle", g: "ALT DATA", st: "live", sec: true },
+    { c: "CROWD",  n: "Crowd psychology: attention vs 90-day baseline, tone of news, Bluesky, 4chan /biz/ and finance newsletters, bull/bear, disagreement, emotion, narratives, cycle", g: "ALT DATA", st: "live", sec: true },
     // Positioning and flow (panels/pos.html, docs/POSITIONING.md)
     { c: "GEX",    n: "Dealer gamma exposure: GEX by strike, gamma flip, call and put walls, profile over spot", g: "POSITIONING", st: "live", sec: true },
     { c: "FLOW",   n: "Unusual options activity: volume vs open interest and vs normal, premium, next-day OI check", g: "POSITIONING", st: "live", sec: true },

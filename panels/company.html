@@ -407,7 +407,9 @@ async function peers(t) {
   let done = 0;
   setStatus("LOADING 0/" + ids.length);
   return Promise.all(ids.map(async s => {
-    const [m, p] = await Promise.all([metric(s).catch(() => ({})), profile(s).catch(() => ({}))]);
+    const [m0, p] = await Promise.all([metric(s).catch(() => ({})), profile(s).catch(() => ({}))]);
+    // Dividend yield from the SEC filings where Sandy covers the name (Finnhub's own figure can be far off)
+    const m = Object.assign({}, m0, { currentDividendYieldTTM: await SandyData.divYield(s, m0.marketCapitalization, m0.currentDividendYieldTTM == null ? null : m0.currentDividendYieldTTM) });
     setStatus("LOADING " + (++done) + "/" + ids.length);
     return { s, me: s === t, n: p.name || "", ind: p.finnhubIndustry || "", ctry: p.country || "", web: p.weburl || "", m, cap: m.marketCapitalization };
   }));

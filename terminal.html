@@ -1085,6 +1085,10 @@ function functions(q) {
   const tc = tabCommands(q);
   if (tc) return tc;
   const Q = q.trim().toUpperCase(), oneWord = !/\s/.test(Q);
+  // PANEL (or + PANEL) opens the + PANEL menu; without this, Enter picked REFRESH, whose description mentions panels
+  const addItem = { group: "COMMANDS", tk: "PANEL", n: "Add a panel to this tab (the + PANEL menu)", t: "CMD", exact: true,
+    run: () => setTimeout(() => document.getElementById("add").click(), 0) };
+  if (/^\+? ?PANEL$/.test(Q)) return [addItem];
   const hit = (code, name) => n0(code).startsWith(k) || n0(name).split(/[\s·<>/]+/).some(w => w && w.startsWith(k));
   const out = [];
   // The Bloomberg grammar: a function, market code or yellow key makes the top line a command.

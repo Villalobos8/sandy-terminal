@@ -104,6 +104,7 @@ async function epb() {
   $("status").textContent = "LOADING REPORTS AND PRICES…";
   try {
     const pb = await SandyEvt.playbook(T, { onStage: () => $("status").textContent = "LOADING OPTION HISTORY (FROM FEB 2024)…" });
+    if (!(pb.reps || []).length && !pb.next) { $("status").textContent = ""; $("view").innerHTML = '<div class="note">No earnings reports for ' + esc(LB) + ': ETFs and funds do not report earnings. EPB covers US-listed companies, e.g. <b>NVDA US EQUITY EPB</b>.</div>'; return; }
     drawEPB(pb);
   } catch (e) { fail(e); }
 }

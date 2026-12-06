@@ -100,6 +100,31 @@
         debt: this.debt(end), ocf: d("CFO"), capex: d("Capex"), div: d("DividendsPaid")
       };
     }
+    // A late-filing notice (NT 10-Q / NT 10-K, Form 12b-25) newer than the last periodic report: the figures here stop at
+    // that report's period. → { form, at, last } or null
+    late() {
+      const fl = this.fl || [], nt = fl.find(r => /^NT 10-[KQ]|^NT 20-F/.test(r[1])); if (!nt) return null;
+      const per = fl.find(r => /^(10-[KQ]|20-F)/.test(r[1]));
+      return per && per[2] >= nt[2] ? null : { form: nt[1].replace(/\/A$/, ""), at: nt[2].slice(0, 10), last: per ? per[2].slice(0, 10) : null };
+    }
+    lateNote() {
+      const L = this.late(); if (!L) return "";
+      return '<div class="note" style="color:var(--amber)">' + L.form + " FILED " + L.at + ": the company told the SEC its " + (/K|20-F/.test(L.form) ? "annual" : "quarterly") +
+        " report will be late. Figures here stop at the last report filed" + (L.last ? " (" + L.last + ")" : "") + ".</div>";
+    }
+    // Dividends declared per share in the last fiscal year (10-K). 0 when that year's 10-K shows no dividend (a cut or a
+    // suspension), null when it cannot tell. → { v, end } or null
+    dpsLastFY() {
+      const E = this.years(1)[0]; if (!E) return null;
+      const d = this.at("DPS", E, "y"); if (d != null) return { v: d, end: E };
+      const paid = this.at("DividendsPaid", E, "y");
+      return paid == null || paid === 0 ? { v: 0, end: E } : null;
+    }
+    // Dividend yield in % from the 10-K's dividends per share × shares outstanding ÷ market value (capM in $ millions)
+    divYield(capM) {
+      const d = this.dpsLastFY(), sh = this.shares();
+      return d && sh && capM > 0 ? d.v * sh.v / (capM * 1e6) * 100 : null;
+    }
     shares() {
       const s = this.series("SharesOutstanding", "i").pop();
       if (s) return { v: s[1], end: s[0], src: "cover page shares outstanding" };
@@ -116,6 +141,12 @@
     return cache[t];
   }
 
-  root.SandyData = { RAW, json, edgar, fyLabel, Filing };
+  // Dividend yield (%) of a US ticker from its SEC filings when Sandy covers it, else the fallback (e.g. Finnhub's figure).
+  // Finnhub's currentDividendYieldTTM can be far off (NVDA: 0.38% for a 0.03% yield), so the filings win.
+  async function divYield(ticker, capM, fallback = null) {
+    try { const E = await edgar(ticker); const y = E && E.divYield(capM); if (y != null && isFinite(y)) return y; } catch (e) {}
+    return fallback;
+  }
+  root.SandyData = { RAW, json, edgar, fyLabel, Filing, divYield };
   if (typeof module !== "undefined") module.exports = root.SandyData;
 })(typeof window !== "undefined" ? window : globalThis);

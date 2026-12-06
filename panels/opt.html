@@ -103,7 +103,8 @@ async function inputs(t) {
   try { const d = await SandyData.json("rates.json", 60); CURVE = d && d.series; } catch (e) {}
   try {
     const r = await fetch(SANDY_RELAY + "stock/metric?symbol=" + encodeURIComponent(t) + "&metric=all");
-    const m = r.ok ? (await r.json()).metric || {} : {}; if (ok(m.currentDividendYieldTTM)) QDIV = m.currentDividendYieldTTM / 100;
+    const m = r.ok ? (await r.json()).metric || {} : {};
+    const dy = await SandyData.divYield(t, m.marketCapitalization, ok(m.currentDividendYieldTTM) ? m.currentDividendYieldTTM : null); if (ok(dy)) QDIV = dy / 100;
   } catch (e) {}
 }
 const TEN = [["DGS1MO", 1 / 12], ["DGS3MO", .25], ["DGS6MO", .5], ["DGS1", 1], ["DGS2", 2], ["DGS5", 5]];
