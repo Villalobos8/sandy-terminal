@@ -33,7 +33,7 @@ import feeds as F        # noqa: E402  (OUT, the SEC client, load/save, warn/log
 import textpipe as tp    # noqa: E402
 
 NOW, STAMP = F.NOW, F.STAMP
-BUDGET_S = float(os.environ.get("ET_BUDGET_S", "120"))     # per round; the backfill carries on next round
+BUDGET_S = float(os.environ.get("ET_BUDGET_S", "90"))     # per round; the backfill carries on next round
 MAX_N = int(os.environ.get("ET_MAX", "60"))                # releases per round at most
 SINCE = os.environ.get("ET_SINCE") or (NOW.date() - dt.timedelta(days=400)).isoformat()   # about five quarters back
 MODEL_DIR = os.environ.get("FINBERT_DIR", os.path.expanduser("~/.cache/sandy-finbert"))

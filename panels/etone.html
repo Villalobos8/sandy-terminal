@@ -89,7 +89,7 @@ const cls = s => !ok(s) ? "dim" : s > 0 ? "up" : s < 0 ? "dn" : "";
 const word = s => !ok(s) ? null : s >= 50 ? "UPBEAT" : s >= 20 ? "POSITIVE" : s >= 0 ? "MUTED" : "NEGATIVE";
 const tag = s => word(s) ? '<span class="tag t-' + word(s) + '">' + word(s) + "</span>" : "";
 const gtag = g => g ? '<span class="tag t-' + g.toUpperCase() + '">GUIDANCE ' + g.toUpperCase() + "</span>" : "";
-const chgTxt = (c, what) => !ok(c) ? '<span class="dim">no ' + what + "</span>" : '<span class="' + cls(c) + '">' + sg(c) + "</span>" + (Math.abs(c) < 8 ? " (about the same)" : c > 0 ? " (warmer)" : " (cooler)");
+const chgTxt = (c, what) => !ok(c) ? '<span class="dim">no ' + what + "</span>" : '<span class="' + cls(c) + '">' + sg(c) + "</span>" + (Math.abs(c) < 5 ? " (about the same)" : c > 0 ? " (warmer)" : " (cooler)");
 const tip = $("tip");
 document.addEventListener("mousemove", e => {
   const el = e.target.closest("[data-tip]");
@@ -159,15 +159,15 @@ async function renderCo() {
     '<div class="tile" data-tip="Share of words in the Loughran-McDonald uncertainty list (may, approximately, uncertain, risk…)"><i>UNCERTAINTY WORDS</i><b>' + num(r.unc, 2) + "%</b><small>of words</small></div>" +
     "</div>";
   h += chart(R);
-  const d = a.d || {};
-  if ((d.guid || []).length) { h += '<div class="grp">GUIDANCE SENTENCES</div>'; d.guid.forEach(([s, g]) => h += '<div class="sent"><span class="' + (g === "raised" ? "up" : g === "lowered" || g === "withdrawn" ? "dn" : "dim") + '">' + g.toUpperCase() + "</span> " + esc(s) + "</div>"); }
-  h += sents(d.rel, "PRESS RELEASE · " + fmtD(a.date).toUpperCase());
-  if (d.call) h += sents(d.call, "CALL / PREPARED REMARKS · " + fmtD(a.date).toUpperCase());
   h += '<div class="grp">RELEASES · CLICK ONE FOR ITS SENTENCES</div><table><thead><tr><th class="l">DATE</th><th>RELEASE</th><th>CHANGE</th><th data-tip="vs the average of the four releases before">vs 4Q</th><th>OUTLOOK</th><th class="l">GUIDANCE</th><th>CALL</th><th data-tip="Management answers in the Q&A (transcripts only)">Q&amp;A</th><th>UNC %</th><th class="l">FILED</th></tr></thead><tbody>';
   R.forEach((x, i) => { const q = x.rel || {}, k = x.call || {};
     h += '<tr data-i="' + i + '"><td class=l>' + fmtD(x.date) + (x.et ? ' <span class="dim">' + esc(x.et) + " ET</span>" : "") + '</td><td class="' + cls(q.score) + '">' + sg(q.score) + '</td><td class="' + cls(q.chg) + '">' + sg(q.chg) + '</td><td class="' + cls(q.dev4) + '">' + sg(q.dev4) + '</td><td class="' + cls(q.out) + '">' + sg(q.out) + "</td><td class=l>" + (x.guid ? '<span class="' + (x.guid === "raised" ? "up" : x.guid === "lowered" || x.guid === "withdrawn" ? "dn" : "") + '">' + x.guid + "</span>" : '<span class="dim">—</span>') +
       '</td><td class="' + cls(k.score) + '">' + sg(k.score) + '</td><td class="' + cls(k.qa) + '">' + sg(k.qa) + "</td><td>" + num(q.unc, 2) + "</td><td class=l>" + (x.docs || []).map(o => A(o.u, esc(o.ty))).join(" ") + " " + A(x.url, "index") + "</td></tr>"; });
   h += "</tbody></table>";
+  const d = a.d || {};
+  if ((d.guid || []).length) { h += '<div class="grp">GUIDANCE SENTENCES</div>'; d.guid.forEach(([s, g]) => h += '<div class="sent"><span class="' + (g === "raised" ? "up" : g === "lowered" || g === "withdrawn" ? "dn" : "dim") + '">' + g.toUpperCase() + "</span> " + esc(s) + "</div>"); }
+  h += sents(d.rel, "LATEST PRESS RELEASE · " + fmtD(a.date).toUpperCase());
+  if (d.call) h += sents(d.call, "CALL / PREPARED REMARKS · " + fmtD(a.date).toUpperCase());
   $("view").innerHTML = h;
   $("view").querySelectorAll("tr[data-i]").forEach(tr => tr.addEventListener("click", e => {
     if (e.target.closest("a")) return;
