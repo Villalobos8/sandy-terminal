@@ -63,6 +63,7 @@
     { c: "RV",     n: "Relative valuation (peers)",          g: "COMPANY",   st: "live", sec: true },
     { c: "ERN",    n: "Earnings history: beats and misses, stock move vs the move options implied", g: "COMPANY", st: "live", sec: true },
     { c: "EPB",    n: "Earnings playbook: what paid around past reports (straddle sold or bought, vol run-up, IV crush, drift) and the read for the next one", g: "COMPANY", st: "live", sec: true },
+    { c: "TONE",   n: "Earnings tone: press release, prepared remarks and call transcripts filed with the SEC scored positive / negative, change vs prior quarters, outlook, guidance raised or lowered; the season across companies", g: "COMPANY", st: "live", sec: true },
     { c: "FEED",   n: "SEC filings (8-K items decoded) and insider trades, one timeline", g: "COMPANY", st: "live", sec: true },
     { c: "PEER",   n: "Peer comparison: valuation, growth, margins, returns, rebased price chart", g: "COMPANY", st: "live", sec: true },
     { c: "SCRN",   n: "Sector screener: S&P 500 sector by valuation, growth, momentum, IV", g: "COMPANY", st: "live", sec: true },

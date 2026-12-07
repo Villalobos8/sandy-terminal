@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<title>Earnings tone</title>
+<link rel="stylesheet" href="../assets/theme.css">
+<style>
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:var(--font); font-size:var(--fs-text); }
+  body { display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; align-items:center; gap:6px; padding:3px 6px; border-bottom:1px solid var(--line); font-size:var(--fs-ui); letter-spacing:var(--ls); flex-wrap:wrap; }
+  .brand { color:#000; background:var(--amber); font-weight:700; padding:1px 6px; }
+  #status { margin-left:auto; color:var(--dim); }
+  select { background:#000; color:var(--txt); border:1px solid var(--rule); font:inherit; font-size:var(--fs-ui); padding:0 2px; }
+  #view { flex:1; min-height:0; overflow:auto; }
+  #view::-webkit-scrollbar { width:6px; height:6px; } #view::-webkit-scrollbar-thumb { background:#444; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); border-bottom:1px solid var(--line); }
+  .tile { padding:4px 8px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .tile i { display:block; color:var(--dim); font-style:normal; font-size:var(--fs-ui); letter-spacing:var(--ls); }
+  .tile b { font-weight:700; font-size:13px; } .tile small { color:var(--dim); font-size:var(--fs-ui); display:block; }
+  .grp { background:var(--hdr); color:var(--amber); font-size:var(--fs-ui); letter-spacing:var(--ls); padding:2px 8px; border-bottom:1px solid var(--rule); border-top:1px solid var(--rule); }
+  table { border-collapse:collapse; width:100%; }
+  th { background:var(--hdr); color:var(--dim); font-weight:400; font-size:var(--fs-ui); letter-spacing:var(--ls); text-align:right; padding:2px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th.l, td.l { text-align:left; }
+  td { text-align:right; padding:2px 7px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+  td.wrap { white-space:normal; }
+  tr[data-id] { cursor:pointer; } tr[data-id]:hover td { background:#151515; } tr.open td { background:#111; }
+  tr.off td { color:var(--dim); }
+  .hk { color:var(--amber); } .dv { color:#3fa7ff; } .dim { color:var(--dim); }
+  .note { padding:4px 8px; color:var(--dim); font-size:var(--fs-ui); line-height:1.5; }
+  .read { padding:5px 8px; line-height:1.55; border-bottom:1px solid var(--rule); }
+  .read b { font-weight:400; }
+  .tag { font-weight:700; padding:0 5px; color:#000; }
+  .t-UPBEAT { background:#3ecf6e; } .t-POSITIVE { background:#2f9e55; } .t-MUTED { background:#777; } .t-NEGATIVE { background:#e0554f; }
+  .up { color:#3ecf6e; } .dn { color:#e0554f; } .t-RAISED { background:#3ecf6e; } .t-LOWERED, .t-WITHDRAWN { background:#e0554f; } .t-REAFFIRMED, .t-MIXED { background:#777; }
+  a.tk { color:var(--amber); text-decoration:none; cursor:pointer; }
+  .sent { padding:3px 8px 3px 18px; border-bottom:1px solid var(--rule); line-height:1.45; white-space:normal; text-indent:-10px; }
+  .sent.rm { color:var(--dim); text-decoration:line-through; }
+  .det { white-space:normal; padding:0; text-align:left; }
+  .two { display:grid; grid-template-columns:1fr 1fr; }
+  .two > div + div { border-left:1px solid var(--rule); }
+  .src { flex:0 0 auto; padding:2px 8px; color:var(--dim); font-size:var(--fs-ui); border-top:1px solid var(--rule); line-height:1.4; max-height:30%; overflow:auto; }
+  a { color:var(--dim); } a:hover { color:var(--amber); }
+  #tip { position:fixed; pointer-events:none; background:#111; border:1px solid var(--line); padding:4px 6px; font-size:var(--fs-ui); line-height:1.5; display:none; z-index:5; max-width:380px; white-space:normal; }
+  #tip b { color:var(--amber); font-weight:400; }
+  svg text { font-family:var(--font); font-size:9px; fill:var(--dim); }
+  @media (max-width:560px) { .two { grid-template-columns:1fr; } .two > div + div { border-left:0; } }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">TONE</span>
+  <span class="dim" id="hd">EARNINGS TONE</span>
+  <select id="pick" title="One company or every release of the season">
+    <option value="co">COMPANY</option><option value="all">ALL COMPANIES · 45 DAYS</option>
+  </select>
+  <span id="status"></span>
+</header>
+<div id="view"></div>
+<div class="src" id="src"></div>
+<div id="tip"></div>
+<script>
+// Earnings tone, from the data job's earn/*.json (.github/scripts/eartone.py).
+//   etone.html#s=NASDAQ:NVDA&lb=NVDA US    the company's releases;  #v=all  every company's latest release (the season)
+// Each management sentence of the press release (EX-99.1) and, when filed, the prepared remarks / CFO commentary / call
+// transcript is labelled positive, negative or neutral (FinBERT). Index = 100 × (positive − negative) / sentences. Press
+// releases lean positive by design, so the read is the change against the company's own earlier releases, not the level.
+const $ = id => document.getElementById(id);
+const H = new URLSearchParams(location.hash.slice(1));
+const S = H.get("s") || "", LB = H.get("lb") || S.split(":").pop();
+let TK = (S.split(":").pop() || "").toUpperCase();
+const parts = location.pathname.split("/");
+const GH = /github\.io$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
+const PREVIEW = !/github\.io$/.test(location.hostname);
+const BRANCHES = H.get("data") ? [H.get("data")] : PREVIEW ? ["data", "earn-sample"] : ["data"];
+let branch = BRANCHES[0];
+const base = b => "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/" + b + "/" + (b === "data" ? "earn/" : "");
+const ok = n => n != null && !isNaN(n) && isFinite(n);
+const num = (n, d = 0) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
+const sg = (n, d = 0) => { if (!ok(n)) return "—"; const r = Math.round(n * 10 ** d) / 10 ** d; return (r > 0 ? "+" : r < 0 ? "−" : "") + num(Math.abs(r), d); };
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const A = (href, t) => /^https:\/\/www\.sec\.gov\//.test(href || "") ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + t + "</a>" : t;
+const ageTxt = iso => { if (!iso) return "—"; const h = (Date.now() - Date.parse(iso)) / 3600e3; return h < 1 ? Math.round(h * 60) + " min ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " days ago"; };
+const fmtD = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—";
+const cls = s => !ok(s) ? "dim" : s > 0 ? "up" : s < 0 ? "dn" : "";
+// Level words. Releases are written to sound good, so most land between +20 and +60; the change is the signal.
+const word = s => !ok(s) ? null : s >= 50 ? "UPBEAT" : s >= 20 ? "POSITIVE" : s >= 0 ? "MUTED" : "NEGATIVE";
+const tag = s => word(s) ? '<span class="tag t-' + word(s) + '">' + word(s) + "</span>" : "";
+const gtag = g => g ? '<span class="tag t-' + g.toUpperCase() + '">GUIDANCE ' + g.toUpperCase() + "</span>" : "";
+const chgTxt = (c, what) => !ok(c) ? '<span class="dim">no ' + what + "</span>" : '<span class="' + cls(c) + '">' + sg(c) + "</span>" + (Math.abs(c) < 8 ? " (about the same)" : c > 0 ? " (warmer)" : " (cooler)");
+const tip = $("tip");
+document.addEventListener("mousemove", e => {
+  const el = e.target.closest("[data-tip]");
+  if (!el) { tip.style.display = "none"; return; }
+  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.style.left = Math.max(4, Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4)) + "px";
+  tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
+});
+const cache = {};
+function getJ(name) {
+  const key = branch + "/" + name;
+  if (!cache[key]) cache[key] = fetch(base(branch) + name + "?t=" + Math.floor(Date.now() / 600e3)).then(r => {
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error("DATA " + r.status);
+    return r.json();
+  }).catch(e => { delete cache[key]; throw e; });
+  return cache[key];
+}
+let T = null;
+
+async function boot() {
+  $("status").textContent = "LOADING…";
+  try {
+    for (const b of BRANCHES) { branch = b; T = await getJ("tone.json"); if (T) break; }
+    if (!T) { $("view").innerHTML = '<div class="note">The earnings tone data has not been published yet: the data job writes it on its next round (<b>earn/tone.json</b> on the data branch).</div>'; $("status").textContent = ""; return; }
+    // a ticker Sandy doesn't hold under that spelling: BRK.B is BRK-B on EDGAR
+    if (TK && !T.cos.some(c => c.t === TK)) { const alt = T.cos.find(c => c.t.replace(/[-.]/g, "") === TK.replace(/[-.]/g, "")); if (alt) TK = alt.t; }
+    $("pick").value = H.get("v") === "all" || !TK ? "all" : "co";
+    render();
+  } catch (e) { $("status").textContent = "ERROR"; $("view").innerHTML = '<div class="note">' + esc(e.message) + "</div>"; console.error(e); }
+}
+$("pick").addEventListener("change", render);
+document.addEventListener("click", e => { const a = e.target.closest("a.tk"); if (!a) return; e.preventDefault(); TK = a.dataset.t; $("pick").value = "co"; render(); });
+
+function tile(label, val, sub, tipTxt, isTag) {
+  return '<div class="tile"' + (tipTxt ? ' data-tip="' + esc(tipTxt) + '"' : "") + "><i>" + label + '</i><b class="' + cls(val) + '">' + sg(val) + "</b> " + (isTag ? tag(val) : "") + "<small>" + sub + "</small></div>";
+}
+
+function render() {
+  $("status").textContent = (branch === "data" ? "" : "SAMPLE · ") + "UPDATED " + ageTxt(T.fetched_at).toUpperCase();
+  $("pick").value === "all" ? renderAll() : renderCo();
+  $("src").innerHTML = "Source: " + A("https://www.sec.gov/edgar/search/", "SEC EDGAR") + " 8-K earnings releases (Item 2.02): the press release and, when the company files them, prepared remarks, CFO commentary, shareholder letters or the call transcript, since " + esc(fmtD(T.since)) +
+    ". Full call transcripts and webcast replays are on sites whose terms don't allow automated reads, so a call is scored only when the company files it. Safe-harbour text, non-GAAP definitions, call logistics and tables are left out. Scoring: " + esc(T.engine) + " (FinBERT: Araci 2019, ProsusAI; Loughran-McDonald word lists)." + (T.backlog ? " " + T.backlog + " releases still being read." : "") + ((T.warnings || []).length ? '<br><span class="dn">' + T.warnings.map(esc).join(" · ") + "</span>" : "");
+}
+
+async function renderCo() {
+  $("hd").textContent = "EARNINGS TONE · " + (LB && TK === (S.split(":").pop() || "").toUpperCase() ? LB : TK);
+  const row = T.cos.find(c => c.t === TK);
+  if (!row) { $("view").innerHTML = '<div class="note">' + (TK ? "No earnings release read yet for <b>" + esc(TK) + "</b>. Sandy reads the companies it covers (S&P 500, Nasdaq-100 and a few more) that file 8-K earnings releases with the SEC; foreign filers (6-K) aren't covered." : "Open TONE on a stock.") + " Switch to ALL COMPANIES for the season.</div>"; return; }
+  $("view").innerHTML = '<div class="note">LOADING…</div>';
+  const D = await getJ("d/" + TK + ".json");
+  const R = (D && D.rels) || [], a = R[0] || {}, r = a.rel || {}, c = a.call || {};
+  let h = "";
+  const rd = [];
+  if (a.rel) rd.push(esc(row.n || TK) + "'s latest earnings release (" + fmtD(a.date) + ") reads " + tag(r.score) + " (" + sg(r.score) + "), " + chgTxt(r.chg, "earlier release to compare") + " vs the quarter before" + (ok(r.dev4) ? ", " + sg(r.dev4) + " vs its average of the four before" : "") + ".");
+  if (ok(r.out)) rd.push("Its outlook sentences score " + sg(r.out) + ".");
+  if (a.guid) rd.push(gtag(a.guid));
+  if (a.call) rd.push("The " + (c.qa != null ? "call transcript" : "filed prepared remarks or commentary") + " read " + tag(c.score) + " (" + sg(c.score) + (ok(c.chg) ? ", " + chgTxt(c.chg, "") + " vs the prior quarter's" : "") + ")" + (ok(c.qa) ? "; management's answers in the Q&A alone " + sg(c.qa) : "") + ".");
+  else rd.push('<span class="dim">No call transcript or prepared remarks filed with this release.</span>');
+  h += '<div class="read">' + rd.join(" ") + '<br><span class="dim">Index = 100 × (positive − negative sentences) / management sentences. Releases are written to sound good, so read the change against the company\'s own earlier releases, and against what the market expected.</span></div>';
+  h += '<div class="tiles">' +
+    tile("RELEASE · " + fmtD(a.date).toUpperCase(), r.score, r.p + " positive, " + r.m + " negative of " + r.n, "FinBERT label per sentence. Mean net probability " + sg(r.net) + ". Loughran-McDonald word tone " + sg(r.lm) + ".", true) +
+    tile("vs PRIOR QUARTER", r.chg, R[1] ? "vs " + fmtD(R[1].date) : "no prior", "Change in the release index against the company's previous earnings release") +
+    tile("vs 4-QUARTER AVG", r.dev4, "the company's own norm", "Index minus the average of the four releases before it (needs two or more)") +
+    tile("OUTLOOK", r.out, (r.no || 0) + " outlook sentences", "Index of the sentences about expectations, guidance and next periods (needs three or more)") +
+    (a.call ? tile("CALL / REMARKS", c.score, ok(c.chg) ? sg(c.chg) + " vs prior" : c.n + " sentences", "Prepared remarks, CFO commentary, shareholder letter or transcript filed as an exhibit" + (ok(c.qa) ? ". Q&A answers alone: " + sg(c.qa) : ""), true) : "") +
+    '<div class="tile" data-tip="Share of words in the Loughran-McDonald uncertainty list (may, approximately, uncertain, risk…)"><i>UNCERTAINTY WORDS</i><b>' + num(r.unc, 2) + "%</b><small>of words</small></div>" +
+    "</div>";
+  h += chart(R);
+  const d = a.d || {};
+  if ((d.guid || []).length) { h += '<div class="grp">GUIDANCE SENTENCES</div>'; d.guid.forEach(([s, g]) => h += '<div class="sent"><span class="' + (g === "raised" ? "up" : g === "lowered" || g === "withdrawn" ? "dn" : "dim") + '">' + g.toUpperCase() + "</span> " + esc(s) + "</div>"); }
+  h += sents(d.rel, "PRESS RELEASE · " + fmtD(a.date).toUpperCase());
+  if (d.call) h += sents(d.call, "CALL / PREPARED REMARKS · " + fmtD(a.date).toUpperCase());
+  h += '<div class="grp">RELEASES · CLICK ONE FOR ITS SENTENCES</div><table><thead><tr><th class="l">DATE</th><th>RELEASE</th><th>CHANGE</th><th data-tip="vs the average of the four releases before">vs 4Q</th><th>OUTLOOK</th><th class="l">GUIDANCE</th><th>CALL</th><th data-tip="Management answers in the Q&A (transcripts only)">Q&amp;A</th><th>UNC %</th><th class="l">FILED</th></tr></thead><tbody>';
+  R.forEach((x, i) => { const q = x.rel || {}, k = x.call || {};
+    h += '<tr data-i="' + i + '"><td class=l>' + fmtD(x.date) + (x.et ? ' <span class="dim">' + esc(x.et) + " ET</span>" : "") + '</td><td class="' + cls(q.score) + '">' + sg(q.score) + '</td><td class="' + cls(q.chg) + '">' + sg(q.chg) + '</td><td class="' + cls(q.dev4) + '">' + sg(q.dev4) + '</td><td class="' + cls(q.out) + '">' + sg(q.out) + "</td><td class=l>" + (x.guid ? '<span class="' + (x.guid === "raised" ? "up" : x.guid === "lowered" || x.guid === "withdrawn" ? "dn" : "") + '">' + x.guid + "</span>" : '<span class="dim">—</span>') +
+      '</td><td class="' + cls(k.score) + '">' + sg(k.score) + '</td><td class="' + cls(k.qa) + '">' + sg(k.qa) + "</td><td>" + num(q.unc, 2) + "</td><td class=l>" + (x.docs || []).map(o => A(o.u, esc(o.ty))).join(" ") + " " + A(x.url, "index") + "</td></tr>"; });
+  h += "</tbody></table>";
+  $("view").innerHTML = h;
+  $("view").querySelectorAll("tr[data-i]").forEach(tr => tr.addEventListener("click", e => {
+    if (e.target.closest("a")) return;
+    const nx = tr.nextElementSibling;
+    if (nx && nx.classList.contains("detrow")) { nx.remove(); tr.classList.remove("open"); return; }
+    const x = R[+tr.dataset.i], dd = x.d || {};
+    tr.classList.add("open");
+    const row2 = document.createElement("tr"); row2.className = "detrow";
+    row2.innerHTML = '<td colspan="10" class="det">' + sents(dd.rel, "PRESS RELEASE") + (dd.call ? sents(dd.call, "CALL / PREPARED REMARKS") : "") + "</td>";
+    tr.after(row2);
+  }));
+}
+
+function sents(d, label) {
+  if (!d) return "";
+  const col = (lab, xs, c) => "<div><div class='note'>" + lab + "</div>" + (xs && xs.length ? xs.map(([s, p]) => '<div class="sent"><span class="' + c + '">' + num(p * 100) + "%</span> " + esc(s) + "</div>").join("") : "<div class='note'>None.</div>") + "</div>";
+  let h = '<div class="grp">' + label + "</div>" + '<div class="two">' + col("MOST POSITIVE (FinBERT probability)", d.pos, "up") + col("MOST NEGATIVE", d.neg, "dn") + "</div>";
+  if ((d.out || []).length) h += "<div class='note'>OUTLOOK SENTENCES</div>" + d.out.map(([s, l]) => '<div class="sent"><span class="' + (l > 0 ? "up" : l < 0 ? "dn" : "dim") + '">' + (l > 0 ? "+" : l < 0 ? "−" : "·") + "</span> " + esc(s) + "</div>").join("");
+  return h;
+}
+
+// The company's releases, oldest to newest: release index as bars, call / remarks as marks
+function chart(R) {
+  const X = R.slice().reverse().filter(x => x.rel || x.call);
+  if (X.length < 2) return "";
+  const W = 760, Hh = 120, l = 30, r = 8, t = 8, b = 18, bw = (W - l - r) / X.length;
+  const lim = 100, y = v => t + (lim - v) / (2 * lim) * (Hh - t - b);
+  let s = '<svg viewBox="0 0 ' + W + " " + Hh + '" width="100%" style="display:block;border-bottom:1px solid var(--rule)">';
+  [-100, -50, 0, 50, 100].forEach(v => s += '<line x1="' + l + '" x2="' + (W - r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + (v ? "#1a1a1a" : "#444") + '"/><text x="' + (l - 4) + '" y="' + (y(v) + 3) + '" text-anchor="end">' + sg(v) + "</text>");
+  X.forEach((x, i) => {
+    const q = (x.rel || {}).score, k = (x.call || {}).score, cx = l + i * bw + bw / 2;
+    const tt = "<b>" + esc(fmtD(x.date)) + "</b><br>Release " + sg(q) + " · change " + sg((x.rel || {}).chg) + (ok(k) ? "<br>Call / remarks " + sg(k) : "") + (x.guid ? "<br>Guidance " + x.guid : "");
+    if (ok(q)) s += '<rect x="' + (cx - bw * 0.3) + '" y="' + Math.min(y(q), y(0)) + '" width="' + bw * 0.6 + '" height="' + Math.abs(y(q) - y(0)) + '" fill="' + (q >= 0 ? "#2f9e55" : "#e0554f") + '" data-tip="' + esc(tt) + '"/>';
+    if (ok(k)) s += '<circle cx="' + cx + '" cy="' + y(k) + '" r="3.5" fill="var(--amber)" data-tip="' + esc(tt) + '"/>';
+    s += '<text x="' + cx + '" y="' + (Hh - 5) + '" text-anchor="middle">' + esc(x.date.slice(2, 7)) + "</text>";
+  });
+  return '<div class="note">▮ press release index by quarter · <span style="color:var(--amber)">●</span> call / prepared remarks</div>' + s + "</svg>";
+}
+
+function renderAll() {
+  $("hd").textContent = "EARNINGS TONE · ALL COMPANIES";
+  const se = T.season || {}, g = se.guid || {};
+  const cut = new Date(Date.now() - 45 * 864e5).toISOString().slice(0, 10);
+  const rows = T.cos.filter(c => c.date >= cut);
+  let h = '<div class="read">' + (se.n ? se.n + " companies reported in the last 45 days. Their releases average " + tag(se.mean) + " (" + sg(se.mean) + "), " + chgTxt(se.chg, "prior quarter") + " on average vs each company's previous release: " + se.up + " warmer, " + se.down + " cooler." : "No release in the last 45 days.") +
+    '<br><span class="dim">Click a ticker for its releases. Warmer / cooler = index changed by 5 or more vs the company\'s previous release.</span></div>';
+  h += '<div class="tiles">' + tile("RELEASES · 45 DAYS", se.mean, (se.n || 0) + " companies", "Average release index", true) + tile("AVG CHANGE vs PRIOR Q", se.chg, (se.nchg || 0) + " with a prior release", "Average of each company's change against its own previous release") +
+    '<div class="tile"><i>GUIDANCE</i><b class="up">' + (g.raised || 0) + '</b> raised · <b class="dn">' + ((g.lowered || 0) + (g.withdrawn || 0)) + "</b> lowered<small>" + (g.reaffirmed || 0) + " reaffirmed · " + (g.mixed || 0) + " mixed</small></div>" +
+    '<div class="tile"><i>CALLS / REMARKS FILED</i><b>' + (se.calls || 0) + "</b><small>of " + (se.n || 0) + " releases</small></div></div>";
+  h += weekly(T.weekly || []);
+  h += '<table><thead><tr><th class="l">DATE</th><th class="l">TICKER</th><th class="l">COMPANY</th><th>RELEASE</th><th>CHANGE</th><th>vs 4Q</th><th>OUTLOOK</th><th class="l">GUIDANCE</th><th>CALL</th></tr></thead><tbody>';
+  rows.forEach(c => h += "<tr><td class=l>" + fmtD(c.date) + '</td><td class=l><a class="tk" href="#" data-t="' + esc(c.t) + '">' + esc(c.t) + "</a></td><td class='l wrap'>" + esc((c.n || "").slice(0, 34)) + '</td><td class="' + cls(c.score) + '">' + sg(c.score) + '</td><td class="' + cls(c.chg) + '">' + sg(c.chg) + '</td><td class="' + cls(c.dev4) + '">' + sg(c.dev4) + '</td><td class="' + cls(c.out) + '">' + sg(c.out) + "</td><td class=l>" + (c.guid ? '<span class="' + (c.guid === "raised" ? "up" : c.guid === "lowered" || c.guid === "withdrawn" ? "dn" : "") + '">' + c.guid + "</span>" : '<span class="dim">—</span>') + '</td><td class="' + cls(c.call) + '">' + sg(c.call) + "</td></tr>");
+  h += "</tbody></table>";
+  $("view").innerHTML = h;
+}
+
+// Weekly average release index across every company (the earnings season's tone over time)
+function weekly(Wk) {
+  const X = Wk.filter(w => ok(w[1]) && w[2] >= 3);
+  if (X.length < 3) return "";
+  const W = 760, Hh = 110, l = 30, r = 8, t = 8, b = 18;
+  const t0 = Date.parse(X[0][0]), t1 = Date.parse(X[X.length - 1][0]) + 7 * 864e5;
+  const x = d => l + (Date.parse(d) - t0) / (t1 - t0 || 1) * (W - l - r);
+  const lo = Math.min(0, ...X.map(w => w[1])), hi = Math.max(60, ...X.map(w => w[1]));
+  const y = v => t + (hi - v) / (hi - lo || 1) * (Hh - t - b);
+  let s = '<svg viewBox="0 0 ' + W + " " + Hh + '" width="100%" style="display:block;border-bottom:1px solid var(--rule)">';
+  [lo, (lo + hi) / 2, hi].forEach(v => s += '<line x1="' + l + '" x2="' + (W - r) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#1a1a1a"/><text x="' + (l - 4) + '" y="' + (y(v) + 3) + '" text-anchor="end">' + sg(v) + "</text>");
+  const bw = Math.max(2, (W - l - r) / ((t1 - t0) / (7 * 864e5)) * 0.7);
+  X.forEach(w => s += '<rect x="' + (x(w[0]) - bw / 2) + '" y="' + y(w[1]) + '" width="' + bw + '" height="' + Math.max(1, y(lo) - y(w[1])) + '" fill="' + (w[1] >= 0 ? "#2f9e55" : "#e0554f") + '" fill-opacity="' + Math.min(1, 0.3 + w[2] / 40) + '" data-tip="' + esc("<b>Week of " + fmtD(w[0]) + "</b><br>" + w[2] + " releases, average " + sg(w[1])) + '"/>');
+  for (let yr = new Date(t0).getUTCFullYear() + 1; yr <= new Date(t1).getUTCFullYear(); yr++) { const xx = x(yr + "-01-01"); s += '<line x1="' + xx + '" x2="' + xx + '" y1="' + t + '" y2="' + (Hh - b) + '" stroke="#333"/><text x="' + xx + '" y="' + (Hh - 5) + '" text-anchor="middle">' + yr + "</text>"; }
+  return '<div class="note">Weekly average release index, every covered company (bar shade = number of releases that week)</div>' + s + "</svg>";
+}
+boot();
+</script>
+</body>
+</html>

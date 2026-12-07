@@ -3,7 +3,7 @@
   events.json   IPO lock-up expiries read from the IPO prospectuses themselves (form 424B4, SEC EDGAR):
                 lock-up length in days, prospectus date, early-release terms, the sentence each value was read from.
   erhist.json   Earnings-release history for every company Sandy covers: 8-K filings with Item 2.02 (results of operations)
-                over the last 5 years, with the SEC acceptance time (Eastern). feeds.py's edgar/<T>.json keeps only what the
+                over the last 5 years, with the SEC acceptance time (Eastern) and accession number (read by eartone.py). feeds.py's edgar/<T>.json keeps only what the
                 submissions file's "recent" block holds, which for heavy filers (banks issuing structured notes daily) is
                 barely a year; this reads the older submission pages too. Each company weekly, ~60 a round.
 
@@ -219,7 +219,8 @@ def earnings_history():
     comp = idx.get("companies") or {}
     uni = [t for t in (idx.get("covered") or []) if (comp.get(t) or {}).get("cik")]
     week = (F.NOW - dt.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    due = sorted((t for t in uni if at.get(t, "") < week), key=lambda t: at.get(t, ""))
+    # a company whose rows predate the accession column (added for earnings tone, eartone.py) is due now
+    due = sorted((t for t in uni if at.get(t, "") < week or any(len(r) < 3 for r in er.get(t) or [])), key=lambda t: at.get(t, ""))
     budget = int(os.environ.get("ERHIST_BUDGET", "60"))
     cut = (F.NOW - dt.timedelta(days=5 * 365 + 30)).strftime("%Y-%m-%d")
     done = 0
@@ -234,16 +235,17 @@ def earnings_history():
             rows = {}
             for b in blocks:
                 n = len(b.get("form") or [])
-                for form, items, acc in zip(b.get("form") or [], b.get("items") or [""] * n, b.get("acceptanceDateTime") or [""] * n):
+                for form, items, acc, an in zip(b.get("form") or [], b.get("items") or [""] * n, b.get("acceptanceDateTime") or [""] * n,
+                                                b.get("accessionNumber") or [""] * n):
                     if form == "8-K" and "2.02" in (items or "") and acc[:10] >= cut:
                         d, hm = acc[:10], acc[11:16]
-                        if d not in rows or hm < rows[d]: rows[d] = hm      # first 2.02 filing of the day
-            er[t] = sorted(([d, hm] for d, hm in rows.items()), reverse=True)[:24]
+                        if d not in rows or hm < rows[d][0]: rows[d] = (hm, an)      # first 2.02 filing of the day
+            er[t] = sorted(([d, hm, an] for d, (hm, an) in rows.items()), reverse=True)[:24]
             at[t] = F.STAMP; done += 1
         except Exception as e:
             F.warn("SEC submissions history %s failed: %s" % (t, e))
-    F.save("erhist.json", {"fetched_at": F.STAMP, "source": "SEC EDGAR submissions: 8-K filings with Item 2.02, acceptance time (Eastern), last 5 years",
-                           "cols": ["date", "accepted_et"], "er": er, "at": at})
+    F.save("erhist.json", {"fetched_at": F.STAMP, "source": "SEC EDGAR submissions: 8-K filings with Item 2.02, acceptance time (Eastern), accession number, last 5 years",
+                           "cols": ["date", "accepted_et", "accession"], "er": er, "at": at})
     F.log("Earnings history: %d refreshed, %d due, %d companies" % (done, len(due), len(er)))
 
 
