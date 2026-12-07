@@ -74,11 +74,10 @@ const S = H.get("s") || "", LB = H.get("lb") || S.split(":").pop();
 const [EX, TK0] = S.split(":");
 const T = S && /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(EX) ? TK0.replace(/_/g, ".") : null;
 // Data branch on raw.githubusercontent.com: owner/repo from the GitHub Pages address, or from a raw.githack.com
-// preview path (/owner/repo/branch/...). A preview falls back to the sample the probe published.
+// preview path (/owner/repo/branch/...).
 const parts = location.pathname.split("/");
 const GH = /github\.io$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
-const PREVIEW = !/github\.io$/.test(location.hostname);
-const BRANCHES = H.get("data") ? [H.get("data")] : PREVIEW ? ["data", "sentiment-sample"] : ["data"];
+const BRANCHES = [H.get("data") || "data"];       // #data=BRANCH reads another branch (testing)
 let branch = BRANCHES[0];
 const base = b => "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/" + b + "/" + (b === "data" ? "sent/" : "");
 const ok = n => n != null && !isNaN(n) && isFinite(n);
@@ -239,7 +238,7 @@ async function show(id) {
   $("view").innerHTML = h;
   // Sources
   const src = [];
-  if (branch !== "data") src.push('<span class="amb">SAMPLE DATA from the "' + esc(branch) + '" branch (preview): the live terminal reads the data branch.</span>');
+  if (branch !== "data") src.push('<span class="amb">SAMPLE DATA from the "' + esc(branch) + '" branch: the live terminal reads the data branch.</span>');
   if (n.query) src.push("News: " + A("https://blog.gdeltproject.org/gdelt-2-0-our-global-world-in-realtime/", "GDELT Global Knowledge Graph") + " raw 15-minute files, English-language sources (" + esc(n.query) + "), last file read " + ageTxt(d.news_at) + (d.news_at && (Date.now() - Date.parse(d.news_at)) / 3600e3 > 3 ? ' <span class="dn">(stale)</span>' : "") + ".");
   if (d.social) src.push("Social: " + A("https://docs.bsky.app/docs/api/app-bsky-feed-search-posts", "Bluesky public posts") + ", fetched " + ageTxt(d.social_at) + (s.stale_since ? ' <span class="dn">(last refresh failed: numbers from ' + ageTxt(s.stale_since) + ")</span>" : "") + ".");
   else src.push('Social: Bluesky not available for this name' + ((d.warnings || []).some(x => /social/.test(x)) ? " (" + esc(d.warnings.find(x => /social/.test(x))) + ")" : "") + ".");

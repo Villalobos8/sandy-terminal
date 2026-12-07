@@ -16,7 +16,7 @@ flowchart LR
   data -->|raw.githubusercontent.com| browser
   TV["TradingView widgets"] --> browser
   RSS["RSS via rss2json / allorigins"] --> browser
-  Other["Finnhub and Alpaca (via Sandy's relay) · Regards of Wallstreet · YouTube · globes"] --> browser
+  Other["Finnhub and Alpaca (via Sandy's relay) · YouTube · globes"] --> browser
 ```
 
 ## 1. The terminal (`terminal.html`)
@@ -67,8 +67,8 @@ Each panel is a standalone page you can also open on its own. They share `assets
 | `pizza.html` | `data/pizza.json` | 5 min |
 | `intel-globe.html` | Embeds world-monitor.com, Windy, earth.nullschool | n/a |
 | `polymarket.html` | `data/polymarket.json` | 5 min |
-| `watchlist.html` | TradingView quotes widget; Finnhub `/quote` with a key | 60 s (portfolio) |
-| `earnings.html` | Regards of Wallstreet embed; Finnhub `/calendar/earnings` with a key | 30 min |
+| `watchlist.html` | TradingView quotes widget (watchlist); Finnhub `/quote` through the relay, or a personal key if saved (portfolio) | 60 s (portfolio) |
+| `earnings.html` | `EVTS`: Finnhub `/calendar/earnings` through the relay, or a personal key if saved | 30 min |
 | `tv-wall.html` | YouTube live embeds by channel; Bloomberg by video ID (BBG LINK to update) | n/a |
 | `company.html` | Finnhub through the relay: recommendation, earnings, earnings calendar, insider transactions, company news, metric, profile2, peers, IPO calendar. One page draws every step-3 function from `#f=CODE&s=SYMBOL&lb=LABEL`; responses cached 30 min per tab (sessionStorage `sandy-fh:*`), at most 3 requests at a time, one retry on 429 | on open |
 | `calc.html` | Step-4 calculators from `#f=CODE[&s=SYMBOL&lb=LABEL]`, pure math in the browser. Prefills: Finnhub `quote`, `stock/metric`, `stock/profile2` and `stock/financials-reported` (10-K figures as filed) through the relay, same cache as `company.html`; Treasury curve from `data/rates.json`. Each input shows its source tag (FINNHUB …, 10-K …, FRED DGSxx, ASSUMPTION, INPUT). `CHANGE SECURITY ›` re-points the panel | on open |
@@ -83,6 +83,20 @@ Each panel is a standalone page you can also open on its own. They share `assets
 | `jrnl.html` | `JRNL` trade journal. Storage and arithmetic in `assets/sandyjournal.js` (R multiples, MFE / MAE, first stop or target touch, Wilson interval for hit rate, t interval for expectancy). Quote: Finnhub; path since entry: Alpaca **SIP** daily bars (consolidated, split-adjusted and raw to detect splits) via `SandyMkt.sip`; earnings: Finnhub calendar; context at entry: `SandyRegime.read()`, `SandyVol.rank()`. Arms ALRT price alerts at the stop and target | 60 s |
 | `brief.html` | `BRIEF` daily briefing: action list, REGIME verdict and signal changes since the last briefing, market and sector ETFs (SIP bars, move in σ of the last 60 days), your names (WATCH, OSA, JRNL) with earnings, implied move (ATM straddle, two-sided quotes only) and 3-day SEC filings, journal checks, new FRED prints, Treasury yields, next FOMC / ECB | 15 min |
 | `ask.html` | `ASK` questions over Sandy's data. `assets/sandyask.js` parses a fixed vocabulary (no language model) and shows what it understood and what it ignored; the page runs the screen cheapest step first: membership (`sectors.json`, `members.json`), Finnhub earnings calendar in 7-day slices, SIP bars, Finnhub metrics, IV rank. Names with missing data are listed, never counted as matches | on ask |
+| `feed.html` | `FEED`: `data/filings.json` (EDGAR's latest filings, every ~10 min) and `data/edgar/<T>.json` (filing history); insider trades from Finnhub Form 4s (relay) | 10 min |
+| `peers.html` | `PEER`: Finnhub peers and key metrics (`assets/sandyfund.js`), price chart from Alpaca; group edits kept per company in the browser | on open |
+| `scr.html` | `SCRN`: sector holdings from `data/sectors.json` (Select Sector SPDR N-PORT), Finnhub key metrics (cached 12 h), 30-day ATM IV from Alpaca quotes on demand | on open |
+| `ern.html` | `ERN`: SEC 8-K Item 2.02 report dates, Finnhub EPS vs consensus, stock move, ATM straddle implied move (Alpaca historical option bars from Feb 2024, live chain for the coming report) | on open |
+| `ivr.html` | `IVR`: ATM IV nearest 30 days from the live chain; one-year history from `assets/sandyvol.js` | on open |
+| `xasset.html` | `XAST`: Alpaca ETF bars and trades (relay), Treasury yields from `data/macro.json` + `data/rates.json`, ECB rates via Frankfurter, Alpaca crypto | 2 min |
+| `rotation.html` | `RRG`: 11 Select Sector SPDR ETFs against SPY (Alpaca bars), Sandy's open approximation of relative rotation | on open |
+| `pos.html` | `GEX`, `FLOW` from the live chain (`assets/sandypos.js`); `SI`, `HDS` from the `data-pos` branch. See [POSITIONING.md](POSITIONING.md) | on open |
+| `alt.html` | `ALT`, `ATTN`, `CONG`, `TSA` from `data/alt/*.json` (`.github/scripts/altdata.py`). See [ALT-DATA.md](ALT-DATA.md) | on open |
+| `crowd.html` | `CROWD` from `data/sent/*.json` (`.github/scripts/sentiment.py`). See [ALT-DATA.md](ALT-DATA.md#4-crowd-psychology-crowd) | on open |
+| `fed.html` | `FED` from `data/fed/*.json` (`.github/scripts/fedtone.py`): Fed texts scored hawkish / dovish, rule-based until the FOMC-RoBERTa model is switched on | on open |
+| `etone.html` | `TONE` from `data/earn/*.json` (`.github/scripts/eartone.py`): SEC earnings releases and filed call remarks scored with FinBERT | on open |
+| `book.html` | `BOOK`: holdings (WATCHLIST) and OSA option lines repriced from the live chain, Black-Scholes-Merton Greeks, beta from Finnhub | on open |
+| `alerts.html` | `ALRT`: alerts kept in `mt-alerts-v1`, checked in the browser every minute while Sandy is open (one ALRT panel leads) | 1 min |
 
 **Addresses are worked out from the page's own location**, never hard-coded: `BASE` is the site root and the data address is built from the host and first path segment. Renaming the repository or forking it therefore breaks nothing.
 
@@ -123,6 +137,14 @@ Failures show as **warnings** on the run page (with the HTTP status) and keep th
 | `regime-hist.json` | `fetched_at`, `series[ID]` (`n`, `pit` true when first releases, `lag`, `obs[]` as `[date, value, first public date]`) for the FRED series behind REGIME, from 2015-06 (ALFRED `output_type=4`), daily; script `.github/scripts/regime_hist.py`. Needs `FRED_API_KEY` |
 | `feeds-status.json` | `fetched_at`, `sec_contact_set`, `warnings[]` from the last round of `feeds.py` (contact address masked) |
 | `edgar/index.json` | `covered[]` tickers and `companies[t].at` (last fetch) |
+| `filings.json` | EDGAR's latest filings stream (last 14 days, 8-K items decoded), read by `FEED` and `BRIEF` |
+| `sectors.json` | Holdings of the 11 Select Sector SPDR ETFs from their N-PORT filings (`SCRN`, `ASK`, `FACT`) |
+| `figi-cache.json` | OpenFIGI ISIN → ticker lookups, kept between rounds so the job doesn't ask again |
+| `events.json`, `erhist.json` | `.github/scripts/events.py`: IPO lock-ups read from 424B4 prospectuses (`XCAL`); each company's earnings report history with acceptance times and accessions (`ERN`, `EPB`, `ERAD`, `TONE`) |
+| `alt/` | Wikipedia attention, Congress trades, TSA numbers (`altdata.py`); fields in [ALT-DATA.md](ALT-DATA.md) |
+| `sent/` | Crowd psychology per stock and for the market (`sentiment.py` with `textpipe.py`, `gdeltgkg.py`, `forums.py`) |
+| `fed/` | `fed.json` (scored texts), `d/` per text, `state.json` (`fedtone.py`) |
+| `earn/` | `tone.json`, `d/<T>.json` per company, `state.json` (`eartone.py`) |
 
 ## 5. Security search (`assets/symsearch.js`)
 

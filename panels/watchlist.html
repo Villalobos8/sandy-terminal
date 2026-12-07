@@ -110,7 +110,7 @@ function render() {
   document.querySelectorAll("header button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   clearInterval(timer); timer = null;
   if (tab === "WATCH") renderWatch();
-  else if (tab === "PORT") { renderPort(); if (key()) { refreshQuotes(); timer = setInterval(refreshQuotes, 60000); } }
+  else if (tab === "PORT") { renderPort(); refreshQuotes(); timer = setInterval(refreshQuotes, 60000); }
   else renderEdit();
 }
 
@@ -128,7 +128,6 @@ function dropSearch() { document.querySelectorAll(".ss-dd").forEach(e => e.remov
 
 function renderPort() {
   dropSearch();
-  const k = key();
   if (!state.port.length) { setStatus(""); view.innerHTML = '<div class="note">No holdings yet. Add them in <b>EDIT</b> (symbol, quantity, average cost).</div>'; return; }
   let tv = 0, tc = 0, tday = 0, priced = 0;
   const rows = state.port.map(h => {
@@ -143,15 +142,12 @@ function renderPort() {
   const tpl = tv - tc;
   const total = priced ? '<div class="pos tot"><span class="sym">TOTAL</span><span class="r">' + fmt(tv) + '</span><span class="r ' + cls(tday) + '">' + (tday > 0 ? "+" : "") + fmt(tday) + '</span>' +
     '<span class="sub">COST ' + fmt(tc) + '</span><span></span><span class="r ' + cls(tpl) + '">' + (tpl > 0 ? "+" : "") + fmt(tpl) + " (" + pct(tc ? tpl / tc * 100 : null) + ')</span></div>' : "";
-  const head = k ? "" : '<div class="note">Live values need a free <b>Finnhub</b> key (add it in EDIT). Prices for these holdings are shown below.</div>';
-  view.innerHTML = '<div class="scroll" style="flex:' + (k ? "1" : "0 1 auto") + ';max-height:' + (k ? "none" : "55%") + '">' + head + total + rows + '</div>' +
-    (k ? "" : quotesFrame("PORTFOLIO", state.port.map(h => h.s)));
-  setStatus(k ? (priced + "/" + state.port.length + " PRICED · USD") : "NO KEY");
+  view.innerHTML = '<div class="scroll" style="flex:1;max-height:none">' + total + rows + '</div>';
+  setStatus(priced + "/" + state.port.length + " PRICED · USD");
 }
 
 async function refreshQuotes() {
   const k = key();
-  if (!k) return;
   setStatus("UPDATING…");
   for (const h of state.port) {
     const t = usTicker(h.s);

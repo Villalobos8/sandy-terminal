@@ -18,10 +18,11 @@
 #   alt/*.json       Wikipedia attention per stock, Congress trades (House and Senate STOCK Act reports), TSA checkpoint numbers
 # and, from .github/scripts/sentiment.py (free sources, shared text pipeline in textpipe.py):
 #   sent/*.json      Crowd Psychology: GDELT news (raw GKG files, every round), Bluesky posts (FinBERT + lexicons, every
-#                    3 hours per name), Wikipedia attention (optional BSKY_HANDLE / BSKY_APP_PASSWORD secrets: a Bluesky app password)
+#                    3 hours per name), 4chan /biz/ and finance newsletters (forums.py), Wikipedia attention
+#                    (optional BSKY_HANDLE / BSKY_APP_PASSWORD secrets: a Bluesky app password)
 # and, from .github/scripts/fedtone.py (federalreserve.gov feeds and pages):
 #   fed/*.json       Fed speech tone: FOMC statements, minutes, press conferences and Board speeches scored hawkish / dovish
-#                    (FOMC-RoBERTa, int8 ONNX, exported once by fomc_model.py and cached; rule-based score as a check)
+#                    (rule-based for now; FOMC-RoBERTa via fomc_model.py once Hugging Face grants access, see fed-model-check.yml)
 # and, from .github/scripts/eartone.py (SEC EDGAR 8-K Item 2.02 exhibits):
 #   earn/*.json      Earnings tone: press releases, and prepared remarks / transcripts when filed, scored with FinBERT
 # and publishes them on the "data" branch (one commit, replaced each round).

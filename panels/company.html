@@ -395,7 +395,7 @@ async function EV(t) {
     '<div class="tile"><i>NET DEBT</i><b>' + (ok(debt) && ok(cash) ? mil(debt - cash) : "—") + "</b></div>" +
     '<div class="tile"><i>DEBT / EQUITY</i><b>' + num(m["totalDebt/totalEquityQuarterly"]) + "</b></div></div>" +
     '<div class="note">Debt and cash are rebuilt from Finnhub\'s latest quarterly per-share and ratio figures, so the total can differ slightly from Finnhub\'s own EV. ' +
-    "Preferred shares and minority interests are not included. Audited balance-sheet figures from SEC EDGAR come with build step 5.</div>";
+    "Preferred shares and minority interests are not included. This breakdown is the fallback for listings outside Sandy\'s SEC coverage; covered companies get EV from their audited SEC filings.</div>";
   view(h);
   source("stock/metric, stock/profile2", "USD, latest quarter");
 }

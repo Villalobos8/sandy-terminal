@@ -73,8 +73,7 @@ const S = H.get("s") || "", LB = H.get("lb") || S.split(":").pop();
 let TK = (S.split(":").pop() || "").toUpperCase();
 const parts = location.pathname.split("/");
 const GH = /github\.io$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
-const PREVIEW = !/github\.io$/.test(location.hostname);
-const BRANCHES = H.get("data") ? [H.get("data")] : PREVIEW ? ["data", "earn-sample"] : ["data"];
+const BRANCHES = [H.get("data") || "data"];       // #data=BRANCH reads another branch (testing)
 let branch = BRANCHES[0];
 const base = b => "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/" + b + "/" + (b === "data" ? "earn/" : "");
 const ok = n => n != null && !isNaN(n) && isFinite(n);

@@ -90,11 +90,12 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 | `CONG` | Congress trades | ✅ | `panels/alt.html#f=CONG`: House and Senate STOCK Act reports parsed from the official filings; clusters of members trading one stock (90 days, managed-account trades excluded), latest disclosures, reports that could not be read |
 | `TSA` | Air-travel demand | ✅ | `panels/alt.html#f=TSA`: daily TSA checkpoint numbers since 2019, 7-day, 28-day and quarter-to-date change against the same weekdays a year earlier |
 | `CROWD` | Crowd psychology | ✅ | `panels/crowd.html`: for the tab's stock when covered (the most discussed US stocks plus abnormal-attention movers), else the US stock market: cycle label with its reasons (quiet, emerging, crowded, capitulation, fading, active), attention z-scores against a 90-day baseline (Wikipedia, GDELT news share, Bluesky posts, 4chan /biz/ posts), each voice on its own (Bluesky, /biz/, finance newsletters, news), positive and negative tone kept apart (Bluesky posts, news headlines, GDELT article tone), bull/bear, disagreement, dominant emotion, narratives by share, example posts and headlines, sample sizes and what was filtered. Data job `sent/*.json` (`sentiment.py`, `textpipe.py`). See [ALT-DATA.md](ALT-DATA.md). On the ALT DATA screen |
+| `TONE` | Earnings tone | ✅ | `panels/etone.html` (also on the STOCK screen): each management sentence of the company's SEC earnings releases (8-K Item 2.02: EX-99.1 press release, and prepared remarks, CFO commentary, shareholder letters or transcripts when filed) labelled positive / negative / neutral (FinBERT, with Loughran-McDonald words); index = 100 × (positive − negative) / sentences, change vs the prior release and vs the 4-quarter average, outlook-sentence tone, guidance raised / lowered / reaffirmed, call and Q&A tone, most positive and negative sentences; ALL COMPANIES view: last 45 days ranked, weekly season tone. Data: `earn/*.json` from `.github/scripts/eartone.py` |
 | `MRR` | Best/worst performers | ✅◐ | TradingView US hot lists (gainers, losers, most active); US only |
 | `EVTS` | Earnings & events calendar | ✅ | Earnings panel (`ECO` opens the economic calendar) |
 | `TOP` / `N` | News | ✅ | News wire |
 | `DES` | Company tear sheet | ✅ | `panels/des.html`: TradingView quote strip, company profile and fundamental data; for US listings a Finnhub row (logo, industry, market cap, shares, P/E, P/B, EV/EBITDA, net margin, ROE, beta, 52-week range, dividend yield, IPO date, website) with source and time |
-| `BICO` | Company primer | ✅ | Opens `DES` (company news to follow with step 3) |
+| `BICO` | Company primer | ✅ | Opens `DES` |
 | `FA` | Financial statements | ✅ | `panels/sec.html`: income statement, balance sheet and cash flow as filed with the SEC (XBRL company facts), 6 fiscal years or 8 quarters (Q4 derived from the 10-K), margins and ratios, columns linked to the filing, click a line to chart it. Companies outside the SEC coverage (S&P 500, Nasdaq-100, screen stocks) and foreign listings fall back to TradingView's financials widget |
 | `GF` | Graph fundamentals | ✅ | Any FA line over 10 years or 12 quarters, with growth and CAGR, from the SEC filings |
 | `EM` | Earnings actuals vs estimates | ✅◐ | Last four quarters (EPS estimate, actual, surprise) and the next report date with EPS and revenue estimates; estimate history is premium |
@@ -147,6 +148,20 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 | `YAS` ✅ | Price ↔ yield for a fixed-rate bond (frequency, day count), accrued interest, current yield, Macaulay/modified duration, convexity (exact and approximate), money duration, PVBP, ±bp repricing vs the duration-convexity estimate, G-spread to the FRED Treasury curve, Treasury templates (#177–179, #182, #186–189) |
 | `PORT` ✅ | Holdings you search and weight (or import from WATCHLIST › PORT): expected return, beta, volatility from the full covariance matrix of a year of daily returns (correlation matrix, each holding's share of risk, 1-year betas) next to the single-index figure, Sharpe, Treynor, M², Jensen's alpha, security market line (#23, #31–36, #159–162) |
 
+### Workflow, positioning and quant ✅
+
+| Function | What it does | Sandy | How |
+|---|---|---|---|
+| `BRIEF` | Daily briefing | ✅ | `panels/brief.html`: action list, REGIME verdict and changes since the last briefing, market and sector ETFs, your names with earnings and implied moves, SEC filings, new macro prints; every figure sourced |
+| `JRNL` | Trade journal | ✅ | `panels/jrnl.html` + `assets/sandyjournal.js`: plan, auto-tracked stop / target and excursions on consolidated bars, hit rate and expectancy by setup, regime and mistake |
+| `ASK` | Plain-English screens | ✅ | `panels/ask.html` + `assets/sandyask.js`: a fixed vocabulary (no language model) over Sandy's data, showing how the question was read |
+| `GEX` `FLOW` `SI` `HDS` | Positioning and flow | ✅ | `panels/pos.html`: dealer gamma, unusual options activity, short interest / short volume / fails, 13F holders. Details in [POSITIONING.md](POSITIONING.md) |
+| `VRP` | Volatility risk premium | ✅ | `panels/quant.html`: implied vs forecast realised volatility, past premium, monthly short-straddle record |
+| `PAIR` | Pairs trade | ✅ | `panels/quant.html`: cointegration, hedge ratio, half-life, z-score, walk-forward backtest (two securities, e.g. `KO PEP PAIR`) |
+| `FACT` | Factor exposure | ✅ | `panels/quant.html`: market, size, value, momentum, quality, low vol and sector, for a security or the watchlist portfolio |
+| `SEAS` | Seasonality | ✅ | `panels/quant.html`: monthly returns, turn of month, option expiry, pre-holiday and weekday effects, with false-discovery control |
+| `RBT` | Regime backtest | ✅ | `panels/quant.html`: the security's returns under MACRO's risk-on / risk-off read, using first-release FRED data (`regime-hist.json`) |
+
 ### Sandy additions with function codes ✅
 
 `TECH` technicals · `BQ` quote and symbol info · `IMAP` S&P 500 heatmap · `FXC` FX cross rates · `ECO` economic calendar · `BTV` TV wall · `WATCH` watchlist and portfolio · `POLY` Polymarket · `PIZZA` PizzINT · `GLOBE` globe. (`IMAP`, `FXC`, `BTV`, `TECH` and `ECO` are real Bloomberg codes for the same idea.)
@@ -156,7 +171,6 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 | Code | What it does and how it can be trusted |
 |---|---|
 | `EPB` | **Earnings playbook** for one company. For every report of the last ~3 years (SEC 8-K Item 2.02 times, cross-checked with Finnhub's calendar; when they point to different sessions, the bigger volume spike decides and the row says so): gap, reaction-day move, move vs SPY, drift over sessions 2-5 and 2-20, EPS change on a year earlier (SEC) and consensus surprise (Finnhub, last 4). From February 2024, two option strategies priced from Alpaca's historical option bars: the ATM straddle bought at the close before and valued at the reaction close (at expiry: intrinsic value from the official close), and the straddle bought 5 sessions earlier and sold at the close before (vol run-up); plus IV before and after (crush). Each option price must pass stale-print checks (both legs traded that day, at or above intrinsic, put-call parity within tolerance) or it is dropped and counted. Verdicts (SELL, BUY, FAIR, RUNUP, RICH, CHEAP, WAIT) need at least 6 clean reports, a consistent pattern and a binomial chance of luck at or under 10% (20% for BUY); the coming report's implied move is compared with past moves only when it can be measured (below). A CHECK line appears when the coming date breaks last year's rhythm or quotes are wide |
-| `TONE` | Earnings tone | ✅ | `panels/etone.html` (also on the STOCK screen): each management sentence of the company's SEC earnings releases (8-K Item 2.02: EX-99.1 press release, and prepared remarks, CFO commentary, shareholder letters or transcripts when filed) labelled positive / negative / neutral (FinBERT, with Loughran-McDonald words); index = 100 × (positive − negative) / sentences, change vs the prior release and vs the 4-quarter average, outlook-sentence tone, guidance raised / lowered / reaffirmed, call and Q&A tone, most positive and negative sentences; ALL COMPANIES view: last 45 days ranked, weekly season tone. Data: `earn/*.json` from `.github/scripts/eartone.py` |
 | `ERAD` | **Earnings radar**: Finnhub's coming reports (7, 14 or 30 days) for Sandy's SEC-covered companies, largest index weights first: the report-only implied move now, the median, last-4 and largest past reaction (SEC dates, consolidated-tape closes), NOW / PAST ratio (RICH ≥ 1.25×, CHEAP ≤ 0.8×). A click opens the company's `EPB` |
 | `XCAL` | **Market-structure calendar**, 120 days: monthly and quarterly expiries, VIX expiries, S&P 500 quarterly rebalances, the Nasdaq-100 annual reconstitution, published Russell dates, NYSE holidays and early closes (rules and published dates only, in `assets/sandycal.js`), and IPO lock-up expiries read from the prospectuses (`events.json`, below) |
 
@@ -173,7 +187,13 @@ See [DATA-SOURCES.md](DATA-SOURCES.md) for the full policy. Official sources add
 3. ✅ **Finnhub functions** (built 4 Dec 2026): `ANR`, `EM`/`SURP`, `RV` + `RVC`, `IPOTRA`, `EVT`, `SPLC`, `INS`, `BETA`, `EV`, all in `panels/company.html`, through the relay (no Worker change needed: every endpoint was already allowed). US listings only on the free plan; each panel says so, and says when an endpoint is premium or rate-limited.
 4. ✅ **Calculators** (built 4 Dec 2026): `WACC`, `OVME`, `OSA`, `DDM`, `YAS`, `TVM`, `PORT`, `DUPONT`, `RATIO`, all in `panels/calc.html`, prefilled from Finnhub, SEC 10-K figures (Finnhub financials-reported) and the FRED curve (`rates.json`). `OVME`/`OSA` connect to the options-modelling and volatility-surface work; since step 5 they take implied vol from the listed chain (`OMON` shows the smile, `HVG` the term structure).
 5. ✅ **Data feeds** (built 4 Dec 2026): the data job publishes SEC company facts (`FA`, `GF`, `EV`, `DVD`, and `RATIO`/`DUPONT`/`WACC` inputs), index members from N-PORT (`MEMB`), Damodaran (`CRP`), FRED and IMF macro (`ECST`). Option chains and daily prices (`OMON`, `OMST`, `HVG`, `BETA` regression, `SURP` reaction, `PORT` covariance, `OVME`/`OSA` implied vol) come from Alpaca (free paper-only account) through the relay (Tier B: Cboe's terms need a licence). Pages: `panels/sec.html`, `panels/macro.html`, `panels/opt.html`; readers `assets/sandydata.js`, `assets/sandymkt.js`.
-6. **Keyboard:** shortcuts and F-key mapping once the functions exist.
+6. ✅ **Workflow edge** (built 5 Dec 2026): `BRIEF`, `JRNL`, `ASK`, with the shared regime module.
+7. ✅ **Event edge** (built 5 Dec 2026): `EPB`, `ERAD`, `XCAL`, report-only implied move, IPO lock-ups.
+8. ✅ **Alternative data** (built 5 Dec 2026): `ALT`, `ATTN`, `CONG`, `TSA` and the ALT DATA screen.
+9. ✅ **Quant tools** (built 5 Dec 2026): `VRP`, `PAIR`, `FACT`, `SEAS`, `RBT`.
+10. ✅ **Positioning and flow** (built 6 Dec 2026): `GEX`, `FLOW`, `SI`, `HDS` and the POSITIONING screen.
+11. ✅ **Crowd psychology and tone** (built 6–7 Dec 2026): `CROWD` (6 Dec), `FED` (6 Dec, rule-based until the FOMC-RoBERTa model is switched on), `TONE` (7 Dec).
+12. **Keyboard:** shortcuts and F-key mapping (not started).
 
 Not planned (paid data): `PEBD`, `EEG`, `CCB`, `ICS`, `CACT`, `DS RES`, `OTD`.
 

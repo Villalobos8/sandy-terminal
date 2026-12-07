@@ -54,9 +54,7 @@
 
 <script src="../assets/relay.js"></script>
 <script>
-// Two sources:
-//  - with a free Finnhub key (saved from the watchlist panel): a table with EPS and revenue estimates;
-//  - without one: the free dark embed from Regards of Wallstreet (CC BY 4.0, verified US reporting dates).
+// Finnhub's earnings calendar (EPS and revenue estimates), through Sandy's relay or a personal key saved in WATCHLIST › EDIT.
 // The address can fix a ticker list, e.g. earnings.html#tickers=CAT,DE,HON (used by the sector presets).
 const FKEY = "mt-finnhub-key", WKEY = "mt-watch-v1";
 // Finnhub through Sandy's relay (a Cloudflare Worker that adds the key server-side), or directly with a
@@ -104,13 +102,6 @@ async function render() {
     setStatus(""); src.innerHTML = ""; return;
   }
   const key = ls(FKEY) || "relay";   // Sandy's relay works without a personal key
-  if (!key) {
-    const u = "https://www.regardsofwallstreet.com/embed/earnings-week?theme=dark&days=" + days + (list ? "&tickers=" + encodeURIComponent(list.join(",")) : "");
-    view.innerHTML = '<iframe src="' + esc(u) + '" loading="lazy" title="Upcoming earnings"></iframe>';
-    src.innerHTML = 'Dates: Regards of Wallstreet. Add a free Finnhub key in WATCHLIST › EDIT for EPS and revenue estimates.';
-    setStatus(list ? list.length + " TICKERS" : "US · NEXT " + days + "D");
-    return;
-  }
   src.innerHTML = 'Source: <a href="https://finnhub.io" target="_blank" rel="noopener">Finnhub</a> · estimates are consensus, times are company-reported';
   const from = new Date(), to = new Date(Date.now() + days * 864e5), ck = iso(from) + iso(to);
   try {
