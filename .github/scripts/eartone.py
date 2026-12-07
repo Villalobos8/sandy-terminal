@@ -106,9 +106,9 @@ BOIL = re.compile(r"forward[- ]looking|safe harbou?r|undue reliance|risks? and u
                   r"non[- ]gaap (financial )?measures? (is|are|should|has|have|exclude|provide|used)|reconciliation|not been audited|"
                   r"press release|investor relations|(nyse|nasdaq)\s*:|\bpr newswire\b|business wire|globe ?newswire|all rights reserved|"
                   r"trademarks?|for more information", re.I)
-OUTLOOK = re.compile(r"\b(outlook|guidance|expects?|expected|expectations?|anticipat\w*|forecast\w*|projects?|projected|targets?|"
-                     r"(full|fiscal)[- ]year 20\d\d|next quarter|(first|second|third|fourth) quarter of (fiscal )?20\d\d|(fiscal|calendar) 20\d\d|"
-                     r"going forward|looking ahead|on track|positioned|we see|we believe|confident)\b", re.I)
+OUTLOOK = re.compile(r"\b(outlook|guidance|expects?|expected to|expectations?|anticipat\w*|forecast\w*|we project|projected|targets?|"
+                     r"next (quarter|year)|coming (quarter|year|months)|going forward|looking ahead|on track|positioned to|we see|"
+                     r"will continue|plan to|intends? to|confident)\b", re.I)
 G_UP = re.compile(r"\b(rais\w*|increas\w*|lift\w*|boost\w*|improv\w*|upgrad\w*)\b[^.]{0,60}\b(guidance|outlook|forecast|expectations?)\b|"
                   r"\b(guidance|outlook|forecast)\b[^.]{0,40}\b(raised|increased|improved)\b", re.I)
 G_DN = re.compile(r"\b(lower\w*|reduc\w*|cut\w*|trim\w*|downgrad\w*|revis\w* down\w*)\b[^.]{0,60}\b(guidance|outlook|forecast|expectations?)\b|"
@@ -139,7 +139,7 @@ def sentences(text, cap=600):
         for s in split_para(para):
             s = s.strip(" •*-–—")
             ws = s.split()
-            if len(ws) < 6 or BOIL.search(s): continue
+            if len(ws) < 6 or BOIL.search(s) or s.endswith((";", ":")) or s[0].islower(): continue     # list items of risk factors
             if sum(1 for x in ws if re.search(r"[A-Za-z]{3,}", x)) < 0.5 * len(ws): continue      # mostly figures
             k = tp.norm(s)
             if k in seen: continue
@@ -213,7 +213,7 @@ def read_release(t, cik, acc, scorer):
     if rel:
         ss = sentences("\n".join(rel))
         r, d = score_text(ss, scorer)
-        if r and r["n"] >= 5:
+        if r and r["n"] >= 8:          # fewer: not a results release (e.g. a quarterly deliveries report filed under 2.02)
             out["rel"] = r; det["rel"] = d
             g, gs = guidance(ss)
             if g: out["guid"] = g; det["guid"] = gs
@@ -230,7 +230,7 @@ def read_release(t, cik, acc, scorer):
             if "guid" not in out:
                 g, gs = guidance(ss)
                 if g: out["guid"] = g; det["guid"] = gs
-    if "rel" not in out and "call" not in out: return None, "too little management prose"
+    if "rel" not in out and "call" not in out: return None, "too little management prose (not a results release?)"
     return (out, det), None
 
 
