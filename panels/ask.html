@@ -173,9 +173,11 @@ async function ask(q) {
   // 3. Fundamentals (Finnhub, paced, cached 12 h)
   if (need.has("fund")) {
     if (rows.length > CAP.fund && !FORCE) { show(capNote(rows.length, "Finnhub fundamentals", Math.ceil(rows.length / 45)), "NARROW THE QUESTION"); return; }
-    await pool(rows, 3, async r => { try { const m = await SandyFund.metrics(r.t); ["pe", "fpe", "ps", "pb", "dy", "beta", "rg", "gm", "om", "roe"].forEach(k => r.v[k] = m[k]); r.v.cap = ok(m.cap) ? m.cap / 1000 : null; } catch (e) { r.fundErr = e.message; } },
+    await pool(rows, 3, async r => { try { const m = await SandyFund.metrics(r.t); ["pe", "fpe", "ps", "pb", "beta", "rg", "gm", "om", "roe"].forEach(k => r.v[k] = m[k]); r.v.cap = ok(m.cap) ? m.cap / 1000 : null;
+      // dividend yield from the SEC filings where Sandy covers the name (Finnhub's own figure can be far off: NVDA 0.38% vs 0.03%)
+      r.v.dy = await SandyData.divYield(r.t, m.cap, ok(m.dy) ? m.dy : null); } catch (e) { r.fundErr = e.message; } },
       (i, n) => show('<div class="note">Fundamentals ' + i + " / " + n + " (Finnhub allows about 45 a minute)…</div>", "FUNDAMENTALS " + i + "/" + n));
-    srcs.push("fundamentals: Finnhub metrics (cached up to 12 h)");
+    srcs.push("fundamentals: Finnhub metrics (cached up to 12 h); dividend yield: last 10-K dividends per share (SEC), else Finnhub");
     apply("fund");
   }
   // 4. IV rank (slowest: a year of option history per name, cached 12 h)

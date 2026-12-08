@@ -138,7 +138,7 @@ async function load() {
   let done = 0, fail = 0;
   for (const r of ROWS.slice().sort((a, b) => (b.t === ME) - (a.t === ME) || b.w - a.w)) {   // biggest weights first, so the top of the table fills first
     if (my !== gen) return;
-    try { r.m = await SandyFund.metrics(r.t); } catch (e) { fail++; r.err = e.message; if (/RATE|KEY|UNREACHABLE/.test(e.message)) $("status").textContent = e.message; }
+    try { r.m = await SandyFund.metrics(r.t); r.m = Object.assign({}, r.m, { dy: await SandyData.divYield(r.t, r.m.cap, ok(r.m.dy) ? r.m.dy : null) }); } catch (e) { fail++; r.err = e.message; if (/RATE|KEY|UNREACHABLE/.test(e.message)) $("status").textContent = e.message; }
     done++;
     $("bar").style.width = (done / ROWS.length * 100) + "%";
     if (done % 5 === 0 || done === ROWS.length) { $("status").textContent = "METRICS " + done + "/" + ROWS.length + (fail ? " · " + fail + " FAILED" : ""); draw(); }

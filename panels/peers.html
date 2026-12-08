@@ -57,6 +57,7 @@
 <div class="src" id="src"></div>
 <div id="tip"></div>
 <script src="../assets/relay.js"></script>
+<script src="../assets/sandydata.js"></script>
 <script src="../assets/sandyfund.js"></script>
 <script src="../assets/sandymkt.js"></script>
 <script>
@@ -98,7 +99,7 @@ document.addEventListener("mousemove", e => {
 const VIEWS = {
   VALUATION: [["cap", "MKT CAP", mil, 0], ["pe", "P/E", mult, -1, "price / earnings, TTM"], ["fpe", "FWD P/E", mult, -1, "price / next-year consensus EPS"],
               ["evEbitda", "EV/EBITDA", mult, -1, "enterprise value / EBITDA, TTM"], ["ps", "P/S", mult, -1, "price / sales, TTM"],
-              ["pfcf", "P/FCF", mult, -1, "price / free cash flow, TTM"], ["pb", "P/B", mult, -1, "price / book, latest quarter"], ["dy", "DIV YLD", x => pc(x, 2), 1, "dividend yield, TTM"]],
+              ["pfcf", "P/FCF", mult, -1, "price / free cash flow, TTM"], ["pb", "P/B", mult, -1, "price / book, latest quarter"], ["dy", "DIV YLD", x => pc(x, 2), 1, "dividend yield: last 10-K dividends per share (SEC), else Finnhub TTM"]],
   GROWTH:    [["rg", "REV TTM", sp, 1, "revenue growth, TTM vs year before"], ["rg3", "REV 3Y", sp, 1, "revenue growth, 3-year annual rate"], ["rg5", "REV 5Y", sp, 1, "revenue growth, 5-year annual rate"],
               ["eg", "EPS TTM", sp, 1, "EPS growth, TTM vs year before"], ["eg3", "EPS 3Y", sp, 1, "EPS growth, 3-year annual rate"]],
   MARGINS:   [["gm", "GROSS", pc, 1, "gross margin, TTM"], ["om", "OPERATING", pc, 1, "operating margin, TTM"], ["nm", "NET", pc, 1, "net margin, TTM"],
@@ -143,7 +144,7 @@ async function load() {
   draw();
   let done = 0;
   await Promise.all(ROWS.map(async r => {
-    try { [r.m, r.p] = await Promise.all([SandyFund.metrics(r.t), SandyFund.profile(r.t)]); } catch (e) { r.err = e.message; }
+    try { [r.m, r.p] = await Promise.all([SandyFund.metrics(r.t), SandyFund.profile(r.t)]); r.m = Object.assign({}, r.m, { dy: await SandyData.divYield(r.t, r.m.cap, ok(r.m.dy) ? r.m.dy : null) }); } catch (e) { r.err = e.message; }
     $("status").textContent = "LOADING " + (++done) + "/" + ROWS.length;
     if (VIEW !== "CHART") draw();
   }));

@@ -43,7 +43,7 @@
       const L = this.f[k]; if (!L) return [];
       if (kind === "i" || L.i) return (L.i || []).slice();
       if (kind === "y") return (L.y || []).slice();
-      const q = (L.q || []).slice(), add = /^(USD)$/.test(L.u) && !/^(EPS|DPS|Shares)/.test(k);
+      const q = (L.q || []).slice(), add = /^[A-Z]{3}$/.test(L.u) && !/^(EPS|DPS|Shares)/.test(k);
       if (add) (L.y || []).forEach(([fe, fv]) => {
         if (q.some(([e]) => near(e, fe, 8))) return;
         const inYear = q.filter(([e]) => new Date(e) < new Date(fe) && new Date(fe) - new Date(e) < 300 * 864e5);
@@ -104,12 +104,17 @@
     // that report's period. → { form, at, last } or null
     late() {
       const fl = this.fl || [], nt = fl.find(r => /^NT 10-[KQ]|^NT 20-F/.test(r[1])); if (!nt) return null;
-      const per = fl.find(r => /^(10-[KQ]|20-F)/.test(r[1]));
+      const per = fl.find(r => /^(10-[KQ]|20-F|40-F)/.test(r[1]));
       return per && per[2] >= nt[2] ? null : { form: nt[1].replace(/\/A$/, ""), at: nt[2].slice(0, 10), last: per ? per[2].slice(0, 10) : null };
     }
+    // An IFRS filer reporting in another currency (Teck: CAD): the figures are not in the US dollars the price is in
+    curNote() {
+      return this.cur && this.cur !== "USD" ? '<div class="note" style="color:var(--amber)">FIGURES IN ' + this.cur + ", as filed under IFRS (20-F / 40-F). " +
+        "Prices are in US dollars, so ratios that mix the two (P/E, yield, EV) need converting.</div>" : "";
+    }
     lateNote() {
-      const L = this.late(); if (!L) return "";
-      return '<div class="note" style="color:var(--amber)">' + L.form + " FILED " + L.at + ": the company told the SEC its " + (/K|20-F/.test(L.form) ? "annual" : "quarterly") +
+      const L = this.late(); if (!L) return this.curNote();
+      return this.curNote() + '<div class="note" style="color:var(--amber)">' + L.form + " FILED " + L.at + ": the company told the SEC its " + (/K|20-F/.test(L.form) ? "annual" : "quarterly") +
         " report will be late. Figures here stop at the last report filed" + (L.last ? " (" + L.last + ")" : "") + ".</div>";
     }
     // Dividends declared per share in the last fiscal year (10-K). 0 when that year's 10-K shows no dividend (a cut or a
@@ -122,6 +127,7 @@
     }
     // Dividend yield in % from the 10-K's dividends per share × shares outstanding ÷ market value (capM in $ millions)
     divYield(capM) {
+      if (this.cur && this.cur !== "USD") return null;   // dividends in another currency than the US market value
       const d = this.dpsLastFY(), sh = this.shares();
       return d && sh && capM > 0 ? d.v * sh.v / (capM * 1e6) * 100 : null;
     }

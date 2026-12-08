@@ -416,6 +416,52 @@ LINES = [
     ("Equity", "i", ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"]),
     ("MinorityInterest", "i", ["MinorityInterest"]),
 ]
+# The same lines for foreign filers that report under IFRS (20-F / 40-F, ifrs-full taxonomy, e.g. BP, TECK). Tag names
+# checked against BP's and Teck's company facts. These file once a year (no 10-Q), in their own currency (Teck: CAD).
+IFRS_LINES = [
+    ("Revenue", "d", ["Revenue", "RevenueFromContractsWithCustomers"]),
+    ("CostOfRevenue", "d", ["CostOfSales"]),
+    ("GrossProfit", "d", ["GrossProfit"]),
+    ("RnD", "d", ["ResearchAndDevelopmentExpense"]),
+    ("SGA", "d", ["SellingGeneralAndAdministrativeExpense", "DistributionAndAdministrativeExpense", "GeneralAndAdministrativeExpense"]),
+    ("OperatingIncome", "d", ["ProfitLossFromOperatingActivities"]),
+    ("InterestExpense", "d", ["FinanceCosts", "InterestExpense", "InterestExpenseOnBorrowings"]),
+    ("PretaxIncome", "d", ["ProfitLossBeforeTax"]),
+    ("IncomeTax", "d", ["IncomeTaxExpenseContinuingOperations"]),
+    ("NetIncome", "d", ["ProfitLossAttributableToOwnersOfParent", "ProfitLossAttributableToOrdinaryEquityHoldersOfParentEntity", "ProfitLoss"]),
+    ("EPSBasic", "d", ["BasicEarningsLossPerShare"]),
+    ("EPSDiluted", "d", ["DilutedEarningsLossPerShare"]),
+    ("SharesDiluted", "d", ["AdjustedWeightedAverageShares"]),
+    ("DandA", "d", ["DepreciationAndAmortisationExpense", "AdjustmentsForDepreciationAndAmortisationExpense"]),
+    ("CFO", "d", ["CashFlowsFromUsedInOperatingActivities"]),
+    ("Capex", "d", ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+                    "PurchaseOfPropertyPlantAndEquipmentIntangibleAssetsOtherThanGoodwillInvestmentPropertyAndOtherNoncurrentAssets"]),
+    ("CFI", "d", ["CashFlowsFromUsedInInvestingActivities"]),
+    ("CFF", "d", ["CashFlowsFromUsedInFinancingActivities"]),
+    ("DividendsPaid", "d", ["DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities", "DividendsPaidClassifiedAsFinancingActivities",
+                            "DividendsPaidOrdinaryShares", "DividendsPaid"]),
+    ("Buybacks", "d", ["PaymentsToAcquireOrRedeemEntitysShares"]),
+    ("DPS", "d", ["DividendsRecognisedAsDistributionsToOwnersPerShare", "DividendsPaidOrdinarySharesPerShare"]),
+    ("Cash", "i", ["CashAndCashEquivalents"]),
+    ("Receivables", "i", ["TradeAndOtherCurrentReceivables", "CurrentTradeReceivables"]),
+    ("Inventory", "i", ["Inventories"]),
+    ("CurrentAssets", "i", ["CurrentAssets"]),
+    ("PPE", "i", ["PropertyPlantAndEquipment", "PropertyPlantAndEquipmentIncludingRightofuseAssets"]),
+    ("Goodwill", "i", ["Goodwill"]),
+    ("Assets", "i", ["Assets"]),
+    ("Payables", "i", ["TradeAndOtherCurrentPayables"]),
+    ("CurrentLiabilities", "i", ["CurrentLiabilities"]),
+    ("ShortTermBorrowings", "i", ["ShorttermBorrowings"]),
+    ("DebtCurrent", "i", ["CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings"]),
+    ("LTDebtCurrent", "i", ["CurrentPortionOfLongtermBorrowings"]),
+    ("LTDebtNoncurrent", "i", ["LongtermBorrowings", "NoncurrentPortionOfNoncurrentBorrowings"]),
+    ("OpLeaseLiab", "i", ["LeaseLiabilities"]),                  # IFRS 16: every lease, shown separately like US operating leases
+    ("Liabilities", "i", ["Liabilities"]),
+    ("Equity", "i", ["EquityAttributableToOwnersOfParent", "Equity"]),
+    ("MinorityInterest", "i", ["NoncontrollingInterests"]),
+]
+SPLIT_TAGS = {"us-gaap": ("EarningsPerShareDiluted", "EarningsPerShareBasic", "WeightedAverageNumberOfDilutedSharesOutstanding"),
+              "ifrs-full": ("DilutedEarningsLossPerShare", "BasicEarningsLossPerShare", "AdjustedWeightedAverageShares")}
 YEARS, QUARTERS = 10, 13
 
 
@@ -426,14 +472,14 @@ SPLIT_RATIOS = [2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50, 1.5]
 PER_SHARE = ("EPSBasic", "EPSDiluted", "DPS")
 
 
-def stock_splits(g):
+def stock_splits(g, tags=SPLIT_TAGS["us-gaap"], cur="USD"):
     """Stock splits seen in the facts themselves: after a split, filings restate earlier periods' EPS (and weighted
     shares) by the split ratio. Returns [(first filing date showing the restated figures, per-share multiplier)]:
     a value filed before that date is multiplied by it (shares divided) so every period is on today's share basis."""
     ev = {}
-    for tag, inv in (("EarningsPerShareDiluted", False), ("EarningsPerShareBasic", False), ("WeightedAverageNumberOfDilutedSharesOutstanding", True)):
+    for tag, inv in zip(tags, (False, False, True)):
         units = (g.get(tag) or {}).get("units") or {}
-        facts = units.get("shares" if inv else "USD/shares") or []
+        facts = units.get("shares" if inv else cur + "/shares") or []
         per = {}
         for f in facts:
             if f.get("start") and f.get("val"): per.setdefault((f["start"], f["end"]), []).append((f.get("filed", ""), f["val"]))
@@ -466,17 +512,30 @@ def split_adj(splits, filed):
     return m
 
 
+def reporting_currency(g):
+    """The currency most of an IFRS filer's balance sheet and income lines are in (BP: USD, Teck: CAD)."""
+    n = {}
+    for tag in ("Assets", "Equity", "Liabilities", "ProfitLoss", "Revenue", "RevenueFromContractsWithCustomers", "CashAndCashEquivalents"):
+        for u, fs in ((g.get(tag) or {}).get("units") or {}).items():
+            if re.fullmatch(r"[A-Z]{3}", u): n[u] = n.get(u, 0) + len(fs)
+    return max(n, key=n.get) if n else None
+
+
 def trim_facts(j):
-    g = j.get("facts", {}).get("us-gaap", {})
-    splits = stock_splits(g)
+    """→ (lines, docs, (taxonomy, currency)). us-gaap when the company files it, else ifrs-full (foreign filers)."""
+    facts = j.get("facts", {})
+    tax = "ifrs-full" if len(facts.get("ifrs-full") or {}) > len(facts.get("us-gaap") or {}) else "us-gaap"
+    g = facts.get(tax, {})
+    cur = "USD" if tax == "us-gaap" else reporting_currency(g) or "USD"
+    splits = stock_splits(g, SPLIT_TAGS[tax], cur)
     out = {}
     docs = {}   # period end → [accession, filed, form, fiscal year, fiscal period] of the filing whose own period it is
-    for name, kind, tags in LINES:
+    for name, kind, tags in (LINES if tax == "us-gaap" else IFRS_LINES):
         y, q, i = {}, {}, {}
         unit_seen = None
         for tag in tags:
             units = (g.get(tag) or {}).get("units") or {}
-            unit = next((u for u in ("USD", "USD/shares", "shares") if u in units), None)
+            unit = next((u for u in (cur, cur + "/shares", "shares") if u in units), None)
             if not unit: continue
             unit_seen = unit_seen or unit
             if unit != unit_seen: continue
@@ -516,7 +575,7 @@ def trim_facts(j):
         last = max(sh, key=lambda f: (f["end"], f.get("filed", "")))
         out["SharesOutstanding"] = {"u": "shares", "i": [[last["end"], rnd(last["val"])]]}
     keep = {e for v in out.values() for k in ("y", "q") for e, _ in v.get(k, [])}
-    return out, {e: docs[e] for e in sorted(docs) if e in keep}
+    return out, {e: docs[e] for e in sorted(docs) if e in keep}, (tax, cur)
 
 
 def edgar_universe():
@@ -576,22 +635,22 @@ def edgar():
     ciks = CIKS
     uni = sorted(t for t in edgar_universe() if t.replace(".", "-") in ciks or t in ciks)
     comp = idx.setdefault("companies", {})
-    # IFRS filers (BP, TECK: 20-F/40-F in ifrs-full, no us-gaap facts) are not read yet; they are re-checked weekly, not daily
-    stale = lambda t: age_h(comp.get(t), "at") > (168 if (comp.get(t) or {}).get("ifrs") else 20) or (comp.get(t) or {}).get("v") != EDGAR_V
+    # "ifrs": marked unread by an earlier version (us-gaap only), read again now that IFRS filers are covered
+    stale = lambda t: age_h(comp.get(t), "at") > 20 or (comp.get(t) or {}).get("v") != EDGAR_V or (comp.get(t) or {}).get("ifrs")
     due = sorted((t for t in uni if stale(t)), key=lambda t: ((comp.get(t) or {}).get("v") == EDGAR_V, (comp.get(t) or {}).get("at", "")))
     budget, done, fail = 140, 0, 0     # about 140 companies a round keeps a round under ~3 minutes
     for t in due[:budget]:
         cik, title = ciks.get(t.replace(".", "-")) or ciks.get(t)
         try:
             j = json.loads(sec_get("https://data.sec.gov/api/xbrl/companyfacts/CIK%010d.json" % cik, timeout=90))
-            f, docs = trim_facts(j)
-            if not f and "ifrs-full" in (j.get("facts") or {}):
-                comp[t] = {"cik": cik, "at": STAMP, "v": EDGAR_V, "ifrs": True}; log("SEC company facts %s: IFRS filer, not read (us-gaap only)" % t); continue
-            if not f: raise ValueError("no us-gaap facts")
+            f, docs, (tax, cur) = trim_facts(j)
+            if not f: raise ValueError("no us-gaap or ifrs-full facts")
             try: er, fl = submissions(cik)
             except Exception as e: er = fl = None; warn("SEC submissions %s failed: %s" % (t, e))
             save("edgar/%s.json" % t, {"t": t, "cik": cik, "name": j.get("entityName") or title, "fetched_at": STAMP,
-                                      "source": "SEC EDGAR XBRL company facts (as filed in 10-K and 10-Q)", "docs": docs, "f": f,
+                                      "source": "SEC EDGAR XBRL company facts (as filed in 10-K and 10-Q)" if tax == "us-gaap" else
+                                          "SEC EDGAR XBRL company facts (IFRS, as filed in 20-F / 40-F, in %s)" % cur,
+                                      "cur": cur, "docs": docs, "f": f,
                                       **({"er": er} if er is not None else {}), **({"fl": fl} if fl is not None else {})})
             comp[t] = {"cik": cik, "at": STAMP, "v": EDGAR_V}; done += 1
         except urllib.error.HTTPError as e:

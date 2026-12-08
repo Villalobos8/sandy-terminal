@@ -19,7 +19,7 @@
     fpe:  { lab: "FORWARD P/E", unit: "x", src: "Finnhub metrics", stage: "fund" },
     ps:   { lab: "P/S", unit: "x", src: "Finnhub metrics", stage: "fund" },
     pb:   { lab: "P/B", unit: "x", src: "Finnhub metrics", stage: "fund" },
-    dy:   { lab: "DIV YIELD %", unit: "%", src: "Finnhub metrics", stage: "fund" },
+    dy:   { lab: "DIV YIELD %", unit: "%", src: "SEC 10-K dividends per share, else Finnhub metrics", stage: "fund" },
     beta: { lab: "BETA", unit: "", src: "Finnhub metrics", stage: "fund" },
     cap:  { lab: "MKT CAP $B", unit: "$B", src: "Finnhub metrics", stage: "fund" },
     rg:   { lab: "REV GROWTH %", unit: "%", src: "Finnhub metrics (TTM y/y)", stage: "fund" },

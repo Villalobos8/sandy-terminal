@@ -195,7 +195,7 @@ function bars(rows, o = {}) {
 function source(c, extra) {
   const at = c.fetched_at ? new Date(c.fetched_at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
   $("src").innerHTML = "Data: " + A("https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=" + c.cik, "SEC EDGAR") + " XBRL company facts for " + esc(c.name) +
-    " (CIK " + c.cik + "), as filed in 10-K and 10-Q" + (at ? " · fetched " + esc(at) : "") + (extra ? " · " + extra : "");
+    " (CIK " + c.cik + "), " + (c.cur ? "IFRS, as filed in 20-F / 40-F, in " + esc(c.cur) : "as filed in 10-K and 10-Q") + (at ? " · fetched " + esc(at) : "") + (extra ? " · " + extra : "");
 }
 
 let C = null, KIND = store.get("mt-sec-kind", "y");
