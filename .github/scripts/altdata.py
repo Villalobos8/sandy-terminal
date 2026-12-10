@@ -227,7 +227,7 @@ def attention():
         "method": "z = (ln(1+views) − median) / (1.4826·MAD + 0.05) over days −60…−8; confirmed when desktop and mobile both ≥ 2.5",
         "coverage": {"universe": len(universe), "mapped": len(wmap), "with_history": n_ok, "unmatched": miss, "fetch_errors": len(fails), "error_samples": fails[:3]},
         "rows": rows})
-    log("Attention ok: %d of %d covered stocks, top %s" % (n_ok, len(universe), [(r[0], r[5]) for r in rows[:5]]))
+    log("Attention ok: %d of %d covered stocks" % (n_ok, len(universe)))   # counts only: Actions logs are public
 
 
 # ───────────────────────────── Congress trades ─────────────────────────────

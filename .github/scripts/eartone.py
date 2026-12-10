@@ -336,9 +336,7 @@ def main():
         cos[t] = company_rows(rels[:KEEP])
         F.save("earn/d/%s.json" % t, {"t": t, "n": names.get(t), "fetched_at": STAMP, "rels": cos[t]})
         done[acc] = "ok"; n_ok += 1
-        R = summ.get("rel") or {}
-        log("%s %s %s: release %s (%s sentences), call %s, guidance %s" % (date, t, acc, R.get("score"), R.get("n"),
-            (summ.get("call") or {}).get("score"), summ.get("guid")))
+        log("%s %s %s: scored, %s release sentences" % (date, t, acc, (summ.get("rel") or {}).get("n")))   # no scores: Actions logs are public
     # what's left: accessions not read yet within the window
     left = len([a for a, _ in todo if a not in done])
     out = {"fetched_at": STAMP, "since": SINCE, "engine": scorer.engine if scorer else tone.get("engine") or "FinBERT (ProsusAI, int8 ONNX) + Loughran-McDonald",
