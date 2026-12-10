@@ -1,0 +1,50 @@
+{
+  // Terminal > Run Task... (or Ctrl+Shift+P "Tasks: Run Task"). Ctrl+Shift+B runs the default build task: serve Sandy.
+  // On Windows Python is started with "py"; elsewhere with python3. After the Python environment exists, .venv is used.
+  "version": "2.0.0",
+  "options": { "env": { "PYTHONUTF8": "1" } },
+  "tasks": [
+    {
+      "label": "Sandy: serve locally",
+      "detail": "Opens http://villalobos8.localhost:8000/sandy-terminal/terminal.html (Ctrl+C in the terminal to stop)",
+      "type": "shell",
+      "command": "python3 tools/serve.py",
+      "windows": { "command": "py tools\\serve.py" },
+      "isBackground": true,
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "Sandy: unit tests (node)",
+      "detail": "Runs every tests/**/*.test.js",
+      "type": "shell",
+      "command": "node tests/run-unit.js",
+      "problemMatcher": [],
+      "group": { "kind": "test", "isDefault": true }
+    },
+    {
+      "label": "Sandy: fetch test data",
+      "detail": "Copies the data branch and GridStack into tests/.data (needed by the UI tests)",
+      "type": "shell",
+      "command": "python3 tests/fetch_data.py",
+      "windows": { "command": "py tests\\fetch_data.py" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Sandy: set up Python environment",
+      "detail": "Creates .venv, installs requirements-dev.txt and Playwright's Chromium (one time, a few minutes)",
+      "type": "shell",
+      "command": "python3 -m venv .venv && .venv/bin/python -m pip install -r requirements-dev.txt && .venv/bin/python -m playwright install chromium",
+      "windows": { "command": "py -3.12 -m venv .venv; .venv\\Scripts\\python -m pip install -r requirements-dev.txt; .venv\\Scripts\\python -m playwright install chromium" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Sandy: run this test file",
+      "detail": "Runs the file open in the editor: node for .js, the project's Python for .py",
+      "type": "shell",
+      "command": "case \"${file}\" in *.js|*.mjs) node \"${file}\";; *) .venv/bin/python \"${file}\";; esac",
+      "windows": { "command": "if ('${fileExtname}' -like '*js') { node '${file}' } else { .venv\\Scripts\\python '${file}' }" },
+      "problemMatcher": []
+    }
+  ]
+}

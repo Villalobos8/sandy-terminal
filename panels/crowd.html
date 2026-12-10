@@ -79,7 +79,7 @@ const T = S && /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(EX) ? TK0.replace(/_/g
 // Data branch on raw.githubusercontent.com: owner/repo from the GitHub Pages address, or from a raw.githack.com
 // preview path (/owner/repo/branch/...).
 const parts = location.pathname.split("/");
-const GH = /github\.io$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
+const GH = /(github\.io|\.localhost)$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
 const BRANCHES = [H.get("data") || "data"];       // #data=BRANCH reads another branch (testing)
 let branch = BRANCHES[0];
 const base = b => "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/" + b + "/" + (b === "data" ? "sent/" : "");

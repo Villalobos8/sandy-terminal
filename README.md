@@ -107,6 +107,10 @@ assets/
 relay/
   sandy-relay.js       The relay's Worker code (pasted into Cloudflare; keys live there, not here)
 docs/                See Documentation below
+tests/               Node unit tests and Python + Playwright browser tests (docs/GETTING-STARTED.md#5-tests)
+tools/serve.py       Local server for development
+.vscode/             VS Code tasks, debug configurations, recommended extensions
+CLAUDE.md            Instructions for Claude Code: rules, layout, open items, roadmap
 .github/workflows/
   data-feeds.yml       Data job: refreshes the `data` branch about every 10 minutes, around the clock
   positioning-feeds.yml  Positioning job: short interest, fails and 13F on the `data-pos` branch, every 3 hours
@@ -119,6 +123,7 @@ The `data` branch holds the generated JSON (PizzINT, Polymarket, symbols, FRED r
 
 ## Documentation
 
+- [Getting started](docs/GETTING-STARTED.md): work on Sandy in VS Code: install, clone, serve locally, run the tests, keys and secrets.
 - [How it works](docs/HOW-IT-WORKS.md): architecture, data flow, the scheduled job, storage, known limits.
 - [Extending Sandy](docs/EXTENDING.md): step-by-step recipes for new panels, screens, feeds and symbols, plus the testing routine.
 - [Functions (design)](docs/FUNCTIONS.md): Bloomberg-style command grammar, function map and build order.
