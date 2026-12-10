@@ -1,0 +1,25 @@
+{
+  // No build step: plain HTML + JS + Python. These settings match the repo's style.
+  "editor.tabSize": 2,
+  "editor.insertSpaces": true,
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.trimTrailingWhitespace": false,
+  "[python]": { "editor.tabSize": 4 },
+
+  // Python: the project's own environment (created by the task "Sandy: set up Python environment")
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
+  "python.terminal.activateEnvironment": true,
+  "python.envFile": "${workspaceFolder}/.env",
+
+  // Keep generated and downloaded files out of search and the file list
+  "files.exclude": { "**/__pycache__": true, "tests/.out": true },
+  "search.exclude": { "tests/.data": true, "tests/quant/*.json": true, ".venv": true },
+  "files.watcherExclude": { "**/tests/.data/**": true, "**/.venv/**": true },
+
+  // Windows: make Python read and print files as UTF-8 (the panels use ·, −, → ...), as on Linux and macOS
+  "terminal.integrated.env.windows": { "PYTHONUTF8": "1" },
+
+  "git.autofetch": true,
+  "githubPullRequests.defaultMergeMethod": "merge"
+}

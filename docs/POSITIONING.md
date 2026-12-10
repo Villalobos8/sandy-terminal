@@ -78,4 +78,4 @@ Licences: SEC data is public domain. FINRA's terms for equity data allow non-com
 
 ## Tests
 
-`sandy-terminal-tests/pos.test.js` (17 unit checks: gamma against a finite difference, parity spot, IV recovery, walls, flip, coverage, flow session filter, premium) and `sandy-terminal-tests/ui_pos.py` (headless Chrome with a mocked relay and data-pos files: every view, controls, the POSITIONING screen and command-line wiring).
+`tests/pos.test.js` (17 unit checks: gamma against a finite difference, parity spot, IV recovery, walls, flip, coverage, flow session filter, premium) and `tests/ui_pos.py` (headless Chrome with a mocked relay and data-pos files: every view, controls, the POSITIONING screen and command-line wiring).

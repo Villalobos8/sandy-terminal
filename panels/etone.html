@@ -72,7 +72,7 @@ const H = new URLSearchParams(location.hash.slice(1));
 const S = H.get("s") || "", LB = H.get("lb") || S.split(":").pop();
 let TK = (S.split(":").pop() || "").toUpperCase();
 const parts = location.pathname.split("/");
-const GH = /github\.io$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
+const GH = /(github\.io|\.localhost)$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
 const BRANCHES = [H.get("data") || "data"];       // #data=BRANCH reads another branch (testing)
 let branch = BRANCHES[0];
 const base = b => "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/" + b + "/" + (b === "data" ? "earn/" : "");
