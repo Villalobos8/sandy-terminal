@@ -61,6 +61,7 @@
 <div id="view"></div>
 <div class="src" id="src"></div>
 <div id="tip"></div>
+<script src="../assets/sandybase.js"></script>
 <script src="../assets/relay.js"></script>
 <script src="../assets/sandydata.js"></script>
 <script src="../assets/sandymkt.js"></script>
@@ -114,7 +115,7 @@ document.addEventListener("mousemove", e => {
 });
 document.addEventListener("click", e => { const tr = e.target.closest("[data-go]"); if (tr) runInTerminal(tr.dataset.go); });
 const tools = (btns) => { $("tools").innerHTML = btns; };
-const RAWPOS = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data-pos/";
+const RAWPOS = SandyBase.branch("data-pos");
 const posFile = async (name, minutes = 30) => {
   const r = await fetch(RAWPOS + name + "?t=" + Math.floor(Date.now() / (minutes * 60000)));
   if (r.status === 404) return null;
