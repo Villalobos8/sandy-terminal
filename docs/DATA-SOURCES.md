@@ -41,13 +41,13 @@ Official or openly licensed. The data job may fetch these and publish trimmed fi
 | **PizzINT, Polymarket** | Pizza index, prediction markets | ✅ in use; PizzINT is the site's own feed, not a published API |
 
 
-## Tier B: personal API keys, browser only
+## Tier B: keyed APIs, shown in the browser only
 
-The key is pasted into the terminal (WATCHLIST › EDIT), stays in the user's browser, and data is fetched directly by the page. **Never committed, never published by the job.** Only works where the API allows browser requests (CORS).
+The API key lives only in the relay's server-side secrets (see below): it is never pasted into the browser, kept in browser storage, committed or published by the job. Data is shown in the page and not republished.
 
 | Source | Use | Notes |
 |---|---|---|
-| **Finnhub** | Quotes, metrics, peers, recommendations, surprises, IPO/earnings calendars | ✅ via **Sandy's relay** (below), or a personal key pasted in WATCHLIST › EDIT; free tier 60 calls/min |
+| **Finnhub** | Quotes, metrics, peers, recommendations, surprises, IPO/earnings calendars | ✅ via **Sandy's relay** (below) only; free tier 60 calls/min |
 | **Alpaca** (paper-only account, Basic data) | Daily price history and quotes (IEX feed; event functions `EPB`, `ERAD`, `ERN`, the quant functions `VRP`, `PAIR`, `FACT`, `SEAS`, `RBT` and the IV history use the consolidated tape, `feed=sip`, free for data older than 15 minutes, which matched Nasdaq's official closes on 5 Dec 2026), option expirations, open interest and chains (indicative feed, 15-minute delayed): `OMON`, `OMST`, `HVG`, `BETA` regression, `SURP` reaction, `PORT` covariance, `OVME`/`OSA` implied vol, `ERN` and `IVR` (historical option bars), `BOOK`, `ALRT` | Free, open worldwide with an email; keys kept in Sandy's relay (routes `/alpaca/data/…`, `/alpaca/paper/…`), never published. IEX volume is one exchange's share, not the consolidated tape; indicative option quotes are modified, so Sandy treats them as indicative |
 | **Nasdaq Data Link** | Selected datasets (e.g. retail activity) | Free and premium datasets; terms per dataset |
 | **Trading Economics** API | Global macro calendar and indicators | Paid API; the free guest access is very limited |
@@ -97,4 +97,4 @@ Until then the options functions say the data is not set up, and BETA, SURP, POR
 
 ### Finnhub
 
-The relay (address in `assets/relay.js`, the only place it is written) forwards `<relay>/<finnhub path>` requests to Finnhub and adds the key, stored as the Worker secret `FINNHUB_API_KEY` in Cloudflare (Workers & Pages → sandy-finnhub → Settings → Variables and Secrets). It only answers requests whose `Origin` is the Sandy site, and only for the free endpoints Sandy uses (`quote`, `search`, `company-news`, `stock/profile2|metric|peers|recommendation|earnings|insider-transactions|financials-reported`, `calendar/earnings|ipo`). Nothing is stored or published. To add an endpoint, edit `ALLOWED_PATHS` in the Worker's code; to rotate the key, change the secret in Cloudflare. Pages use it through `fh(path)`; a personal key saved in the browser takes precedence.
+The relay (address in `assets/relay.js`, the only place it is written) forwards `<relay>/<finnhub path>` requests to Finnhub and adds the key, stored as the Worker secret `FINNHUB_API_KEY` in Cloudflare (Workers & Pages → sandy-finnhub → Settings → Variables and Secrets). It only answers requests whose `Origin` is the Sandy site, and only for the free endpoints Sandy uses (`quote`, `search`, `company-news`, `stock/profile2|metric|peers|recommendation|earnings|insider-transactions|financials-reported`, `calendar/earnings|ipo`). Nothing is stored or published. To add an endpoint, edit `ALLOWED_PATHS` in the Worker's code; to rotate the key, change the secret in Cloudflare. Pages use it through `fh(path)`; no key is ever kept in the browser. Note: the `Origin` check stops other websites, not scripts, which can fake the header (see the security review).

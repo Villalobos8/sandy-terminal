@@ -78,7 +78,8 @@ const ok = n => n != null && !isNaN(n) && isFinite(n);
 const num = (n, d = 1) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const pct = (n, d = 1) => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n) * 100, d) + "%" : "—";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const A = (href, t) => '<a href="' + esc(href) + '" target="_blank" rel="noopener">' + t + "</a>";
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
+const A = (href, t) => '<a href="' + esc(safeUrl(href)) + '" target="_blank" rel="noopener">' + t + "</a>";
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };

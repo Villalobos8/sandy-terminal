@@ -73,10 +73,11 @@ const TITLES = { CRP: "COUNTRY RISK PREMIUMS", MEMB: "INDEX MEMBERS", ECST: "ECO
 $("brand").textContent = F || "ECO";
 $("name").textContent = TITLES[F] || "";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
 const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const pc = (n, d = 2) => ok(n) ? num(n * 100, d) + "%" : "—";
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const CFA = topic => topic + " (" + A("https://www.cfainstitute.org/programs/cfa-program/curriculum", "CFA Institute. 2025") + ")";
 const BOOK = nums => "formula sheet " + nums + " (" + A("https://res.cloudinary.com/dun3slcfg/image/upload/v1697129772/cloud-files/ICFLCFABooklet.pdf", "Centre for Financial Learning. 2023") + ")";
 const setStatus = t => $("status").textContent = t;

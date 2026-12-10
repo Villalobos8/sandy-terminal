@@ -129,6 +129,7 @@ $("name").textContent = (S ? "<" + LB + "> · " : "") + (TITLES[F] || "");
 
 // ---------- Formatting ----------
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
 const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const pc = (x, d = 2) => ok(x) ? num(x * 100, d) + "%" : "—";          // decimal → percent
@@ -149,7 +150,7 @@ const ls = {
 const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
 
 // ---------- References (cited, never copied) ----------
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const CFA = (topic) => topic + " (" + A("https://www.cfainstitute.org/programs/cfa-program/curriculum", "CFA Institute. 2025") + ")";
 const BOOK = nums => "formula sheet " + nums + " (" + A("https://res.cloudinary.com/dun3slcfg/image/upload/v1697129772/cloud-files/ICFLCFABooklet.pdf", "Centre for Financial Learning. 2023") + ")";
 const BS73 = "(" + A("https://doi.org/10.1086/260062", "Black and Scholes. 1973") + ")";
@@ -159,7 +160,7 @@ const FH = A("https://finnhub.io/docs/api", "Finnhub");
 
 // ---------- Finnhub (same relay, cache and queue as panels/company.html) ----------
 const RELAY = SANDY_RELAY;
-const key = () => { try { return JSON.parse(localStorage.getItem("mt-finnhub-key")) || "relay"; } catch (e) { return "relay"; } };
+const key = () => "relay";   // Finnhub only through the relay: no key in the browser (security review, Dec 2026)
 const url = (path, k) => k && k !== "relay"
   ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
   : RELAY + path;

@@ -67,7 +67,8 @@ const num = (n, d = 0) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFra
 const sg = (n, d = 0) => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" : "") + '">' + (n < 0 ? "−" : n > 0 ? "+" : "") + num(Math.abs(n), d) + "</span>" : "—";
 const mo = (n, d = 0) => ok(n) ? (n < 0 ? "−" : "") + num(Math.abs(n), d) : "—";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const ls = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } } };
 const iso = d => d.toISOString().slice(0, 10);
 const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };

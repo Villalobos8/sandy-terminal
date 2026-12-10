@@ -80,7 +80,8 @@ const ok = n => n != null && !isNaN(n) && isFinite(n);
 const num = (n, d = 0) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const sg = (n, d = 0) => { if (!ok(n)) return "—"; const r = Math.round(n * 10 ** d) / 10 ** d; return (r > 0 ? "+" : r < 0 ? "−" : "") + num(Math.abs(r), d); };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const A = (href, t) => /^https:\/\/www\.sec\.gov\//.test(href || "") ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + t + "</a>" : t;
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
+const A = (href, t) => /^https:\/\/www\.sec\.gov\//.test(href || "") ? '<a href="' + esc(safeUrl(href)) + '" target="_blank" rel="noopener noreferrer">' + t + "</a>" : t;
 const ageTxt = iso => { if (!iso) return "—"; const h = (Date.now() - Date.parse(iso)) / 3600e3; return h < 1 ? Math.round(h * 60) + " min ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " days ago"; };
 const fmtD = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—";
 const cls = s => !ok(s) ? "dim" : s > 0 ? "up" : s < 0 ? "dn" : "";

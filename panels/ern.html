@@ -70,7 +70,8 @@ const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFra
 const pc = (n, d = 1) => ok(n) ? num(n, d) + "%" : "—";
 const sp = (n, d = 1) => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" : "") + '">' + (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) + "%</span>" : "—";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const iso = d => d.toISOString().slice(0, 10);
 const addD = (d, n) => iso(new Date(new Date(d + "T12:00:00Z").getTime() + n * 864e5));
 const tip = $("tip");
