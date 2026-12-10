@@ -32,6 +32,7 @@
 // published every 10 minutes by the repository's "Refresh data feeds" job.
 const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/";
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 async function load() {
   const track = document.getElementById("track");
   let bk = null;
@@ -42,7 +43,7 @@ async function load() {
   const html = bk.markets.map(m => {
     const d = (m.last || 0) - (m.start || 0), up = d >= 0;
     const url = "https://polymarket.com/event/" + encodeURIComponent(m.slug || m.market_slug || "") + (m.market_slug && m.market_slug !== m.slug ? "/" + encodeURIComponent(m.market_slug) : "");
-    return '<a class="it" href="' + esc(url) + '" target="_blank" rel="noopener"><span class="mv ' + (up ? "up" : "dn") + '">' + (up ? "▲" : "▼") + " " + Math.round(Math.abs(d) * 100) + 'PT</span>' +
+    return '<a class="it" href="' + esc(safeUrl(url)) + '" target="_blank" rel="noopener"><span class="mv ' + (up ? "up" : "dn") + '">' + (up ? "▲" : "▼") + " " + Math.round(Math.abs(d) * 100) + 'PT</span>' +
       '<span class="tt">' + esc(m.title) + '</span><span class="px">' + pc(m.start) + " → " + pc(m.last) + '</span><span class="vl">' + money(m.vol) + ' 24H</span>' +
       (m.places && m.places.length ? '<span class="pl">' + esc(m.places.slice(0, 2).join(" · ").toUpperCase()) + '</span>' : "") + '</a>';
   }).join("");

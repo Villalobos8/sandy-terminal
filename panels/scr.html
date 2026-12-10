@@ -69,7 +69,8 @@ const sp = (n, d = 1) => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" 
 const mil = m => !ok(m) ? "—" : Math.abs(m) >= 1e6 ? num(m / 1e6, 2) + "T" : Math.abs(m) >= 1e3 ? num(m / 1e3, 1) + "B" : num(m, 0) + "M";
 const mult = n => ok(n) && n > 0 ? num(n, 1) : ok(n) ? '<span class="dim">neg</span>' : "—";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
 const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };

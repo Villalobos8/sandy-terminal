@@ -81,6 +81,7 @@ $("brand").textContent = F;
 $("name").textContent = (LB ? "<" + LB + "> · " : "") + (TITLES[F] || "");
 const M = SandyMkt, P = SandyPos;
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
 const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const int = n => ok(n) ? Math.round(n).toLocaleString("en-US") : "—";
@@ -90,7 +91,7 @@ const big = (n, pre = "$") => { if (!ok(n)) return "—"; const a = Math.abs(n),
   return s + pre + (a >= 1e9 ? num(a / 1e9, 2) + "B" : a >= 1e6 ? num(a / 1e6, 1) + "M" : a >= 1e3 ? num(a / 1e3, 0) + "K" : num(a, 0)); };
 const sbig = n => ok(n) ? (n >= 0 ? "+" : "") + big(n) : "—";
 const shr = n => big(n, "");
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const cls = n => ok(n) ? (n > 0 ? "up" : n < 0 ? "dn" : "") : "";
 const setStatus = t => $("status").textContent = t;
 const view = h => $("view").innerHTML = h;

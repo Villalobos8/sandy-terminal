@@ -157,6 +157,7 @@ function fmt(d) {
 }
 
 function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 
 function render() {
   let items = Object.values(cache).flat();
@@ -167,7 +168,7 @@ function render() {
   if (!items.length) { list.innerHTML = '<div class="empty">No headlines loaded yet.</div>'; return; }
   list.innerHTML = items.map(i => {
     const isNew = !firstLoad && !seen.has(i.link);
-    return '<a class="row' + (isNew ? " new" : "") + '" href="' + esc(i.link) + '" target="_blank" rel="noopener">' +
+    return '<a class="row' + (isNew ? " new" : "") + '" href="' + esc(safeUrl(i.link)) + '" target="_blank" rel="noopener">' +
       '<span class="t">' + (i.undated ? "—" : fmt(i.time)) + '</span><span class="s">' + esc(i.src) + '</span><span class="h">' + esc(i.title) + '</span></a>';
   }).join("");
   items.forEach(i => seen.add(i.link));

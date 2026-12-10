@@ -97,7 +97,8 @@ const sg = (n, d = 1, u = "") => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0
 const sgp = (n, d = 1) => ok(n) ? sg(n * 100, d, "%") : "—";
 const pv = p => !ok(p) ? "—" : p < 0.001 ? "<0.001" : num(p, 3);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const iso = d => d.toISOString().slice(0, 10);
 const addD = Q.addD;
 const tile = (lab, val, sub, tip, hero) => '<div class="tile' + (hero ? " hero" : "") + '"' + (tip ? ' data-tip="' + esc(tip) + '"' : "") + "><i>" + lab + "</i><b>" + val + "</b>" + (sub ? " <small>" + sub + "</small>" : "") + "</div>";

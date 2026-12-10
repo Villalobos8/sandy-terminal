@@ -67,8 +67,9 @@ const ok = n => n != null && !isNaN(n) && isFinite(n);
 const num = (n, d = 2) => ok(n) ? Number(n).toFixed(d) : "—";
 const sgn = (n, d = 2, u = "") => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(d) + u : "—";
 const cls = n => !ok(n) || n === 0 ? "" : n > 0 ? "up" : "dn";
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 const tip = $("tip");
 document.addEventListener("mousemove", e => {
   const el = e.target.closest("[data-tip]");

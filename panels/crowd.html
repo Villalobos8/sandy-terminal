@@ -88,7 +88,8 @@ const num = (n, d = 1) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFra
 const pc = (n, d = 0) => ok(n) ? num(n * 100, d) + "%" : "—";
 const sg = (n, d = 1) => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n), d) : "—";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const A = (href, t) => /^https?:\/\//.test(href || "") ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + t + "</a>" : t;
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
+const A = (href, t) => /^https?:\/\//.test(href || "") ? '<a href="' + esc(safeUrl(href)) + '" target="_blank" rel="noopener noreferrer">' + t + "</a>" : t;
 const ageTxt = iso => { if (!iso) return "—"; const h = (Date.now() - Date.parse(iso)) / 3600e3; return h < 1 ? Math.round(h * 60) + " min ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " days ago"; };
 const zCls = z => !ok(z) ? "dim" : z >= 2 ? "amb" : z <= -2 ? "dim" : "";
 const tip = $("tip");

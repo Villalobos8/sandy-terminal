@@ -67,8 +67,8 @@ Each panel is a standalone page you can also open on its own. They share `assets
 | `pizza.html` | `data/pizza.json` | 5 min |
 | `intel-globe.html` | Embeds world-monitor.com, Windy, earth.nullschool | n/a |
 | `polymarket.html` | `data/polymarket.json` | 5 min |
-| `watchlist.html` | TradingView quotes widget (watchlist); Finnhub `/quote` through the relay, or a personal key if saved (portfolio) | 60 s (portfolio) |
-| `earnings.html` | `EVTS`: Finnhub `/calendar/earnings` through the relay, or a personal key if saved | 30 min |
+| `watchlist.html` | TradingView quotes widget (watchlist); Finnhub `/quote` through the relay (portfolio) | 60 s (portfolio) |
+| `earnings.html` | `EVTS`: Finnhub `/calendar/earnings` through the relay | 30 min |
 | `tv-wall.html` | YouTube live embeds by channel; Bloomberg by video ID (BBG LINK to update) | n/a |
 | `company.html` | Finnhub through the relay: recommendation, earnings, earnings calendar, insider transactions, company news, metric, profile2, peers, IPO calendar. One page draws every step-3 function from `#f=CODE&s=SYMBOL&lb=LABEL`; responses cached 30 min per tab (sessionStorage `sandy-fh:*`), at most 3 requests at a time, one retry on 429 | on open |
 | `calc.html` | Step-4 calculators from `#f=CODE[&s=SYMBOL&lb=LABEL]`, pure math in the browser. Prefills: Finnhub `quote`, `stock/metric`, `stock/profile2` and `stock/financials-reported` (10-K figures as filed) through the relay, same cache as `company.html`; Treasury curve from `data/rates.json`. Each input shows its source tag (FINNHUB …, 10-K …, FRED DGSxx, ASSUMPTION, INPUT). `CHANGE SECURITY ›` re-points the panel | on open |
@@ -164,7 +164,7 @@ Everything personal stays in the browser (per site address, per browser; Notion 
 | `mt-undo` (sessionStorage) | UNDO history: per tab, the last 30 layouts `{ n: nodes, l: link }` as JSON; kept for the browser tab's session, so a reload keeps it |
 | `mt-preset` | Last screen before tabs (read once, to open the right tab) |
 | `mt-watch-v1` | Watchlist and holdings |
-| `mt-finnhub-key` | Optional Finnhub key |
+| `mt-finnhub-key` | Retired (Dec 2026): wiped on load; Finnhub goes through the relay only |
 | `mt-poly-v1` | Polymarket filter, topic and sort |
 | `mt-help-live` | HELP panel's LIVE ONLY toggle |
 | `mt-globe` | Selected globe tab |

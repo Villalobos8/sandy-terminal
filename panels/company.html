@@ -84,7 +84,7 @@
 //   company.html#f=ANR&s=NASDAQ:NVDA&lb=NVDA US      (IPOTRA needs no security: company.html#f=IPOTRA)
 // ANR recommendations · EM earnings vs estimates · SURP surprises · INS insider transactions · EVT company events
 // BETA beta and returns · EV enterprise value · RV relative valuation · RVC valuation bubble chart · SPLC competitors · IPOTRA IPOs
-// Data: Finnhub through Sandy's relay (Cloudflare Worker, key kept server-side) or a personal key saved in WATCHLIST › EDIT.
+// Data: Finnhub through Sandy's relay only (Cloudflare Worker, key kept server-side).
 // Finnhub's free plan covers US listings. Responses are cached per tab for 30 minutes; requests are queued (free plan: 60 a minute).
 const $ = id => document.getElementById(id);
 const H = new URLSearchParams(location.hash.slice(1));
@@ -96,6 +96,7 @@ $("brand").textContent = F || "FN";
 $("name").textContent = (S ? "<" + LB + "> · " : "") + (TITLES[F] || "");
 
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
 const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const pct = (n, d = 1) => ok(n) ? num(n, d) + "%" : "—";
@@ -111,10 +112,7 @@ const runInTerminal = cmd => { if (window.parent !== window) window.parent.postM
 
 // ---------- Finnhub ----------
 const RELAY = SANDY_RELAY;
-const key = () => { try { return JSON.parse(localStorage.getItem("mt-finnhub-key")) || "relay"; } catch (e) { return "relay"; } };
-const url = (path, k) => k && k !== "relay"
-  ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
-  : RELAY + path;
+const url = path => RELAY + path;   // relay only: the key stays server-side
 const usTicker = s => { const [ex, t] = s.split(":"); return /^(NASDAQ|NYSE|AMEX|CBOE)$/.test(ex) ? t.replace(/_/g, ".") : null; };
 const cache = { get(k) { try { const v = JSON.parse(sessionStorage.getItem("sandy-fh:" + k)); return v && Date.now() - v.at < 30 * 60 * 1000 ? v : null; } catch (e) { return null; } },
                 set(k, d) { try { sessionStorage.setItem("sandy-fh:" + k, JSON.stringify({ at: Date.now(), d })); } catch (e) {} } };
@@ -128,9 +126,9 @@ async function fh(path) {
   await slot();
   try {
     for (let i = 0; i < 2; i++) {
-      const r = await fetch(url(path, key()));
+      const r = await fetch(url(path));
       if (r.status === 429 && i === 0) { await new Promise(w => setTimeout(w, 2500)); continue; }
-      if (r.status === 401) throw new Error("FINNHUB REJECTED THE SAVED KEY (WATCHLIST › EDIT)");
+      if (r.status === 401) throw new Error("RELAY REFUSED THE REQUEST");
       if (r.status === 403) throw new Error("PREMIUM ON FINNHUB'S FREE PLAN");
       if (r.status === 429) throw new Error("FINNHUB RATE LIMIT: TRY AGAIN IN A MINUTE");
       if (!r.ok) throw new Error("FINNHUB ERROR " + r.status);
@@ -312,7 +310,7 @@ async function EVT(t) {
   items.forEach(n => {
     const d = new Date(n.datetime * 1000);
     h += '<tr><td class="l dim">' + esc(d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })) +
-      '</td><td class="l wrap"><a class="nw" href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.headline) + '</a></td><td class="l dim">' + esc(n.source) + "</td></tr>";
+      '</td><td class="l wrap"><a class="nw" href="' + esc(safeUrl(n.url)) + '" target="_blank" rel="noopener">' + esc(n.headline) + '</a></td><td class="l dim">' + esc(n.source) + "</td></tr>";
   });
   view(h + "</table>");
   source("calendar/earnings, company-news", "amber rows are upcoming");
@@ -374,7 +372,7 @@ async function betaRegression(t, finnhubBeta) {
   }
   draw();
 }
-const A_lnk = (href, t) => '<a class="nw" href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const A_lnk = (href, t) => '<a class="nw" href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 async function EV(t) {
   const [m, p] = await Promise.all([metric(t), profile(t)]);
   const sh = p.shareOutstanding, cap = m.marketCapitalization;

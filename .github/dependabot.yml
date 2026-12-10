@@ -1,0 +1,10 @@
+# Weekly update proposals (pull requests only, nothing merges by itself) for the pinned GitHub Actions and the
+# hash-pinned Python packages of the data jobs. Security review, Dec 2026.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: pip
+    directory: /.github/requirements
+    schedule: { interval: weekly }

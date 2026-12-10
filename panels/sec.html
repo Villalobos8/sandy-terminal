@@ -81,6 +81,7 @@ $("brand").textContent = F || "SEC";
 $("name").textContent = "<" + LB + "> · " + (TITLES[F] || "");
 
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
 const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const pc = (n, d = 1) => ok(n) ? num(n * 100, d) + "%" : "—";
@@ -88,7 +89,7 @@ const big = v => !ok(v) ? "—" : v === 0 ? "0" : Math.abs(v) >= 1e12 ? num(v / 
 const mn = v => ok(v) ? num(v / 1e6, 0) : "—";          // statements in USD millions
 const div = (a, b) => ok(a) && ok(b) && b !== 0 ? a / b : null;
 const growth = (a, b) => { const r = div(a, b); return r == null ? null : r - 1; };
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const CFA = topic => topic + " (" + A("https://www.cfainstitute.org/programs/cfa-program/curriculum", "CFA Institute. 2025") + ")";
 const BOOK = nums => "formula sheet " + nums + " (" + A("https://res.cloudinary.com/dun3slcfg/image/upload/v1697129772/cloud-files/ICFLCFABooklet.pdf", "Centre for Financial Learning. 2023") + ")";
 const setStatus = t => $("status").textContent = t;
@@ -101,7 +102,7 @@ const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k));
 
 // ---------- Finnhub (price only; relay keeps the key server-side) ----------
 const RELAY = SANDY_RELAY;
-const fhKey = () => { try { return JSON.parse(localStorage.getItem("mt-finnhub-key")) || "relay"; } catch (e) { return "relay"; } };
+const fhKey = () => "relay";   // Finnhub only through the relay: no key in the browser (security review, Dec 2026)
 async function fh(path) {
   const k = fhKey(), u = k !== "relay" ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k) : RELAY + path;
   try { const r = await fetch(u); return r.ok ? await r.json() : null; } catch (e) { return null; }
