@@ -449,7 +449,7 @@ def main():
         summ, det = r
         save(path("d", doc["id"] + ".json"), det)
         docs[doc["id"]] = summ; state["pending"].pop(doc["id"], None); done += 1
-        log("%s %s %s: %s (%d/%d policy sentences, %s)" % (doc["date"], doc["kind"], doc.get("speaker"), summ["score"], summ["n"], summ["sents"], summ["engine"]))
+        log("%s %s %s: scored, %d/%d policy sentences" % (doc["date"], doc["kind"], doc.get("speaker"), summ["n"], summ["sents"]))   # no scores: Actions logs are public
     if model and model.sess: model.save()
     left = len([c for c in cand if c["id"] not in docs])
     if True:
