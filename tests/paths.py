@@ -22,3 +22,21 @@ CHROME_ARGS = ["--no-sandbox"] if sys.platform.startswith("linux") else []
 os.makedirs(OUT, exist_ok=True)
 if os.path.basename(REPO) != "sandy-terminal":
     print(f"warning: the repository folder is named {os.path.basename(REPO)!r}; the UI tests expect 'sandy-terminal'", file=sys.stderr)
+
+# terminal.html loads GridStack with Subresource Integrity (integrity="sha384-…"). The UI tests answer that request
+# themselves (a stub or a local copy, without CORS headers), which the browser would refuse, so every page the tests
+# serve from a file has its integrity/crossorigin attributes removed. Only the test copy changes, never the repo file.
+try:
+    import re as _re
+    from playwright.sync_api import Route as _Route
+    _fulfill = _Route.fulfill
+    def _fulfill_no_sri(self, *a, path=None, **kw):
+        if path and str(path).endswith(".html") and "body" not in kw:
+            with open(path, encoding="utf-8") as f:
+                body = _re.sub(r'\s(?:integrity="[^"]*"|crossorigin="[^"]*")', "", f.read())
+            kw.setdefault("content_type", "text/html")
+            return _fulfill(self, *a, body=body, **kw)
+        return _fulfill(self, *a, path=path, **kw)
+    _Route.fulfill = _fulfill_no_sri
+except ImportError:
+    pass

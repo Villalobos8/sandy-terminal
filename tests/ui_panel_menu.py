@@ -52,7 +52,7 @@ with sync_playwright() as p:
         pg.evaluate(f'goScreen("{scr}")'); pg.wait_for_timeout(600)
         pg.click('#add'); pg.wait_for_timeout(200)
         print(scr, pg.eval_on_selector_all('#pmlist .grp','e=>e.map(x=>x.textContent)')[:3], pg.inner_text('#pmcount'))
-        pg.screenshot(path=fOUT + '/pm-{scr}.png'); pg.press('#pmq','Escape')
+        pg.screenshot(path=OUT + f'/pm-{scr}.png'); pg.press('#pmq','Escape')
     pg.set_viewport_size({'width':700,'height':500}); pg.click('#add'); pg.wait_for_timeout(200)
     bb=pg.evaluate('(r=>[r.left,r.right,r.bottom])(pm.getBoundingClientRect())'); check('fits small window', bb[0]>=0 and bb[1]<=700 and bb[2]<=500, bb)
     pg.screenshot(path=OUT + '/pm-small.png')
