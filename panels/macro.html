@@ -205,8 +205,10 @@ async function MEMB() {
 async function ECST() {
   const d = await SandyData.json("macro.json", 30);
   if (!d) return note("The macro file is not published yet: the data job adds it on its next run.");
-  let tab = store.get("mt-ecst-tab", d.fred ? "US" : "WORLD");
-  $("tools").insertAdjacentHTML("beforeend", '<button data-t="US">US · FRED</button><button data-t="WORLD">WORLD · IMF</button><span id="wt"></span>');
+  // #v=us or #v=world: one of the two tables only (ECUS and ECWO in + PANEL)
+  const only = { us: "US", world: "WORLD" }[new URLSearchParams(location.hash.slice(1)).get("v")];
+  let tab = only || store.get("mt-ecst-tab", d.fred ? "US" : "WORLD");
+  $("tools").insertAdjacentHTML("beforeend", (only ? "" : '<button data-t="US">US · FRED</button><button data-t="WORLD">WORLD · IMF</button>') + '<span id="wt"></span>');
   $("tools").querySelectorAll("[data-t]").forEach(b => b.onclick = () => { tab = b.dataset.t; store.set("mt-ecst-tab", tab); draw(); });
   function draw() {
     $("tools").querySelectorAll("[data-t]").forEach(b => b.classList.toggle("on", b.dataset.t === tab));

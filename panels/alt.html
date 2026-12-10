@@ -57,6 +57,7 @@
 <div id="tip"></div>
 <script src="../assets/relay.js"></script>
 <script src="../assets/sandymkt.js"></script>
+<script src="../assets/sandysections.js"></script>
 <script>
 // Alternative data, from the data job's alt/*.json files (.github/scripts/altdata.py). Four views:
 //   alt.html#f=ALT&s=NASDAQ:NVDA&lb=NVDA US   one stock: Wikipedia attention (with what past spikes did to the stock), Congress trades
@@ -66,6 +67,8 @@
 // Every number says where it comes from and how old it is; anything the job could not verify is flagged, not hidden.
 const $ = id => document.getElementById(id);
 const H = new URLSearchParams(location.hash.slice(1));
+// #v=…: one part of the panel only (its own panel in + PANEL, see sandysections.js)
+SandySections.keep($("view"), ({ attn: [/^HEAD$/, /^WIKIPEDIA/, /^DAILY VIEWS/], cong: [/^CONGRESS/] })[H.get("v")]);
 const F = (H.get("f") || "ALT").toUpperCase();
 const S = H.get("s") || "", LB = H.get("lb") || S.split(":").pop();
 const [EX, TK0] = S.split(":");

@@ -105,6 +105,11 @@ function getJ(name) {
   return cache[key];
 }
 let F = null;
+// One part only, for the + PANEL components and the FED screen: #v=sum (read line and tiles), chart (timeline),
+// words (statement wording changes), people (officials), texts (every text). No #v: the whole panel.
+const V = H.get("v") || "";
+const show = k => !V || V === k;
+if (V && V !== "texts") $("pick").style.display = "none";
 
 async function boot() {
   $("status").textContent = "LOADING…";
@@ -124,6 +129,7 @@ function render() {
   const L = F.latest || {}, fs = F.fedspeak || {}, st = L.statement, mn = L.minutes, pc = L.presconf;
   $("status").textContent = (branch === "data" ? "" : "SAMPLE · ") + "UPDATED " + ageTxt(F.fetched_at).toUpperCase();
   let h = "";
+  if (show("sum")) {
   // Read line: the latest decision text and the speeches since, in words
   const r = [];
   if (st) r.push("The latest FOMC statement (" + fmtD(st.date) + ") reads " + tag(st.score) + " (" + sg(st.score) + "), " + (ok(st.chg) ? chgTxt(st.chg) + " vs " + fmtD(st.prior && st.prior.date) : "with no earlier statement to compare") + ".");
@@ -139,28 +145,32 @@ function render() {
     tile("FED-SPEAK · 30 DAYS", fs.d30 && fs.d30.mean, (fs.d30 ? fs.d30.n : 0) + " speeches · prior 30 d " + sg(fs.prev30 && fs.prev30.mean), "Average index of Board members' speeches and testimony about monetary policy in the last 30 days. Speeches with fewer than 8 policy sentences (supervision, payments…) are left out.") +
     tile("FED-SPEAK · 7 DAYS", fs.d7 && fs.d7.mean, (fs.d7 ? fs.d7.n : 0) + " speeches", "Same, last 7 days. Before an FOMC meeting the blackout period means no speeches for about 10 days.") +
     "</div>";
-  h += chart(F.docs || []);
+  }
+  if (show("chart")) h += chart(F.docs || []) || '<div class="note">Not enough scored texts for a timeline yet.</div>';
   // What changed in the statement
-  if (st && (st.added || []).length + (st.removed || []).length) {
+  if (!show("words")) {} else if (st && (st.added || []).length + (st.removed || []).length) {
     h += '<div class="grp">STATEMENT WORDING · ' + fmtD(st.date).toUpperCase() + " vs " + fmtD(st.prior && st.prior.date).toUpperCase() + "</div>";
     (st.added || []).forEach(([s, l]) => h += '<div class="sent"><span class="' + (l > 0 ? "hk" : l < 0 ? "dv" : "dim") + '">+ </span>' + esc(s) + "</div>");
     (st.removed || []).forEach(([s]) => h += '<div class="sent rm">− ' + esc(s) + "</div>");
   } else if (st) h += '<div class="grp">STATEMENT WORDING</div><div class="note">No sentence changed from the previous statement.</div>';
   // Officials
   const P = F.speakers || [];
-  if (P.length) {
+  if (P.length && show("people")) {
     h += '<div class="grp">OFFICIALS · BOARD MEMBERS\' RECENT TONE</div><table><thead><tr><th class="l">OFFICIAL</th><th data-tip="Average of their last three policy speeches">LAST 3</th><th>vs 3 BEFORE</th><th>LATEST</th><th class="l">LATEST SPEECH</th><th>N</th></tr></thead><tbody>';
     P.forEach(p => h += "<tr><td class=l>" + esc(p.name) + '</td><td class="' + cls(p.avg3) + '">' + sg(p.avg3) + '</td><td class="' + cls(p.chg) + '">' + sg(p.chg) + '</td><td class="' + cls(p.last.score) + '">' + sg(p.last.score) + "</td><td class='l wrap'>" + esc(fmtD(p.last.date)) + " · " + A(p.last.url, esc(p.last.title || "")) + "</td><td>" + p.n + "</td></tr>");
     h += "</tbody></table>";
   }
   // Every text
+  if (show("texts")) {
   const f = $("pick").value;
   const D = (F.docs || []).filter(d => !d.missing && (f === "all" || (f === "fomc" ? !["speech", "testimony"].includes(d.kind) : ["speech", "testimony"].includes(d.kind))));
   h += '<div class="grp">TEXTS · CLICK ONE FOR ITS MOST HAWKISH AND DOVISH SENTENCES</div><table><thead><tr><th class="l">DATE</th><th class="l">TYPE</th><th class="l">WHO</th><th class="l">TITLE</th><th>INDEX</th><th data-tip="Against the previous text of the same kind (statement vs statement) or the same official">CHANGE</th><th data-tip="Hawkish / dovish / policy sentences">H / D / N</th></tr></thead><tbody>';
   D.slice(0, 200).forEach(d => h += '<tr data-id="' + esc(d.id) + '" data-eng="' + esc(d.engine || "") + '" class="' + (d.off ? "off" : "") + '"' + (d.off ? ' data-tip="Few monetary-policy sentences: listed, left out of the averages"' : "") + "><td class=l>" + esc(fmtD(d.date)) + "</td><td class=l>" + (KIND[d.kind] || esc(d.kind)) + "</td><td class=l>" + esc(d.speaker || "") +
     "</td><td class='l wrap'>" + A(d.url, esc((d.title || "").slice(0, 90))) + '</td><td class="' + (d.off ? "dim" : cls(d.score)) + '">' + sg(d.score) + '</td><td class="' + cls(d.chg) + '">' + sg(d.chg) + "</td><td>" + d.h + " / " + d.d + " / " + d.n + "</td></tr>");
   h += "</tbody></table>";
+  }
   $("view").innerHTML = h;
+  if (V && V !== "texts") { $("src").innerHTML = "federalreserve.gov · " + esc(F.engine) + (V === "sum" || V === "chart" ? " · index = 100 × (hawkish − dovish) / policy sentences" : ""); return; }
   $("src").innerHTML = "Sources: " + A("https://www.federalreserve.gov/feeds/default.htm", "federalreserve.gov feeds") + ", " + A("https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", "FOMC calendar") + " (statements, minutes, press-conference transcripts) since " + esc(F.since) +
     ". Board members only: regional Fed presidents publish on their own banks' sites. Scoring: " + esc(F.engine) + ". FOMC-RoBERTa: Shah, Paturi and Chava, “Trillion Dollar Words” (ACL 2023), CC BY-NC 4.0." + (F.backlog ? " " + F.backlog + " texts still being scored." : "") + ((F.warnings || []).length ? '<br><span class="hk">' + F.warnings.map(esc).join(" · ") + "</span>" : "");
 }
@@ -169,7 +179,7 @@ function render() {
 function chart(docs) {
   const X = docs.filter(d => ok(d.score) && !d.off && !d.missing);
   if (X.length < 2) return "";
-  const W = 760, Hh = 150, l = 30, r = 8, t = 8, b = 18;
+  const W = 760, Hh = V === "chart" ? 250 : 150, l = 30, r = 8, t = 8, b = 18;
   const t0 = Math.min(...X.map(d => Date.parse(d.date))), t1 = Date.now();
   const x = d => l + (Date.parse(d) - t0) / (t1 - t0 || 1) * (W - l - r);
   const lim = Math.max(40, Math.ceil(Math.max(...X.map(d => Math.abs(d.score))) / 20) * 20);

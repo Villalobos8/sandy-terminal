@@ -286,6 +286,31 @@ const PRESETS = {
       Object.assign(fnPanel("fn|FED"), { d: [0, 54, 12, 26] })
     ]; } },
 
+  // CROWD: crowd psychology of the tab's stock (or the market), CROWD split into its parts: the read and cycle (CRDS),
+  // attention (CRDA), tone by source (CRDT), emotion and narratives (CRDE), example posts and headlines (CRDX), a chart.
+  CROWD: { label: "CROWD", lead: "NASDAQ:NVDA", noTop: true, lv: 1, panels: L => {
+    const x = L && L.s ? { s: L.s, lb: L.lb || L.tk } : { s: "NASDAQ:NVDA", lb: "NVDA US" };
+    const fp = (code, d) => Object.assign(fnPanel(["fn", code, x.s, x.lb].join("|")), { d });
+    return [
+      fp("CRDS", [0, 0, 7, 14]),
+      { id: "chart", title: "CHART <" + x.lb + ">", src: chart(x.s), d: [7, 0, 5, 14] },
+      fp("CRDA", [0, 14, 6, 14]),
+      fp("CRDT", [6, 14, 6, 14]),
+      fp("CRDE", [0, 28, 6, 16]),
+      fp("CRDX", [6, 28, 6, 16])
+    ]; } },
+
+  // FED: the Fed's tone, FED split into its parts. The latest read and tiles (FEDS), the timeline (FEDC), what the last
+  // statement changed (FEDW), each official's recent tone (FEDO), every text scored with its sentences (FEDX), the calendar.
+  FED: { label: "FED", lead: "FRED:DGS10", noTop: true, lv: 1, panels: () => [
+      Object.assign(fnPanel("fn|FEDS"), { d: [0, 0, 12, 9] }),
+      Object.assign(fnPanel("fn|FEDC"), { d: [0, 9, 8, 17] }),
+      Object.assign(fnPanel("fn|FEDW"), { d: [8, 9, 4, 17] }),
+      Object.assign(fnPanel("fn|FEDO"), { d: [0, 26, 5, 14] }),
+      Object.assign(fnPanel("fn|FEDX"), { d: [5, 26, 7, 30] }),
+      { id: "calendar", title: "ECO CALENDAR · ACTUAL vs CONSENSUS", src: W("events", { importanceFilter: "0,1", countryFilter: "us" }), d: [0, 40, 5, 16] }
+    ] },
+
   // SECTORS: the second level of the top-down chain. Sector rotation against the S&P (RRG), the S&P heatmap by sector,
   // breadth (members above their 50/200-day averages, new highs against new lows), a chart that follows the tab's security.
   SECTORS: { label: "SECTORS", lead: "AMEX:SPY", noTop: true, lv: 1, panels: L => {
@@ -1189,6 +1214,8 @@ const quant = (f, x, name, s) => ({ title: f + " <" + x.lb + "> · " + name,
 // Step 4: calculators, all drawn by panels/calc.html#f=CODE[&s=SYMBOL&lb=LABEL]
 const calc = (f, x, name, s) => ({ title: f + (x ? " <" + x.lb + ">" : "") + " · " + name,
   src: BASE + "panels/calc.html#f=" + f + (x ? "&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb) : ""), s });
+// One part of the CROWD panel (panels/crowd.html#v=…) on the tab's stock
+const crowdPart = (code, x, v, t, sz) => ({ title: code + " <" + x.lb + "> · " + t, src: BASE + "panels/crowd.html#f=CROWD&v=" + v + "&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: sz });
 const FN_PANELS = {
   GP:   x => ({ title: "GP <" + x.lb + "> · CHART",          src: chartAt(x.s, "D"), s: [6, 14] }),
   GIP:  x => ({ title: "GIP <" + x.lb + "> · INTRADAY",      src: chartAt(x.s, "5"), s: [6, 14] }),
@@ -1250,8 +1277,24 @@ const FN_PANELS = {
   TSA:  () => ({ title: "TSA · AIR-TRAVEL DEMAND", src: BASE + "panels/alt.html#f=TSA", s: [6, 18] }),
   // Crowd psychology: panels/crowd.html, fed by the data job's sent/*.json (.github/scripts/sentiment.py)
   CROWD: x => ({ title: "CROWD <" + x.lb + "> · CROWD PSYCHOLOGY", src: BASE + "panels/crowd.html#f=CROWD&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [7, 22] }),
+  // Parts of panels that bundle several functions, each its own panel (#v=…, assets/sandysections.js); whole on their screens
+  ALTA: x => ({ title: "ALTA <" + x.lb + "> · WIKIPEDIA ATTENTION", src: BASE + "panels/alt.html#f=ALT&v=attn&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [6, 16] }),
+  ALTC: x => ({ title: "ALTC <" + x.lb + "> · CONGRESS TRADES IN IT", src: BASE + "panels/alt.html#f=ALT&v=cong&s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [6, 12] }),
+  CRDS: x => crowdPart("CRDS", x, "sum", "CROWD READ", [7, 12]),
+  CRDA: x => crowdPart("CRDA", x, "attn", "CROWD ATTENTION", [6, 12]),
+  CRDT: x => crowdPart("CRDT", x, "tone", "CROWD TONE AND VOICES", [6, 14]),
+  CRDE: x => crowdPart("CRDE", x, "emo", "CROWD EMOTION AND NARRATIVES", [6, 14]),
+  CRDX: x => crowdPart("CRDX", x, "ex", "CROWD EXAMPLE POSTS AND HEADLINES", [6, 16]),
+  ECUS: () => ({ title: "ECUS · US ECONOMIC STATISTICS (FRED)", src: BASE + "panels/macro.html#f=ECST&v=us", s: [6, 18] }),
+  ECWO: () => ({ title: "ECWO · WORLD ECONOMIC OUTLOOK (IMF)", src: BASE + "panels/macro.html#f=ECST&v=world", s: [7, 18] }),
   // Fed speech tone: panels/fed.html, fed by the data job's fed/*.json (.github/scripts/fedtone.py)
   FED:  () => ({ title: "FED · FED SPEECH TONE · HAWKISH / DOVISH", src: BASE + "panels/fed.html", s: [10, 24] }),
+  // FED's parts as panels of their own (panels/fed.html#v=…), and together on the FED screen
+  FEDS: () => ({ title: "FEDS · FED TONE · LATEST READ", src: BASE + "panels/fed.html#v=sum", s: [8, 9] }),
+  FEDC: () => ({ title: "FEDC · FED TONE · TIMELINE", src: BASE + "panels/fed.html#v=chart", s: [7, 14] }),
+  FEDW: () => ({ title: "FEDW · FOMC STATEMENT WORDING vs PRIOR", src: BASE + "panels/fed.html#v=words", s: [5, 14] }),
+  FEDO: () => ({ title: "FEDO · FED OFFICIALS' TONE", src: BASE + "panels/fed.html#v=people", s: [6, 12] }),
+  FEDX: () => ({ title: "FEDX · FED TEXTS SCORED", src: BASE + "panels/fed.html#v=texts", s: [7, 20] }),
   // Earnings tone: panels/etone.html, fed by the data job's earn/*.json (.github/scripts/eartone.py)
   TONE: x => ({ title: "TONE <" + x.lb + "> · EARNINGS RELEASE AND CALL TONE", src: BASE + "panels/etone.html#s=" + encodeURIComponent(x.s) + "&lb=" + encodeURIComponent(x.lb), s: [10, 24] }),
   BOOK: () => ({ title: "BOOK · PORTFOLIO NET GREEKS", src: BASE + "panels/book.html", s: [8, 18] }),

@@ -62,6 +62,7 @@
 <div id="view"></div>
 <div class="src" id="src"></div>
 <div id="tip"></div>
+<script src="../assets/sandysections.js"></script>
 <script>
 // Crowd Psychology, from the data job's sent/*.json files (.github/scripts/sentiment.py and textpipe.py).
 //   crowd.html#f=CROWD&s=NASDAQ:NVDA&lb=NVDA US     the tab's stock when it is covered, else the US stock market
@@ -70,6 +71,8 @@
 // and example posts and headlines, so the reader can judge the numbers. Context, not a trade signal.
 const $ = id => document.getElementById(id);
 const H = new URLSearchParams(location.hash.slice(1));
+// #v=…: one part of the panel only (its own panel in + PANEL, see sandysections.js)
+SandySections.keep($("view"), ({ sum: [/^HEAD$/, /^COVERED NAMES/], attn: [/^ATTENTION/], tone: [/^VOICES/, /^TONE/], emo: [/^EMOTION/, /^NARRATIVES/], ex: [/^EXAMPLE/, /^LATEST HEADLINES/, /^NEWSLETTERS/] })[H.get("v")]);
 const S = H.get("s") || "", LB = H.get("lb") || S.split(":").pop();
 const [EX, TK0] = S.split(":");
 const T = S && /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(EX) ? TK0.replace(/_/g, ".") : null;
