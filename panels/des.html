@@ -104,8 +104,10 @@ async function loadFinnhub() {
     return;
   }
   const p = d.p, m = d.m;
-  const LOGO_HOSTS = ["https://static2.finnhub.io/", "https://static.finnhub.io/"];   // Finnhub image hosts only
-  if (typeof p.logo === "string") { const host = LOGO_HOSTS.find(h => p.logo.startsWith(h)); if (host) { $("logo").src = host + p.logo.slice(host.length); $("logo").hidden = false; } }
+  // Logo: only an image file on Finnhub's image host. The address is rebuilt from a fixed host and the file path,
+  // each part URL-encoded, so nothing from the profile (or the session cache) is used as given.
+  const lg = typeof p.logo === "string" ? p.logo.match(/^https:\/\/static2?\.finnhub\.io\/((?:[\w\-][\w.\-]*\/){0,8}[\w\-][\w.\-]*\.(?:png|jpe?g|svg|webp))$/i) : null;
+  if (lg) { $("logo").src = "https://static2.finnhub.io/" + lg[1].split("/").map(encodeURIComponent).join("/"); $("logo").hidden = false; }
   if (p.name) $("name").textContent = LB + " · " + p.name;
   $("meta").textContent = [p.finnhubIndustry, p.country, p.exchange].filter(Boolean).join(" · ");
   const rows = [

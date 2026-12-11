@@ -578,8 +578,9 @@ async function RBT() {
   $("src").innerHTML = "Regime inputs: " + A("https://alfred.stlouisfed.org/", "ALFRED / FRED, Federal Reserve Bank of St. Louis") + " (data job, fetched " + esc(String(rh.fetched_at || "").slice(0, 16).replace("T", " ")) + " UTC); SPY, HYG, IEF and " + esc(T) + ": " + srcPrices + " (" + dataLine(qs) + "). Not investment advice.";
 }
 
-const RUN = new Map([["VRP", VRP], ["PAIR", PAIR], ["FACT", FACT], ["SEAS", SEAS], ["RBT", RBT]]);   // a Map: only these names can be called
-(RUN.has(F) ? RUN.get(F)() : Promise.resolve($("view").innerHTML = '<div class="note">Unknown function ' + esc(F) + ".</div>")).catch(fail);
+// Fixed choice, no lookup by name: F comes from the link.
+const runF = () => { switch (F) { case "VRP": return VRP(); case "PAIR": return PAIR(); case "FACT": return FACT(); case "SEAS": return SEAS(); case "RBT": return RBT(); default: return null; } };
+(runF() || Promise.resolve($("view").innerHTML = '<div class="note">Unknown function ' + esc(F) + ".</div>")).catch(fail);
 </script>
 </body>
 </html>

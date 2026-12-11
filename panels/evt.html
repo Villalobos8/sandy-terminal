@@ -306,8 +306,8 @@ async function xcal() {
   } catch (e) { fail(e); }
 }
 
-const RUN = new Map([["EPB", epb], ["ERAD", erad], ["XCAL", xcal]]);   // a Map: only these names can be called
-(RUN.get(FN) || epb)();
+// Fixed choice, no lookup by name: FN comes from the link.
+if (FN === "ERAD") erad(); else if (FN === "XCAL") xcal(); else epb();
 </script>
 </body>
 </html>
