@@ -88,10 +88,14 @@ const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k));
                 set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
                 del(k) { try { localStorage.removeItem(k); } catch (e) {} } };
 const tip = $("tip");
+// Tooltips: data-tip is HTML for formatting only. Kept: these tags, with their class; any other tag shows as its text, and no attribute but
+// class survives, so a value that slipped into a tip unescaped cannot run script or load anything (DOMParser documents are inert).
+const TIP_TAGS = new Set(["b", "strong", "i", "em", "u", "small", "sup", "sub", "br", "span", "div", "p", "table", "thead", "tbody", "tr", "td", "th"]);
+const tipNodes = html => { const out = document.createDocumentFragment(), walk = (from, to) => from.childNodes.forEach(n => { if (n.nodeType === 3) to.append(n.data); else if (n.nodeType === 1) { const t = n.tagName.toLowerCase(); if (t === "script" || t === "style") return; if (TIP_TAGS.has(t)) { const e = document.createElement(t); if (n.getAttribute("class")) e.className = n.getAttribute("class"); walk(n, e); to.append(e); } else walk(n, to); } }); walk(new DOMParser().parseFromString(String(html), "text/html").body, out); return out; };
 document.addEventListener("mousemove", e => {
   const el = e.target.closest("[data-tip]");
   if (!el) { tip.style.display = "none"; return; }
-  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.replaceChildren(tipNodes(el.dataset.tip)); tip.style.display = "block";
   tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
   tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
 });

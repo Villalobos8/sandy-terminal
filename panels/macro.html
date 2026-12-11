@@ -88,10 +88,14 @@ const runInTerminal = cmd => { if (window.parent !== window) window.parent.postM
 const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 const tip = $("tip");
+// Tooltips: data-tip is HTML for formatting only. Kept: these tags, with their class; any other tag shows as its text, and no attribute but
+// class survives, so a value that slipped into a tip unescaped cannot run script or load anything (DOMParser documents are inert).
+const TIP_TAGS = new Set(["b", "strong", "i", "em", "u", "small", "sup", "sub", "br", "span", "div", "p", "table", "thead", "tbody", "tr", "td", "th"]);
+const tipNodes = html => { const out = document.createDocumentFragment(), walk = (from, to) => from.childNodes.forEach(n => { if (n.nodeType === 3) to.append(n.data); else if (n.nodeType === 1) { const t = n.tagName.toLowerCase(); if (t === "script" || t === "style") return; if (TIP_TAGS.has(t)) { const e = document.createElement(t); if (n.getAttribute("class")) e.className = n.getAttribute("class"); walk(n, e); to.append(e); } else walk(n, to); } }); walk(new DOMParser().parseFromString(String(html), "text/html").body, out); return out; };
 document.addEventListener("mousemove", e => {
   const el = e.target.closest("[data-tip]");
   if (!el) { tip.style.display = "none"; return; }
-  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.replaceChildren(tipNodes(el.dataset.tip)); tip.style.display = "block";
   tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
   tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
 });
@@ -183,7 +187,7 @@ async function MEMB() {
     $("name").textContent = "INDEX MEMBERS · " + I.n;
     const rows = I.m.map((m, i) => ({ t: m[0], ex: m[1], n: m[2], w: m[3], isin: m[4], c: m[5], rank: i + 1 })).filter(r => !q || (r.t || "").toLowerCase().includes(q) || (r.n || "").toLowerCase().includes(q));
     const mx = Math.max(...I.m.map(m => m[3] || 0), 0.01), top10 = I.m.slice(0, 10).reduce((a, m) => a + (m[3] || 0), 0);
-    const cmd = r => r.t && MKT[r.ex] ? r.t.replace(/\//g, "/") + " " + r.ex + " DES" : null;
+    const cmd = r => r.t && Object.hasOwn(MKT, r.ex) && MKT[r.ex] ? r.t + " " + r.ex + " DES" : null;   // BRK/B is fine: the command line reads it as BRK.B
     const cols = [["rank", "#", r => r.rank, v => '<span class="dim">' + v + "</span>"],
       ["t", "TICKER", r => r.t, (v, r) => v ? (cmd(r) ? '<span class="go" data-cmd="' + esc(cmd(r)) + '" data-tip="Open DES">' + esc(v + " " + (r.ex || "")) + "</span>" : esc(v + " " + (r.ex || ""))) : '<span class="dim">' + esc(r.isin || "—") + "</span>", 1],
       ["n", "NAME", r => r.n, v => esc(v), 1], ["c", "CTRY", r => r.c, v => '<span class="dim">' + esc(v || "") + "</span>", 1],

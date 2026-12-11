@@ -1,3 +1,4 @@
+from urllib.parse import urlsplit   # route handlers match the host exactly, not as a substring
 import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)) + '/..'); from paths import *  # repo-relative paths (tests/paths.py)
 import json, os, sys, mimetypes, re, time
 sys.path.insert(0, os.path.dirname(__file__)); import mock
@@ -30,7 +31,7 @@ def route(r):
         p = os.path.join(ROOT, u.split('http://sandy.test/', 1)[1].split('?')[0].split('#')[0])
         if os.path.isfile(p): return r.fulfill(path=p, content_type=mimetypes.guess_type(p)[0] or 'text/plain')
         return r.fulfill(status=404, body='')
-    if 'raw.githubusercontent.com' in u:
+    if urlsplit(u).hostname == 'raw.githubusercontent.com':
         if 'sectors.json' in u: return r.fulfill(body=SECT, content_type='application/json')
         if 'regime-hist.json' in u: return r.fulfill(body=json.dumps(RH), content_type='application/json')
         if 'edgar/KO.json' in u: return r.fulfill(body=KOE, content_type='application/json')

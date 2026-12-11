@@ -1,3 +1,4 @@
+from urllib.parse import urlsplit   # route handlers match the host exactly, not as a substring
 import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)) + '/..'); from paths import *  # repo-relative paths (tests/paths.py)
 import mimetypes, os
 from playwright.sync_api import sync_playwright
@@ -9,7 +10,7 @@ def route(r):
         if os.path.isfile(p): return r.fulfill(path=p,content_type=mimetypes.guess_type(p)[0] or 'text/plain')
         return r.fulfill(status=404,body='')
     if 'gridstack-all.js' in u: return r.fulfill(body=FAKE,content_type='application/javascript')
-    if 'raw.githubusercontent.com' in u and 'symbols.json' in u: return r.fulfill(body=SYMS,content_type='application/json')
+    if urlsplit(u).hostname == 'raw.githubusercontent.com' and 'symbols.json' in u: return r.fulfill(body=SYMS,content_type='application/json')
     return r.abort()
 res=[]
 with sync_playwright() as p:

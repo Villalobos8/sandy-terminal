@@ -1,3 +1,4 @@
+from urllib.parse import urlsplit   # route handlers match the host exactly, not as a substring
 import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from paths import *  # repo-relative paths (tests/paths.py)
 # Headless UI test: panels/pos.html (GEX, FLOW, SI, HDS) with a mocked relay and data-pos files, plus the terminal wiring.
 import mimetypes, os, json, math, datetime, re, random
@@ -48,10 +49,10 @@ def route(r):
         if os.path.isfile(path): return r.fulfill(path=path,content_type=mimetypes.guess_type(path)[0] or 'text/plain')
         return r.fulfill(status=404,body='')
     if 'gridstack-all.js' in u: return r.fulfill(body=FAKE,content_type='application/javascript')
-    if 'raw.githubusercontent.com' in u and '/data-pos/short.json' in u: return r.fulfill(body=json.dumps(SHORT),content_type='application/json')
-    if 'raw.githubusercontent.com' in u and '/data-pos/own13f.json' in u: return r.fulfill(body=json.dumps(OWN),content_type='application/json')
-    if 'raw.githubusercontent.com' in u and 'symbols.json' in u: return r.fulfill(body=SYMS,content_type='application/json')
-    if 'raw.githubusercontent.com' in u and 'rates.json' in u: return r.fulfill(body=RATES,content_type='application/json')
+    if urlsplit(u).hostname == 'raw.githubusercontent.com' and '/data-pos/short.json' in u: return r.fulfill(body=json.dumps(SHORT),content_type='application/json')
+    if urlsplit(u).hostname == 'raw.githubusercontent.com' and '/data-pos/own13f.json' in u: return r.fulfill(body=json.dumps(OWN),content_type='application/json')
+    if urlsplit(u).hostname == 'raw.githubusercontent.com' and 'symbols.json' in u: return r.fulfill(body=SYMS,content_type='application/json')
+    if urlsplit(u).hostname == 'raw.githubusercontent.com' and 'rates.json' in u: return r.fulfill(body=RATES,content_type='application/json')
     return r.abort()
 SO=1_000_000_000
 SHORT={"fetched_at":now.strftime("%Y-%m-%dT%H:%M:%SZ"),"meta":{"si_files":["2026-11-13"],"sv_days":[SESSION],"ftd_files":["202611a"]},"t":{

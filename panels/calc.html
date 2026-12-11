@@ -341,10 +341,14 @@ function secBox(withSec) {
 
 // ---------- Hover tooltip ----------
 const tip = $("tip");
+// Tooltips: data-tip is HTML for formatting only. Kept: these tags, with their class; any other tag shows as its text, and no attribute but
+// class survives, so a value that slipped into a tip unescaped cannot run script or load anything (DOMParser documents are inert).
+const TIP_TAGS = new Set(["b", "strong", "i", "em", "u", "small", "sup", "sub", "br", "span", "div", "p", "table", "thead", "tbody", "tr", "td", "th"]);
+const tipNodes = html => { const out = document.createDocumentFragment(), walk = (from, to) => from.childNodes.forEach(n => { if (n.nodeType === 3) to.append(n.data); else if (n.nodeType === 1) { const t = n.tagName.toLowerCase(); if (t === "script" || t === "style") return; if (TIP_TAGS.has(t)) { const e = document.createElement(t); if (n.getAttribute("class")) e.className = n.getAttribute("class"); walk(n, e); to.append(e); } else walk(n, to); } }); walk(new DOMParser().parseFromString(String(html), "text/html").body, out); return out; };
 document.addEventListener("mousemove", e => {
   const el = e.target.closest && e.target.closest("[data-tip]");
   if (!el || !el.dataset.tip) { tip.style.display = "none"; return; }
-  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.replaceChildren(tipNodes(el.dataset.tip)); tip.style.display = "block";
   const w = tip.offsetWidth, h = tip.offsetHeight;
   tip.style.left = Math.min(e.clientX + 12, innerWidth - w - 4) + "px";
   tip.style.top = (e.clientY + 14 + h > innerHeight ? e.clientY - h - 8 : e.clientY + 14) + "px";
@@ -1170,7 +1174,7 @@ async function filings(t) {
   const yrs = Y.slice(0, 4).map((_, i) => i);
   // Finnhub's copy of a filing sometimes lacks a statement: say so rather than leave unexplained dashes
   const gaps = yrs.filter(i => Y[i].r.nbs === 0).map(i => "FY" + Y[i].r.year);
-  const gapNote = gaps.length ? '<div class="warn">Finnhub\'s copy of the ' + gaps.join(", ") + " 10-K has no balance sheet, so ratios that need one show — for that year (the filing itself on SEC EDGAR is complete).</div>" : "";
+  const gapNote = gaps.length ? '<div class="warn">Finnhub\'s copy of the ' + esc(gaps.join(", ")) + " 10-K has no balance sheet, so ratios that need one show — for that year (the filing itself on SEC EDGAR is complete).</div>" : "";
   return { Y, avg, yrs, gapNote };
 }
 const div_ = (a, b) => ok(a) && ok(b) && b !== 0 ? a / b : null;

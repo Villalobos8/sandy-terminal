@@ -110,10 +110,14 @@ async function fh(path) {
 
 // ---------- Tooltip ----------
 const tip = $("tip");
+// Tooltips: data-tip is HTML for formatting only. Kept: these tags, with their class; any other tag shows as its text, and no attribute but
+// class survives, so a value that slipped into a tip unescaped cannot run script or load anything (DOMParser documents are inert).
+const TIP_TAGS = new Set(["b", "strong", "i", "em", "u", "small", "sup", "sub", "br", "span", "div", "p", "table", "thead", "tbody", "tr", "td", "th"]);
+const tipNodes = html => { const out = document.createDocumentFragment(), walk = (from, to) => from.childNodes.forEach(n => { if (n.nodeType === 3) to.append(n.data); else if (n.nodeType === 1) { const t = n.tagName.toLowerCase(); if (t === "script" || t === "style") return; if (TIP_TAGS.has(t)) { const e = document.createElement(t); if (n.getAttribute("class")) e.className = n.getAttribute("class"); walk(n, e); to.append(e); } else walk(n, to); } }); walk(new DOMParser().parseFromString(String(html), "text/html").body, out); return out; };
 document.addEventListener("mousemove", e => {
   const el = e.target.closest("[data-tip]");
   if (!el) { tip.style.display = "none"; return; }
-  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.replaceChildren(tipNodes(el.dataset.tip)); tip.style.display = "block";
   const w = tip.offsetWidth, h = tip.offsetHeight;
   tip.style.left = Math.min(e.clientX + 12, innerWidth - w - 4) + "px";
   tip.style.top = (e.clientY + 14 + h > innerHeight ? e.clientY - h - 8 : e.clientY + 14) + "px";
@@ -376,10 +380,10 @@ function fallback(why) {
   }
   // EV falls back to the Finnhub-based breakdown (step 3) for US listings the SEC files don't cover yet
   if (F === "EV" && S && usTicker(S)) return location.replace("company.html#f=EV&s=" + encodeURIComponent(S) + "&lb=" + encodeURIComponent(LB));
-  note(why);
+  note(esc(why));   // why is plain text: it carries the typed security
 }
 (async function () {
-  if (!RUN[F]) return note("Unknown function.");
+  if (!Object.hasOwn(RUN, F)) return note("Unknown function.");
   const t = S && usTicker(S);
   if (!t) return fallback("SEC filings cover US-listed companies. For a foreign company type its US listing or ADR, e.g. SAP US " + F + ".");
   setStatus("LOADING");

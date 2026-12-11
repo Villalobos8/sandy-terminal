@@ -105,10 +105,14 @@ const ago = ms => { const m = Math.round((Date.now() - ms) / 60000); return m < 
 const day = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" }) : "—";
 const daysBetween = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 864e5);
 const tip = $("tip");
+// Tooltips: data-tip is HTML for formatting only. Kept: these tags, with their class; any other tag shows as its text, and no attribute but
+// class survives, so a value that slipped into a tip unescaped cannot run script or load anything (DOMParser documents are inert).
+const TIP_TAGS = new Set(["b", "strong", "i", "em", "u", "small", "sup", "sub", "br", "span", "div", "p", "table", "thead", "tbody", "tr", "td", "th"]);
+const tipNodes = html => { const out = document.createDocumentFragment(), walk = (from, to) => from.childNodes.forEach(n => { if (n.nodeType === 3) to.append(n.data); else if (n.nodeType === 1) { const t = n.tagName.toLowerCase(); if (t === "script" || t === "style") return; if (TIP_TAGS.has(t)) { const e = document.createElement(t); if (n.getAttribute("class")) e.className = n.getAttribute("class"); walk(n, e); to.append(e); } else walk(n, to); } }); walk(new DOMParser().parseFromString(String(html), "text/html").body, out); return out; };
 document.addEventListener("mousemove", e => {
   const el = e.target.closest("[data-tip]");
   if (!el) { tip.style.display = "none"; return; }
-  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.replaceChildren(tipNodes(el.dataset.tip)); tip.style.display = "block";
   tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
   tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
 });
@@ -399,6 +403,7 @@ function drawSI() {
   // ranking: stocks with a trustworthy share count, and under 100% short (ETFs can exceed it through creations, which is not crowding)
   const rows = Object.entries(all).map(([t, v]) => { const s = siStats(v); return s ? { t, ...s } : null; }).filter(r => r && ok(r.pct) && r.pct < 1);
   const keys = { pct: r => r.pct, dtc: r => r.dtc || 0, chg: r => r.chg || 0, ftd: r => r.fmax && r.so ? r.fmax[1] / r.so : 0 };
+  if (!Object.hasOwn(keys, SIX.sort)) SIX.sort = "pct";   // the saved column may be stale or not a column
   rows.sort((a, b) => keys[SIX.sort](b) - keys[SIX.sort](a));
   const th = (k, lab, t) => '<th class="s' + (SIX.sort === k ? " on" : "") + '" data-sort="' + k + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + ">" + lab + "</th>";
   h += '<div class="grp">COVERED UNIVERSE · ' + rows.length + " STOCKS · click a column to rank, a row to open it</div><table><tr><th class=\"l\">TICKER</th>" + th("pct", "SI % SHARES OUT") + th("dtc", "DAYS TO COVER") + th("chg", "CHANGE") +
@@ -487,6 +492,7 @@ function drawOWN() {
   }
   const rows = Object.entries(all).filter(([, v]) => !v.suspect).map(([t, v]) => ({ t, ...ownStats(v) })).filter(r => ok(r.dh) && r.same[1] >= 50);
   const keys = { dh: r => r.dh, ds: r => r.ds, ndh: r => -r.dh, nds: r => -r.ds, held: r => r.held || 0 };
+  if (!Object.hasOwn(keys, OW.sort)) OW.sort = "dh";
   rows.sort((a, b) => keys[OW.sort](b) - keys[OW.sort](a));
   const th = (k, lab) => '<th class="s' + (OW.sort === k ? " on" : "") + '" data-sort="' + k + '">' + lab + "</th>";
   h += '<div class="grp">COVERED UNIVERSE · crowding in and out · same managers ' + qLab(m.prev) + " → " + qLab(m.period) + " · at least 50 holders</div>" +
