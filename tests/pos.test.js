@@ -1,7 +1,8 @@
 const REPO = require('path').join(__dirname, '..').replace(/\\/g, '/'), DATA = REPO + '/tests/.data';  // repo-relative paths
 // Unit test: assets/sandypos.js (gamma, GEX, flip, walls, flow session filter, IV interpolation)
 global.window = global; global.SANDY_RELAY = "https://x/";
-const store = {}; global.sessionStorage = global.localStorage = { getItem: k => store[k] || null, setItem: (k, v) => store[k] = v };
+// Storage stub that keeps nothing: the test needs no cache, and a stub holding values makes CodeQL link every panel's storage through it
+global.sessionStorage = global.localStorage = { getItem: () => null, setItem: () => {} };
 const M = require(REPO + "/assets/sandymkt.js"); global.SandyMkt = M;
 const P = require(REPO + "/assets/sandypos.js");
 let fail = 0; const ck = (n, c, i) => { console.log((c ? "PASS " : "FAIL ") + n, c ? "" : JSON.stringify(i)); if (!c) fail++; };

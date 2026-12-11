@@ -34,22 +34,22 @@
 <div class="lbl"><i></i>TOP NEWS</div>
 <div class="view"><div class="track" id="track"><span class="msg">LOADING HEADLINES…</span></div></div>
 
+<script src="../assets/relay.js"></script>
 <script>
-// Same outlets and converters as news-wire.html: the four TOP feeds plus one per region.
+// Same outlets as news-wire.html, read the same way (through Sandy's relay): the four TOP feeds plus one per region.
 const FEEDS = [
-  { src: "BLOOMBERG",  url: "https://feeds.bloomberg.com/markets/news.rss" },
-  { src: "FT",         url: "https://www.ft.com/rss/home" },
-  { src: "CNBC",       url: "https://www.cnbc.com/id/100003114/device/rss/rss.html" },
-  { src: "BBC",        url: "https://feeds.bbci.co.uk/news/world/rss.xml" },
-  { src: "EURONEWS",   url: "https://www.euronews.com/rss" },
-  { src: "BBG LÍNEA",  url: "https://www.bloomberglinea.com/arc/outboundfeeds/rss/?outputType=xml" },
-  { src: "CNA",        url: "https://www.channelnewsasia.com/rssfeeds/8395986" },
-  { src: "AL JAZEERA", url: "https://www.aljazeera.com/xml/rss/all.xml" }
+  { src: "BLOOMBERG",  id: "bloomberg", url: "https://feeds.bloomberg.com/markets/news.rss" },
+  { src: "FT",         id: "ft", url: "https://www.ft.com/rss/home" },
+  { src: "CNBC",       id: "cnbc", url: "https://www.cnbc.com/id/100003114/device/rss/rss.html" },
+  { src: "BBC",        id: "bbc", url: "https://feeds.bbci.co.uk/news/world/rss.xml" },
+  { src: "EURONEWS",   id: "euronews", url: "https://www.euronews.com/rss" },
+  { src: "BBG LÍNEA",  id: "bbglinea", url: "https://www.bloomberglinea.com/arc/outboundfeeds/rss/?outputType=xml" },
+  { src: "CNA",        id: "cna", url: "https://www.channelnewsasia.com/rssfeeds/8395986" },
+  { src: "AL JAZEERA", id: "aljazeera", url: "https://www.aljazeera.com/xml/rss/all.xml" }
 ];
-const PROXIES = [
-  u => ({ url: "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent(u), type: "json" }),
-  u => ({ url: "https://api.allorigins.win/raw?url=" + encodeURIComponent(u), type: "xml" })
-];
+// RSS can't be read straight from a browser page (no CORS), so Sandy's relay fetches each outlet's feed for the page:
+// only the fixed list in relay/sandy-relay.js (RSS), by its id. No third-party converter sees what is read.
+const feedUrl = f => SANDY_RELAY + "rss/" + f.id;
 const BREAKING_MIN = 30;   // headlines younger than this get the BREAKING tag
 const MAX_AGE_H = 24;      // older headlines are left out
 const PER_SOURCE = 6;      // newest N per outlet, so one busy feed can't fill the bar
@@ -67,29 +67,18 @@ function parseXml(text) {
 }
 
 async function fetchFeed(feed) {
-  for (const p of PROXIES) {
-    try {
-      const { url, type } = p(feed.url);
-      const r = await fetch(url, { cache: "no-store" });
-      if (!r.ok) continue;
-      let raw;
-      if (type === "json") {
-        const j = await r.json();
-        if (j.status !== "ok" || !j.items || !j.items.length) continue;
-        raw = j.items.map(i => ({ title: i.title, link: i.link, date: i.pubDate }));
-      } else {
-        raw = parseXml(await r.text());
-        if (!raw.length) continue;
-      }
-      return raw.map(i => {
-        const s = String(i.date || "");
-        const d = s ? new Date(s.replace(" ", "T") + (s.match(/Z|[+-]\d\d:?\d\d|GMT|UTC/) ? "" : "Z")) : null;
-        return { src: feed.src, title: (i.title || "").trim(), link: i.link, time: d };
-      }).filter(i => i.title && i.time && !isNaN(i.time))   // the bar needs a time, so undated items are skipped
-        .sort((a, b) => b.time - a.time).slice(0, PER_SOURCE);
-    } catch (e) { /* try next converter */ }
-  }
-  return null;
+  try {
+    const r = await fetch(feedUrl(feed), { cache: "no-store" });
+    if (!r.ok) return null;
+    const raw = parseXml(await r.text());
+    if (!raw.length) return null;
+    return raw.map(i => {
+      const s = String(i.date || "");
+      const d = s ? new Date(s.replace(" ", "T") + (s.match(/Z|[+-]\d\d:?\d\d|GMT|UTC/) ? "" : "Z")) : null;
+      return { src: feed.src, title: (i.title || "").trim(), link: i.link, time: d };
+    }).filter(i => i.title && i.time && !isNaN(i.time))   // the bar needs a time, so undated items are skipped
+      .sort((a, b) => b.time - a.time).slice(0, PER_SOURCE);
+  } catch (e) { return null; }
 }
 
 let cache = {};

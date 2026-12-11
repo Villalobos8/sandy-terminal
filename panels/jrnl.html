@@ -59,6 +59,9 @@
   svg text { font-family:var(--font); }
   .ins { padding:4px 8px 4px 20px; margin:0; line-height:1.6; }
   .tag { color:var(--dim); font-size:var(--fs-ui); }
+  .pw { max-width:440px; padding:14px 10px; display:grid; gap:8px; }
+  .pw input { width:100%; }
+  .pw .err { color:var(--dn); min-height:1.2em; }
 </style>
 </head>
 <body>
@@ -68,6 +71,8 @@
   <span id="status"></span>
   <button id="exp" data-tip="Download every trade as a JSON file (keep it: the journal lives only in this browser). CSV of closed trades too.">EXPORT</button>
   <button id="imp" data-tip="Load trades from a JSON export. Trades already here (same id) are kept; new ones are added.">IMPORT</button>
+  <button id="pwb" data-tip="Protect the journal with a password: it is then stored encrypted in this browser (AES-256-GCM), and exports are encrypted too.">PASSWORD</button>
+  <button id="lockb" data-tip="Lock the journal now in every Sandy panel. The password opens it again." hidden>LOCK</button>
   <input type="file" id="impf" accept=".json,application/json" hidden>
 </header>
 <div id="view"></div>
@@ -122,7 +127,7 @@ const MISTAKES = ["CHASED ENTRY", "NO STOP", "MOVED STOP", "EARLY EXIT", "LATE E
 let TAB = (() => { try { return localStorage.getItem("mt-jrnl-tab") || "OPEN"; } catch (e) { return "OPEN"; } })();
 let EDIT = null, CLOSE = null, OPENROW = null;
 const st = () => J.load();
-const put = s => { if (!J.save(s)) { $("status").textContent = "NOT SAVED: BROWSER STORAGE IS OFF"; return false; } return true; };
+const put = s => { if (!J.save(s)) { $("status").textContent = J.locked() ? "NOT SAVED: JOURNAL LOCKED" : "NOT SAVED: BROWSER STORAGE IS OFF"; return false; } return true; };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const label = tr => tr.inst === "O" ? tr.t + " " + num(tr.opt.k, tr.opt.k % 1 ? 2 : 0) + (tr.opt.cp === "C" ? "C " : "P ") + tr.opt.exp.slice(2) : tr.t;
 const occ = tr => tr.t.replace(/\./g, "") + tr.opt.exp.slice(2).replace(/-/g, "") + tr.opt.cp + String(Math.round(tr.opt.k * 1000)).padStart(8, "0");
@@ -194,6 +199,10 @@ function live(tr) {
 // ---------- Views ----------
 function draw() {
   try { localStorage.setItem("mt-jrnl-tab", TAB); } catch (e) {}
+  $("lockb").hidden = !J.isProtected() || J.locked();
+  $("pwb").textContent = J.isProtected() ? "PASSWORD ✓" : "PASSWORD";
+  if (J.locked()) return unlockView();
+  if (PWV) return pwView();
   document.querySelectorAll("header button[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === TAB));
   const s = st(), open = s.trades.filter(t => !t.exit), closed = s.trades.filter(t => t.exit);
   document.querySelector('[data-tab="OPEN"]').textContent = "OPEN " + open.length;
@@ -313,7 +322,7 @@ function insights(S) {
 }
 function reviewView(s) {
   const S = J.stats(s.trades), a = S.all;
-  let h = '<div class="form" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr))"><label>ACCOUNT SIZE $ <small>for risk as % of account</small><input id="acct" inputmode="decimal" value="' + (ok(s.acct) ? s.acct : "") + '"></label></div>';
+  let h = '<div class="form" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr))"><label>ACCOUNT SIZE $ <small>for risk as % of account</small><input id="acct" inputmode="decimal" value="' + (ok(s.acct) ? Number(s.acct) : "") + '"></label></div>';
   if (!S.closed.length) { $("view").innerHTML = h + '<div class="note">REVIEW needs closed trades. Close a trade to see hit rate, expectancy and what your mistakes cost.</div>'; bindAcct(); return; }
   const ci = a.ci, eci = a.expCI;
   h += '<div class="tiles">' +
@@ -492,7 +501,7 @@ function closeView(tr) {
 // ---------- Actions ----------
 let DELARM = null;
 document.addEventListener("click", e => {
-  const b = e.target.closest("button[data-tab]"); if (b) { TAB = b.dataset.tab; EDIT = null; CLOSE = null; draw(); if (TAB === "OPEN") refresh(); return; }
+  const b = e.target.closest("button[data-tab]"); if (b) { TAB = b.dataset.tab; EDIT = null; CLOSE = null; PWV = false; draw(); if (TAB === "OPEN") refresh(); return; }
   const r = e.target.closest("[data-run]"); if (r) { runInTerminal(r.dataset.run + " US EQUITY"); return; }
   const c = e.target.closest("[data-close]"); if (c) { CLOSE = c.dataset.close; draw(); return; }
   const ed = e.target.closest("[data-edit]"); if (ed) { EDIT = ed.dataset.edit; TAB = "NEW"; draw(); return; }
@@ -518,14 +527,75 @@ function arm(id) {
   $("status").textContent = n ? n + " ALERT" + (n > 1 ? "S" : "") + " ARMED IN ALRT (" + tr.t + ")" : "ALREADY IN ALRT";
   if (n) runInTerminal("ALRT");
 }
+// ---------- Password (assets/sandyjournal.js: AES-256-GCM, key from PBKDF2-SHA256 with 600,000 iterations, never stored) ----------
+let PWV = false;
+// pwForm: a small form in the view. Fields are password inputs; the page writes no typed text into HTML.
+function pwForm(title, lines, fields, button, extra) {
+  const v = $("view"); v.replaceChildren();
+  const box = document.createElement("form"); box.className = "pw"; box.autocomplete = "off";
+  const h = document.createElement("div"); h.className = "grp"; h.textContent = title; box.append(h);
+  lines.forEach(t => { const p = document.createElement("div"); p.className = "note"; p.textContent = t; box.append(p); });
+  const ins = fields.map(([lab, ac]) => { const l = document.createElement("label"); l.textContent = lab; const i = document.createElement("input"); i.type = "password"; i.autocomplete = ac; i.spellcheck = false; l.append(i); box.append(l); return i; });
+  const err = document.createElement("div"); err.className = "err"; box.append(err);
+  const row = document.createElement("div"); row.className = "actions";
+  const go = document.createElement("button"); go.type = "submit"; go.textContent = button; row.append(go);
+  (extra || []).forEach(([t, fn]) => { const b = document.createElement("button"); b.type = "button"; b.textContent = t; b.onclick = () => fn(err, b); row.append(b); });
+  box.append(row); v.append(box); if (ins[0]) ins[0].focus();
+  return { box, ins, err, go };
+}
+function unlockView() {
+  const { box, ins, err, go } = pwForm("JOURNAL LOCKED", ["The journal is stored encrypted in this browser. Type its password to open it; it stays open in this tab until LOCK or until the tab closes."],
+    [["PASSWORD", "current-password"]], "UNLOCK");
+  box.onsubmit = async e => {
+    e.preventDefault(); go.disabled = true; err.textContent = ""; $("status").textContent = "UNLOCKING…";
+    const okPw = await J.unlock(ins[0].value).catch(() => false);
+    ins[0].value = ""; go.disabled = false; $("status").textContent = okPw ? "UNLOCKED" : "";
+    if (okPw) { draw(); refresh(); } else { err.textContent = "Wrong password."; ins[0].focus(); }
+  };
+}
+function pwView() {
+  const on = J.isProtected(), close = () => { PWV = false; draw(); };
+  const lines = on ? ["Change the password, or remove it to store the journal unencrypted again."]
+    : ["The journal will be stored only encrypted in this browser (AES-256-GCM, key from your password with PBKDF2-SHA256, 600,000 rounds), and EXPORT will write encrypted files that open with the same password.",
+       "Use at least " + J.MINPW + " characters; a phrase of four or more unrelated words is strong and easy to remember.",
+       "There is no reset: a forgotten password means the journal cannot be read. Export a copy first and keep the password in a password manager."];
+  let armed = false;
+  const extra = [["CANCEL", close]];
+  if (on) extra.unshift(["REMOVE PASSWORD", async (err, b) => {
+    if (!armed) { armed = true; b.textContent = "CONFIRM: STORE UNENCRYPTED"; return; }
+    try { await J.removePassword(); await J.open(); $("status").textContent = "PASSWORD REMOVED"; close(); } catch (e) { err.textContent = e.message; }
+  }]);
+  const { box, ins, err, go } = pwForm(on ? "CHANGE PASSWORD" : "SET A PASSWORD", lines, [["NEW PASSWORD", "new-password"], ["TYPE IT AGAIN", "new-password"]], on ? "CHANGE PASSWORD" : "SET PASSWORD", extra);
+  box.onsubmit = async e => {
+    e.preventDefault(); err.textContent = "";
+    if (ins[0].value !== ins[1].value) { err.textContent = "The two passwords differ."; return; }
+    go.disabled = true; $("status").textContent = "ENCRYPTING…";
+    try { await J.setPassword(ins[0].value); ins.forEach(i => i.value = ""); $("status").textContent = on ? "PASSWORD CHANGED" : "JOURNAL ENCRYPTED"; close(); }
+    catch (x) { err.textContent = x.message.charAt(0).toUpperCase() + x.message.slice(1) + "."; $("status").textContent = ""; go.disabled = false; }
+  };
+}
+// askPw: one password for an encrypted import file. Resolves to the text typed, or null when cancelled.
+const askPw = () => new Promise(done => {
+  const { box, ins } = pwForm("IMPORT: THIS FILE IS PASSWORD PROTECTED", ["Type the password the journal had when this file was exported."], [["PASSWORD", "off"]], "OPEN FILE",
+    [["CANCEL", () => { done(null); draw(); }]]);
+  box.onsubmit = e => { e.preventDefault(); const v = ins[0].value; ins[0].value = ""; done(v); };
+});
+$("pwb").onclick = () => { if (J.locked()) return draw(); PWV = true; draw(); };
+$("lockb").onclick = () => { PWV = false; J.lock(); $("status").textContent = "LOCKED"; draw(); };
+addEventListener("sandy-journal", () => { if (J.locked() || (TAB !== "NEW" && !CLOSE && !PWV)) draw(); });
+
 // Export: JSON (everything) and CSV (closed trades). Import merges by id.
 function download(name, text, type) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-$("exp").onclick = () => {
+$("exp").onclick = async () => {
+  if (J.locked()) { $("status").textContent = "UNLOCK THE JOURNAL FIRST"; return; }
   const s = st(); if (!s.trades.length) { $("status").textContent = "NOTHING TO EXPORT"; return; }
   s.exportedAt = new Date().toISOString(); put(s);
-  download("sandy-journal-" + today() + ".json", JSON.stringify(s, null, 1), "application/json");
+  const enc = J.isProtected();
+  let text; try { text = await J.exportText(s); } catch (e) { $("status").textContent = "EXPORT FAILED: " + e.message.toUpperCase(); return; }
+  download("sandy-journal-" + today() + (enc ? "-encrypted" : "") + ".json", text, "application/json");
+  if (enc) { $("status").textContent = "EXPORTED " + s.trades.length + " TRADES, ENCRYPTED (NO CSV WHILE A PASSWORD IS SET)"; draw(); return; }
   const cols = ["id", "ticker", "side", "instrument", "option", "qty", "entry_date", "entry", "stop", "target", "setup", "conviction", "regime_at_entry", "ivr_at_entry", "exit_date", "exit", "reason", "followed_plan", "mistakes", "pnl_usd", "r", "mfe_r", "mae_r", "thesis", "lesson"];
   const q = v => v == null ? "" : /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
   const rows = s.trades.filter(t => t.exit).map(t => [t.id, t.t, t.side === "S" ? "SHORT" : "LONG", t.inst === "O" ? "OPTION" : "STOCK", t.opt ? t.opt.exp + " " + t.opt.k + t.opt.cp : "", t.qty, t.date, t.entry, t.stop, t.target, t.setup, t.conv,
@@ -537,8 +607,12 @@ $("exp").onclick = () => {
 $("imp").onclick = () => $("impf").click();
 $("impf").onchange = async () => {
   const f = $("impf").files[0]; if (!f) return;
+  if (J.locked()) { $("status").textContent = "UNLOCK THE JOURNAL FIRST"; $("impf").value = ""; return; }
   try {
-    const d = JSON.parse(await f.text()); if (!d || !Array.isArray(d.trades)) throw new Error("not a Sandy journal export");
+    const text = await f.text();
+    let d;
+    try { d = await J.importText(text); }
+    catch (e) { if (!e.needPassword) throw e; const pw = await askPw(); if (pw == null) { $("status").textContent = "IMPORT CANCELLED"; $("impf").value = ""; return; } d = await J.importText(text, pw); }
     const s = st(), have = new Set(s.trades.map(t => t.id)); let n = 0, bad = 0;
     // A file may come from anywhere: ids are what this page makes (letters and digits), conviction 1 to 5, the rest as validate() checks.
     const sound = t => typeof t.id === "string" && /^[a-z0-9]{1,24}$/i.test(t.id) && (t.conv == null || t.conv === "" || /^[1-5]$/.test(String(t.conv))) && !J.validate(t).length;
@@ -555,7 +629,7 @@ function src() {
 }
 let REG = null, BUSY = false;
 async function refresh() {
-  if (BUSY || document.hidden) return; BUSY = true;
+  if (BUSY || document.hidden || J.locked()) return; BUSY = true;
   const open = st().trades.filter(t => !t.exit);
   try {
     if (open.length) { $("status").textContent = "UPDATING…"; await market(open); }
@@ -565,10 +639,9 @@ async function refresh() {
   BUSY = false;
   if ((TAB === "OPEN") && !CLOSE) draw();
 }
-addEventListener("storage", e => { if (e.key === J.KEY && TAB !== "NEW" && !CLOSE) draw(); });
 const H0 = new URLSearchParams(location.hash.slice(1));
 if (H0.get("tab")) TAB = H0.get("tab").toUpperCase();
-draw(); refresh();
+J.open().then(() => { draw(); refresh(); });
 setInterval(refresh, 60e3);
 </script>
 </body>

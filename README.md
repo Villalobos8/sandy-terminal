@@ -141,6 +141,6 @@ The `data` branch holds the generated JSON (PizzINT, Polymarket, symbols, FRED r
 - Filings and fundamentals: [SEC EDGAR](https://www.sec.gov/edgar). Rates and macro: [FRED](https://fred.stlouisfed.org), IMF. Fed texts: [federalreserve.gov](https://www.federalreserve.gov).
 - Everything else (FINRA, Wikimedia, GDELT, Bluesky, House and Senate disclosures, TSA…) and the terms each is used under: [Data sources and policy](docs/DATA-SOURCES.md).
 - Globe: [world-monitor.com](https://world-monitor.com/), [Windy](https://www.windy.com/), [earth.nullschool.net](https://earth.nullschool.net/).
-- News: each outlet's public RSS feed, via rss2json / allorigins.
+- News: each outlet's public RSS feed, fetched by Sandy's relay from a fixed list (no third-party converter).
 
 For personal and research use. Nothing here is investment advice.

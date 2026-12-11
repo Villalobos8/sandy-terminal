@@ -184,7 +184,8 @@ async function ANR(t) {
     '<div class="tile"><i>BUY · HOLD · SELL</i><b>' + pct(buys / n * 100, 0) + " · " + pct(L.hold / n * 100, 0) + " · " + pct(sells / n * 100, 0) + "</b></div></div>";
   h += '<div class="legend">' + K.map(([, l, , c]) => '<span style="--c:' + c + '">' + l + "</span>").join("") + "</div>";
   h += '<table><tr><th class="l">MONTH</th>' + K.map(([, l]) => "<th>" + l.replace("STRONG ", "S. ") + "</th>").join("") + '<th class="l">MIX</th><th>MEAN</th></tr>';
-  d.forEach(r => {
+  d.forEach(raw => {
+    const r = { period: String(raw.period || "") }; K.forEach(([k]) => r[k] = +raw[k] || 0);   // counts as numbers only
     const T = tot(r) || 1;
     h += '<tr><td class="l">' + esc(r.period.slice(0, 7)) + "</td>" + K.map(([k]) => "<td>" + (r[k] || 0) + "</td>").join("") +
       '<td class="l"><div class="bar">' + K.filter(([k]) => r[k]).map(([k, l, cl]) =>

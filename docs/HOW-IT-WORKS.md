@@ -15,7 +15,7 @@ flowchart LR
   site --> browser["Browser / Notion embed"]
   data -->|raw.githubusercontent.com| browser
   TV["TradingView widgets"] --> browser
-  RSS["RSS via rss2json / allorigins"] --> browser
+  RSS["RSS via Sandy's relay (fixed feed list)"] --> browser
   Other["Finnhub and Alpaca (via Sandy's relay) · YouTube · globes"] --> browser
 ```
 
@@ -60,7 +60,7 @@ Each panel is a standalone page you can also open on its own. They share `assets
 
 | Panel | Data | Refresh |
 |---|---|---|
-| `news-wire.html` | 21 outlets' RSS via rss2json, falling back to allorigins | 10 min |
+| `news-wire.html` | 21 outlets' RSS through Sandy's relay (`/rss/<id>`, fixed list in relay/sandy-relay.js) | 10 min |
 | `news-ticker.html` | 8 of those feeds; items under 30 min get BREAKING | 10 min |
 | `breaking.html` | `data/breaking.json` | 5 min |
 | `hours.html` | Clock only (session times in the file) | 20 s |
@@ -176,6 +176,7 @@ Everything personal stays in the browser (per site address, per browser; Notion 
 | `mt-crp-sort`, `mt-crp-reg`, `mt-memb-ix`, `mt-memb-sort`, `mt-ecst-tab`, `mt-ecst-ind`, `mt-ecst-sort` | CRP, MEMB and ECST choices |
 | `tv-bbg-video` | Current Bloomberg TV video ID |
 | `mt-journal-v1` | JRNL trades `{ v, acct, trades: [...], exportedAt }` (shape in `assets/sandyjournal.js`). Browser only: JRNL › EXPORT writes a JSON (and a CSV of closed trades) to keep |
+| `mt-journal-enc-v1` | JRNL trades when a password is set (JRNL › PASSWORD): only this encrypted copy is kept, `{ v, kdf: "PBKDF2-SHA256", iter: 600000, salt, iv, ct }`, AES-256-GCM. The key is derived from the password and never stored; open Sandy panels share it in memory (BroadcastChannel) until LOCK or the tab closes. Exports are encrypted with the same password. No reset: a forgotten password loses the journal. |
 | `mt-jrnl-tab` | JRNL's last tab |
 | `mt-brief-v1` | BRIEF snapshots per day (regime read and signal scores, last FRED observation dates), last ten days: the base for "since the last briefing" |
 | `mt-ask-hist` | ASK's last twelve questions |
@@ -188,5 +189,5 @@ Bump `KEY` in `terminal.html` (e.g. `mt-layout-v5`) whenever default layouts cha
 - **Can't be embedded** (the sites forbid it): PizzINT Polyglobe, worldmonitor.app, Bloomberg TV's channel-wide live link, Sky News, the submarine cable map, Liveuamap, GDACS. They open in a new tab instead.
 - **Polymarket** is blocked in France: the data still arrives (fetched from the US), but polymarket.com links may not open there.
 - **Notion** caps embed height at about 1100 px and caches a failed embed per page; use a fresh URL if a block shows "Click to view content".
-- **RSS**: CNN's feed is frozen, Reuters has none, Google News gets rate-limited through rss2json.
+- **RSS**: CNN's feed is frozen, Reuters has none, Google News rate-limits shared fetchers.
 - **Market hours** ignore public holidays.

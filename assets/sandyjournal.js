@@ -1,6 +1,8 @@
 // Sandy journal: the trade journal's storage and arithmetic (JRNL, BRIEF), kept apart from the page so it can be tested.
 //
-//   SandyJournal.load() / save(state)   localStorage "mt-journal-v1": { v: 1, acct, trades: [Trade…], exportedAt }
+//   SandyJournal.load() / save(state)   localStorage "mt-journal-v1": { v: 1, acct, trades: [Trade…], exportedAt }; with a password,
+//                                       "mt-journal-enc-v1" (encrypted). Pages call await open() first; unlock(pw), lock(), setPassword(pw),
+//                                       removePassword(), exportText(s), importText(text, pw) (see "Password protection" below)
 //   SandyJournal.risk(tr)               planned risk in $ (stock: qty × |entry − stop|; option: the max loss typed, or premium paid)
 //   SandyJournal.pnl(tr, px)            P&L in $ at price px (stock price, or option premium for options)
 //   SandyJournal.rOf(tr, px)            R multiple: P&L ÷ planned risk
@@ -13,10 +15,127 @@
 //   exit: { date, px, why, plan: true|false, mistakes: [..], lesson } | null, created, edited }
 // For options the levels (stop, target) are on the underlying; entry and exit are premiums per share.
 (function (root) {
-  const KEY = "mt-journal-v1";
+  const KEY = "mt-journal-v1", EKEY = "mt-journal-enc-v1";
   const ok = n => n != null && !isNaN(n) && isFinite(n);
-  const load = () => { try { const s = JSON.parse(root.localStorage.getItem(KEY)); if (s && Array.isArray(s.trades)) return s; } catch (e) {} return { v: 1, acct: null, trades: [] }; };
-  const save = s => { try { root.localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (e) { return false; } };
+  const blank = () => ({ v: 1, acct: null, trades: [] });
+  const sound = s => s && typeof s === "object" && Array.isArray(s.trades);
+  const copy = s => JSON.parse(JSON.stringify(s));
+  const ls = { get: k => { try { return root.localStorage.getItem(k); } catch (e) { return null; } },
+               set: (k, v) => { try { root.localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+               del: k => { try { root.localStorage.removeItem(k); } catch (e) {} } };
+
+  // ---------- Password protection (encryption at rest) ----------
+  // With a password set, the journal is stored only encrypted, under "mt-journal-enc-v1":
+  //   { v: 1, kdf: "PBKDF2-SHA256", iter, salt, iv, ct }   (base64; ct = AES-256-GCM of the journal's JSON, fresh 12-byte iv each save)
+  // Key: PBKDF2 with SHA-256, 600,000 iterations, 16-byte random salt (OWASP Password Storage Cheat Sheet; NIST SP 800-132),
+  // derived in the browser (WebCrypto) and never stored: it lives in the memory of the open Sandy pages until LOCK or the tab closes.
+  // Other Sandy panels in the same browser get it from a page that has it (BroadcastChannel, same origin only).
+  // No password, no journal: a forgotten password cannot be recovered.
+  const ITER = 600000, MINPW = 10, te = new TextEncoder(), td = new TextDecoder();
+  const subtle = () => { const c = root.crypto && root.crypto.subtle; if (!c) throw new Error("encryption needs a secure page (https or localhost)"); return c; };
+  const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const unb64 = s => Uint8Array.from(atob(String(s)), c => c.charCodeAt(0));
+  const rand = n => root.crypto.getRandomValues(new Uint8Array(n));
+  const envelope = text => { try { const e = JSON.parse(text); return e && e.kdf === "PBKDF2-SHA256" && e.salt && e.iv && e.ct && ok(e.iter) ? e : null; } catch (x) { return null; } };
+  let key = null, salt = null, mem = null, writing = Promise.resolve(), bc = null;
+  const isProtected = () => !!ls.get(EKEY);
+  const locked = () => isProtected() && !key;
+  async function derive(pw, s, iter) {
+    const base = await subtle().importKey("raw", te.encode(pw), "PBKDF2", false, ["deriveKey"]);
+    return subtle().deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: s, iterations: iter }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  }
+  async function seal(s, k, sl) {
+    const iv = rand(12), ct = new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv }, k, te.encode(JSON.stringify(s))));
+    return JSON.stringify({ v: 1, kdf: "PBKDF2-SHA256", iter: ITER, salt: b64(sl), iv: b64(iv), ct: b64(ct) });
+  }
+  async function unseal(e, k) {   // throws on a wrong key (the GCM tag does not verify)
+    const s = JSON.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: unb64(e.iv) }, k, unb64(e.ct))));
+    if (!sound(s)) throw new Error("not a Sandy journal");
+    return s;
+  }
+  const changed = () => { try { root.dispatchEvent && root.dispatchEvent(new Event("sandy-journal")); } catch (e) {} };
+  function channel() {
+    if (bc || typeof BroadcastChannel === "undefined" || !root.document) return bc;
+    bc = new BroadcastChannel("sandy-journal");
+    bc.onmessage = async ({ data: m }) => {
+      if (!m) return;
+      if (m.want && key) bc.postMessage({ key, salt: b64(salt) });
+      else if (m.lock) drop();
+      else if (m.key && (!key || m.salt !== b64(salt))) await adopt(m.key, unb64(m.salt)).catch(() => {});
+    };
+    return bc;
+  }
+  async function adopt(k, sl) {   // a key from another Sandy page: keep it only if it opens what is stored here
+    const e = envelope(ls.get(EKEY)); if (!e || e.salt !== b64(sl)) return false;
+    mem = await unseal(e, k); key = k; salt = sl; changed(); return true;
+  }
+  // open(): call once before load() on a page that reads the journal. True when it can be read (no password, or unlocked here or in another Sandy page).
+  async function open(wait = 400) {
+    if (!isProtected()) return true;
+    if (key) return true;
+    const c = channel(); if (!c) return false;
+    await new Promise(done => { const t = setTimeout(done, wait), h = async ({ data: m }) => { if (m && m.key) { try { if (await adopt(m.key, unb64(m.salt))) { clearTimeout(t); c.removeEventListener("message", h); done(); } } catch (x) {} } };
+      c.addEventListener("message", h); c.postMessage({ want: 1 }); });
+    return !!key;
+  }
+  async function unlock(pw) {
+    const e = envelope(ls.get(EKEY)); if (!e) return true;
+    const sl = unb64(e.salt), k = await derive(String(pw), sl, e.iter);
+    try { mem = await unseal(e, k); } catch (x) { return false; }
+    key = k; salt = sl; const c = channel(); if (c) c.postMessage({ key, salt: e.salt }); changed(); return true;
+  }
+  const drop = () => { key = salt = mem = null; changed(); };   // this page only
+  function lock() { drop(); const c = channel(); if (c) c.postMessage({ lock: 1 }); }   // every Sandy page
+  // setPassword(pw): turn protection on, or change the password (the journal must be readable: no password yet, or unlocked).
+  async function setPassword(pw) {
+    if (String(pw).length < MINPW) throw new Error("the password needs at least " + MINPW + " characters");
+    if (locked()) throw new Error("unlock the journal first");
+    const s = load(), sl = rand(16), k = await derive(String(pw), sl, ITER);
+    await writing;
+    if (!ls.set(EKEY, await seal(s, k, sl))) throw new Error("browser storage is off");
+    ls.del(KEY); key = k; salt = sl; mem = s;
+    const c = channel(); if (c) c.postMessage({ key, salt: b64(sl) }); changed();
+  }
+  // removePassword(): store the journal unencrypted again (must be unlocked).
+  async function removePassword() {
+    if (!isProtected()) return;
+    if (!key) throw new Error("unlock the journal first");
+    await writing;
+    if (!ls.set(KEY, JSON.stringify(mem))) throw new Error("browser storage is off");
+    ls.del(EKEY); lock();
+  }
+  // Export file: encrypted the same way when a password is set (opens with the same password), plain JSON otherwise.
+  async function exportText(s) {
+    if (!isProtected()) return JSON.stringify(s, null, 1);
+    if (!key) throw new Error("unlock the journal first");
+    return seal(s, key, salt);
+  }
+  // Import file → journal state. An encrypted file needs its password unless it was made with the current one.
+  async function importText(text, pw) {
+    const e = envelope(text);
+    if (!e) { const s = JSON.parse(text); if (!sound(s)) throw new Error("not a Sandy journal export"); return s; }
+    if (key && e.salt === b64(salt)) { try { return await unseal(e, key); } catch (x) {} }
+    if (pw == null) { const err = new Error("this file is password protected"); err.needPassword = true; throw err; }
+    try { return await unseal(e, await derive(String(pw), unb64(e.salt), e.iter)); } catch (x) { throw new Error("wrong password for this file"); }
+  }
+  if (root.addEventListener) root.addEventListener("storage", ev => {
+    if (ev.key === KEY) changed();
+    else if (ev.key === EKEY && key) { const e = envelope(ev.newValue); if (e && e.salt === b64(salt)) unseal(e, key).then(s => { mem = s; changed(); }).catch(drop); else drop(); }
+  });
+
+  // load(): the journal (a fresh copy each call). Locked → an empty journal marked { locked: true }.
+  const load = () => {
+    if (isProtected()) return mem ? copy(mem) : Object.assign(blank(), { locked: true });
+    try { const s = JSON.parse(ls.get(KEY)); if (sound(s)) return s; } catch (e) {} return blank();
+  };
+  // save(state): true when stored. Encrypted saves are written in order in the background.
+  const save = s => {
+    if (!isProtected()) return ls.set(KEY, JSON.stringify(s));
+    if (!key) return false;
+    mem = copy(s); const k = key, sl = salt, snap = mem;
+    writing = writing.then(async () => { if (key === k) ls.set(EKEY, await seal(snap, k, sl)); }).catch(() => {});
+    return true;
+  };
   const dir = tr => tr.side === "S" ? -1 : 1;
   const mult = tr => tr.inst === "O" ? (+tr.mult || 100) : 1;
 
@@ -135,7 +254,7 @@
     return p;
   }
 
-  const api = { KEY, load, save, risk, pnl, rOf, uR, track, wilson, tcrit, stats, summary, validate, days };
+  const api = { KEY, EKEY, MINPW, load, save, open, unlock, lock, locked, isProtected, setPassword, removePassword, exportText, importText, risk, pnl, rOf, uR, track, wilson, tcrit, stats, summary, validate, days };
   root.SandyJournal = api;
   if (typeof module !== "undefined") module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);
