@@ -19,6 +19,8 @@ flowchart LR
   Other["Finnhub and Alpaca (via Sandy's relay) · YouTube · globes"] --> browser
 ```
 
+Pages never write the data address themselves: `assets/sandybase.js` (loaded first on every page) gives it, and `assets/relay.js` gives the relay's. See the comments at the top of both files for which address is used where.
+
 ## 1. The terminal (`terminal.html`)
 
 One page holds the command line, screen selector and a [GridStack](https://gridstackjs.com/) grid. **Every panel is an `<iframe>`** pointing at a page in `panels/` or `widgets/`, so a broken panel never takes down the rest.
