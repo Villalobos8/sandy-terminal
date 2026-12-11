@@ -27,8 +27,7 @@ const pages = ["terminal.html", ...fs.readdirSync(path.join(REPO, "panels")).fil
 for (const p of pages) {
   const s = fs.readFileSync(path.join(REPO, p), "utf8");
   if (!/SandyBase|sandydata\.js|symsearch\.js/.test(s)) continue;
-  const first = (s.match(/<script[^>]*>/) || [""])[0];
-  check(p + " loads sandybase.js first", /src="(\.\.\/)?assets\/sandybase\.js"/.test(first));
+  const first = (s.match(/<script\b[^>]*>/i) || [""])[0];   // any case: <script>, <SCRIPT>  check(p + " loads sandybase.js first", /src="(\.\.\/)?assets\/sandybase\.js"/.test(first));
 }
 check("no page builds raw.githubusercontent URLs itself", pages.every(p => !/"https:\/\/raw\.githubusercontent\.com\//.test(fs.readFileSync(path.join(REPO, p), "utf8"))));
 process.exit(fails ? 1 : 0);
