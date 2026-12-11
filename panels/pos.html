@@ -403,9 +403,10 @@ function drawSI() {
   // Universe ranking
   // ranking: stocks with a trustworthy share count, and under 100% short (ETFs can exceed it through creations, which is not crowding)
   const rows = Object.entries(all).map(([t, v]) => { const s = siStats(v); return s ? { t, ...s } : null; }).filter(r => r && ok(r.pct) && r.pct < 1);
-  const keys = { pct: r => r.pct, dtc: r => r.dtc || 0, chg: r => r.chg || 0, ftd: r => r.fmax && r.so ? r.fmax[1] / r.so : 0 };
-  if (!Object.hasOwn(keys, SIX.sort)) SIX.sort = "pct";   // the saved column may be stale or not a column
-  rows.sort((a, b) => keys[SIX.sort](b) - keys[SIX.sort](a));
+  // ranking column: a fixed choice (the saved column may be stale or not a column)
+  const key = r => { switch (SIX.sort) { case "dtc": return r.dtc || 0; case "chg": return r.chg || 0; case "ftd": return r.fmax && r.so ? r.fmax[1] / r.so : 0; default: return r.pct; } };
+  if (!["pct", "dtc", "chg", "ftd"].includes(SIX.sort)) SIX.sort = "pct";
+  rows.sort((a, b) => key(b) - key(a));
   const th = (k, lab, t) => '<th class="s' + (SIX.sort === k ? " on" : "") + '" data-sort="' + k + '"' + (t ? ' data-tip="' + esc(t) + '"' : "") + ">" + lab + "</th>";
   h += '<div class="grp">COVERED UNIVERSE · ' + rows.length + " STOCKS · click a column to rank, a row to open it</div><table><tr><th class=\"l\">TICKER</th>" + th("pct", "SI % SHARES OUT") + th("dtc", "DAYS TO COVER") + th("chg", "CHANGE") +
     "<th>SHORT VOL 5D</th>" + th("ftd", "MAX FAILS % SO", "Largest fails-to-deliver in the window as % of shares outstanding") + '<th class="l">SETTLEMENT</th></tr>' +
@@ -492,9 +493,9 @@ function drawOWN() {
     if (x.sell.length) h += tbl("BIGGEST SELLERS", x.sell);
   }
   const rows = Object.entries(all).filter(([, v]) => !v.suspect).map(([t, v]) => ({ t, ...ownStats(v) })).filter(r => ok(r.dh) && r.same[1] >= 50);
-  const keys = { dh: r => r.dh, ds: r => r.ds, ndh: r => -r.dh, nds: r => -r.ds, held: r => r.held || 0 };
-  if (!Object.hasOwn(keys, OW.sort)) OW.sort = "dh";
-  rows.sort((a, b) => keys[OW.sort](b) - keys[OW.sort](a));
+  const key = r => { switch (OW.sort) { case "ds": return r.ds; case "ndh": return -r.dh; case "nds": return -r.ds; case "held": return r.held || 0; default: return r.dh; } };
+  if (!["dh", "ds", "ndh", "nds", "held"].includes(OW.sort)) OW.sort = "dh";
+  rows.sort((a, b) => key(b) - key(a));
   const th = (k, lab) => '<th class="s' + (OW.sort === k ? " on" : "") + '" data-sort="' + k + '">' + lab + "</th>";
   h += '<div class="grp">COVERED UNIVERSE · crowding in and out · same managers ' + qLab(m.prev) + " → " + qLab(m.period) + " · at least 50 holders</div>" +
     '<table><tr><th class="l">TICKER</th><th>HOLDERS</th>' + th("dh", "HOLDERS +") + th("ndh", "HOLDERS −") + th("ds", "SHARES +") + th("nds", "SHARES −") + "<th>NEW</th><th>CLOSED</th>" + th("held", "13F % OF STOCK") + "</tr>" +

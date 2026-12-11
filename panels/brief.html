@@ -169,6 +169,7 @@ function keep(S, d, snap) { S[d] = snap; Object.keys(S).sort().slice(0, -10).for
 let BUSY = false;
 async function build() {
   if (BUSY) return; BUSY = true;
+  await SandyJournal.open();   // a password-protected journal opens only if JRNL is unlocked in this browser tab
   $("status").textContent = "BUILDING…";
   const d0 = today(), clk = usClock(), from = addDays(d0, -130), names = myNames(), todo = [], S = snapshots(), prev = lastBefore(S, d0);
   const T = names.map(n => n.t);
@@ -272,7 +273,7 @@ async function build() {
 
   // JOURNAL: stop / target reached, past review, earnings before review (same rules as JRNL)
   const Jn = SandyJournal.load(), open = Jn.trades.filter(t => !t.exit);
-  let jH = "";
+  let jH = Jn.locked ? grp("JOURNAL · OPEN TRADES") + '<div class="note">The journal is password protected and locked: unlock it in JRNL to see its trades here.</div>' : "";
   if (open.length) {
     jH += grp("JOURNAL · OPEN TRADES", "levels checked on SIP daily bars after entry");
     for (const tr of open) {

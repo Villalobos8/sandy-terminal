@@ -73,7 +73,7 @@ The screen appears in the selector and the command line automatically. If you ch
    ```
 3. Push: changing the workflow file starts a run immediately. Check Actions → *Refresh data feeds* for warnings.
 
-Use this route for any source that blocks cross-site reads (no CORS) or rate-limits per viewer. Sources that allow browser reads (RSS via rss2json, Finnhub with a key) can be fetched directly from the page.
+Use this route for any source that blocks cross-site reads (no CORS) or rate-limits per viewer. Sources that allow browser reads can be fetched directly from the page. RSS feeds go through the relay's fixed list (`/rss/<id>` in relay/sandy-relay.js): add a feed there and in the panel with the same id.
 
 ## Add symbols to search
 

@@ -4,12 +4,13 @@
 //   FINNHUB_API_KEY     Finnhub key (step 3)
 //   ALPACA_KEY_ID       Alpaca paper-account API key ID (step 5: option chains and daily price history)
 //   ALPACA_SECRET_KEY   Alpaca paper-account API secret key
-// Last change (Dec 2026): v1beta1/options/bars (historical option prices, for the implied move before past earnings in ERN).
+// Last change (Dec 2026): /rss/<id> (news outlets' RSS feeds for NEWS and the ticker, replacing the public converters rss2json and allorigins).
 //
 // Routes
 //   /<finnhub path>?…              → https://finnhub.io/api/v1/<path>?…&token=FINNHUB_API_KEY   (paths in FINNHUB_PATHS)
 //   /alpaca/data/<path>?…          → https://data.alpaca.markets/<path>?…       (market data; paths matching ALPACA_DATA)
 //   /alpaca/paper/<path>?…         → https://paper-api.alpaca.markets/<path>?…  (option contract list only)
+//   /rss/<id>                      → the outlet's own RSS feed in RSS below (fixed list; no other address can be fetched)
 // Only the Sandy site may call it (Origin check), only for the paths listed, GET only. Nothing is stored.
 // See docs/DATA-SOURCES.md (Finnhub relay; Alpaca through the relay).
 
@@ -18,6 +19,18 @@ const FINNHUB_PATHS = ["quote", "search", "company-news", "stock/profile2", "sto
   "stock/earnings", "stock/insider-transactions", "stock/financials-reported", "calendar/earnings", "calendar/ipo"];
 const ALPACA_DATA = [/^v2\/stocks\/[A-Z0-9.]{1,12}\/(bars|snapshot)$/, /^v1beta1\/options\/snapshots\/[A-Z0-9.]{1,12}$/, /^v1beta1\/options\/bars$/];
 const ALPACA_PAPER = [/^v2\/options\/contracts$/];
+// News outlets' public RSS feeds, read by panels/news-wire.html and news-ticker.html (the same ids there).
+const RSS = {
+  bloomberg: "https://feeds.bloomberg.com/markets/news.rss", ft: "https://www.ft.com/rss/home", cnbc: "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+  bbc: "https://feeds.bbci.co.uk/news/world/rss.xml", euronews: "https://www.euronews.com/rss", dw: "https://rss.dw.com/rdf/rss-en-all",
+  lemonde: "https://www.lemonde.fr/en/rss/une.xml", france24: "https://www.france24.com/en/rss",
+  bbglinea: "https://www.bloomberglinea.com/arc/outboundfeeds/rss/?outputType=xml", infobae: "https://www.infobae.com/arc/outboundfeeds/rss/?outputType=xml",
+  elpais: "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/america/portada", mercopress: "https://en.mercopress.com/rss/",
+  riotimes: "https://www.riotimesonline.com/feed/", nikkei: "https://asia.nikkei.com/rss/feed/nar", scmp: "https://www.scmp.com/rss/91/feed",
+  cna: "https://www.channelnewsasia.com/rssfeeds/8395986", japantimes: "https://www.japantimes.co.jp/feed/", aljazeera: "https://www.aljazeera.com/xml/rss/all.xml",
+  thenational: "https://www.thenationalnews.com/arc/outboundfeeds/rss/?outputType=xml", arabnews: "https://www.arabnews.com/rss.xml",
+  africanews: "https://www.africanews.com/feed/rss"
+};
 
 export default {
   async fetch(request, env) {
@@ -30,6 +43,13 @@ export default {
     const url = new URL(request.url);
     let path = url.pathname.replace(/^\/+/, "");
     let upstream, headers = {};
+    if (path.startsWith("rss/")) {
+      const id = path.slice("rss/".length);
+      if (!Object.hasOwn(RSS, id)) return new Response("Not allowed", { status: 404, headers: cors });
+      const r = await fetch(RSS[id], { headers: { Accept: "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8", "User-Agent": "Mozilla/5.0 (compatible; SandyRelay/1.0; RSS reader)" },
+        cf: { cacheTtl: 120, cacheEverything: true } });
+      return new Response(r.body, { status: r.ok ? 200 : 502, headers: { ...cors, "Content-Type": /xml|rss|atom/i.test(r.headers.get("Content-Type") || "") ? r.headers.get("Content-Type") : "application/xml", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=120" } });
+    }
     if (path.startsWith("alpaca/")) {
       path = path.slice("alpaca/".length);
       const [kind, ...rest] = path.split("/"), sub = rest.join("/");

@@ -152,7 +152,7 @@ async function OMON(t) {
   if (!exps.length) return note("No listed options for " + esc(LB) + ".");
   const spot = q && q.px;
   let exp = exps.find(e => M.yearFrac(e) * 365 >= 7) || exps[0], width = store.get("mt-omon-w", 10);
-  $("tools").innerHTML = '<select id="exp">' + exps.slice(0, 40).map(e => '<option value="' + e + '">' + e + " · " + Math.round(M.yearFrac(e) * 365) + "D</option>").join("") +
+  $("tools").innerHTML = '<select id="exp">' + exps.slice(0, 40).map(e => '<option value="' + esc(e) + '">' + esc(e) + " · " + Math.round(M.yearFrac(e) * 365) + "D</option>").join("") +
     '</select><select id="wd">' + [5, 10, 15, 25, 999].map(w => '<option value="' + w + '">' + (w === 999 ? "ALL" : "±" + w) + " STRIKES</option>").join("") + "</select>";
   $("exp").value = exp; $("wd").value = String(width);
   $("exp").onchange = () => { exp = $("exp").value; draw(); };
@@ -177,14 +177,14 @@ async function OMON(t) {
     };
     let h = '<div class="tiles"><div class="tile hero"><i>' + esc(LB) + " SPOT (IEX)</i><b>" + num(spot) + (q && ok(q.pct) ? ' <span class="' + (q.pct >= 0 ? "up" : "dn") + '">' + num(q.pct, 2) + "%</span>" : "") + "</b></div>" +
       '<div class="tile" data-tip="' + esc(parity ? "Forward from put-call parity on this expiry; implied spot = F·e^(−(r−q)T)" : "No strike with two-sided call and put quotes: spot carried at r − q") + '"><i>FORWARD · IMPLIED SPOT</i><b>' + num(Fw) + " · " + num(sImp) + (parity ? "" : "*") + "</b></div>" +
-      '<div class="tile"><i>ATM IV ' + exp + "</i><b>" + pc(atm, 1) + '</b></div><div class="tile"><i>EXPECTED MOVE ±1σ</i><b>' + (atm ? "±" + num(sImp * atm * Math.sqrt(T)) + " (" + pc(atm * Math.sqrt(T), 1) + ")" : "—") +
+      '<div class="tile"><i>ATM IV ' + esc(exp) + "</i><b>" + pc(atm, 1) + '</b></div><div class="tile"><i>EXPECTED MOVE ±1σ</i><b>' + (atm ? "±" + num(sImp * atm * Math.sqrt(T)) + " (" + pc(atm * Math.sqrt(T), 1) + ")" : "—") +
       '</b></div><div class="tile"><i>PUT/CALL VOLUME</i><b>' + (cv ? num(pv / cv, 2) : "—") + '</b></div><div class="tile"><i>PUT/CALL OPEN INT.</i><b>' + (coi ? num(poi / coi, 2) : "—") +
       '</b></div><div class="tile"><i>DAYS · RATE</i><b>' + Math.round(T * 365) + " · " + pc(r, 2) + "</b></div></div>";
     h += '<table><tr><th colspan="6" class="c am">CALLS</th><th></th><th colspan="6" class="c am">PUTS</th></tr><tr><th>BID</th><th>ASK</th><th>LAST</th><th>VOLUME</th><th>OPEN INT.</th><th>IV</th><th class="c">STRIKE</th><th>IV</th><th>OPEN INT.</th><th>VOLUME</th><th>LAST</th><th>ASK</th><th>BID</th></tr>' +
       shown.map((k, j) => '<tr class="' + (shown[j - 1] < sImp && k >= sImp ? "atm" : "") + '">' + cell(by["C" + k], "C") + '<td class="k">' + num(k, k % 1 ? 2 : 0) + "</td>" + cell(by["P" + k], "P") + "</tr>").join("") + "</table>";
     // Smile: IV by strike for this expiry (OTM side of each strike: puts below the forward, calls above)
     const smile = ks.map(k => { const o = by[(k < Fw ? "P" : "C") + k]; return [k, o ? M.ivOf(o, spot, T, r, QDIV) : null]; }).filter(p => p[1] && p[0] > Fw * .6 && p[0] < Fw * 1.4);
-    if (smile.length > 3) h += '<div class="grp">VOLATILITY SMILE · ' + exp + "</div>" + lines([{ name: "OUT-OF-THE-MONEY IV", pts: smile.map(p => [p[0], p[1] * 100]), c: "var(--amber)", dots: true }],
+    if (smile.length > 3) h += '<div class="grp">VOLATILITY SMILE · ' + esc(exp) + "</div>" + lines([{ name: "OUT-OF-THE-MONEY IV", pts: smile.map(p => [p[0], p[1] * 100]), c: "var(--amber)", dots: true }],
       { xf: x => num(x, 0), yf: y => num(y, 0) + "%", vline: [Fw, "FORWARD"] });
     h += '<div class="note">Shaded = in the money against the implied spot. The forward comes from put-call parity on this expiry (* = none available, spot carried instead); each IV is solved from the contract\'s mid with Black-76 on that forward (European; US equity options are American, so deep in-the-money puts read a little high: the smile uses the out-of-the-money side). The feed\'s own IV is not used. Expected move = implied spot × ATM IV × √T. <b>OVME</b> prices any of these strikes; <b>HVG</b> compares implied with realised volatility.</div>';
     view(h);
@@ -207,9 +207,8 @@ async function OMST(t) {
   setStatus("");
   function draw() {
     $("tools").querySelectorAll("[data-s]").forEach(b => b.classList.toggle("on", b.dataset.s === sort));
-    const keys = { vol: o => o.vol, oi: o => o.oi, ratio: o => o.oi > 0 && o.vol >= 100 ? o.vol / o.oi : 0 };
-    if (!Object.hasOwn(keys, sort)) sort = "vol";   // the saved choice may be stale or not a column
-    const key = keys[sort];
+    if (!["vol", "oi", "ratio"].includes(sort)) sort = "vol";   // the saved choice may be stale or not a column
+    const key = o => sort === "oi" ? o.oi : sort === "ratio" ? (o.oi > 0 && o.vol >= 100 ? o.vol / o.oi : 0) : o.vol;
     const top = all.filter(o => key(o) > 0).sort((a, b) => key(b) - key(a)).slice(0, 40);
     const cv = all.filter(o => o.cp === "C").reduce((s, o) => s + o.vol, 0), pv = all.filter(o => o.cp === "P").reduce((s, o) => s + o.vol, 0);
     let h = '<div class="tiles"><div class="tile hero"><i>' + esc(LB) + ' SPOT</i><b>' + num(spot) + '</b></div><div class="tile"><i>CALL VOLUME</i><b>' + int(cv) + '</b></div><div class="tile"><i>PUT VOLUME</i><b>' + int(pv) +
@@ -417,7 +416,7 @@ async function IVS(t) {
           r.flag[j].split("").map(f => "<br>⚑ " + FLAG[f]).join("")) + '">' + num(v * 100, 1) + "</td>").join("") + "</tr>").join("") + "</table>";
     h += '<div class="note">Rows are expiries; columns are strikes as a share of each expiry\'s forward (K/F), the forward taken from put-call parity (* = spot carried at the risk-free rate, no parity pair). ' +
       "IV is solved from each mid with Black-76 on that forward (" + BS73 + "; " + A("https://doi.org/10.1016/0304-405X(76)90024-6", "Black. 1976") + "), out-of-the-money side only, then interpolated linearly between listed strikes, never past them. " +
-      "Kept: open interest ≥ " + minOI + ", two-sided quotes with a mid of at least 0.05 and a spread within 60% of the mid, quotes within 30 minutes of the newest; isolated spikes removed. Boxed cells fail a calendar or butterfly no-arbitrage check (hover for which). " +
+      "Kept: open interest ≥ " + esc(minOI) + ", two-sided quotes with a mid of at least 0.05 and a spread within 60% of the mid, quotes within 30 minutes of the newest; isolated spikes removed. Boxed cells fail a calendar or butterfly no-arbitrage check (hover for which). " +
       "In 3D, expiries are spaced by the square root of time. Skew = IV at 90% minus IV at 110% of the forward. Data are 15-minute-delayed indicative quotes: a research view, not a trading feed. <b>OMON</b> shows one expiry's chain, <b>HVG</b> compares with realised volatility.</div>";
     view(h);
     srcLine(curveNote() + (failed ? " · " + failed + " expir" + (failed === 1 ? "y" : "ies") + " failed to load" : "") + " · Theory: " + BS73 + "; " + A("https://cdn.cboe.com/api/global/us_indices/governance/VIX_Methodology.pdf", "Cboe. 2025") + " (forward); " + CFA("Derivatives, pricing and valuation of options"));

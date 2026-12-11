@@ -279,7 +279,7 @@ async function VRP() {
 
   let h = '<div class="verdict"><span class="badge ' + v[1] + '">' + v[0] + '</span><span class="why">' + why.join("<br>") + "</span></div>" + qualityNote(qs);
   h += '<div class="tiles">' +
-    tile("IMPLIED VOL (ATM)", ok(iv) ? pct(iv) : "—", exp ? esc(exp) + " · " + cur.dte + "d" : "", "At-the-money implied vol of the listed expiry nearest 30 days, solved from mid quotes on the put-call-parity forward (same as IVR).", true) +
+    tile("IMPLIED VOL (ATM)", ok(iv) ? pct(iv) : "—", exp ? esc(exp) + " · " + esc(cur.dte) + "d" : "", "At-the-money implied vol of the listed expiry nearest 30 days, solved from mid quotes on the put-call-parity forward (same as IVR).", true) +
     tile("FORECAST REALISED", ok(fv) ? pct(fv) : "—", earnIn ? "incl. earnings" : "to expiry", "HAR-RV model (Corsi 2009): next " + H + " days' mean squared return regressed on the last day's, week's and month's range-based variance, fitted on the last 3 years with earnings reaction days replaced by ordinary days; the expected earnings jump is added back when a report falls before the expiry.") +
     tile("PREMIUM", ok(vrp) ? sg(vrp * 100, 1, " pts") : "—", ok(vrp) && fv > 0 ? "IV/RV " + num(iv / fv, 2) + "×" : "") +
     tile("REALISED 10 · 21 · 63D", pct(rv(10), 0) + " · " + pct(rv(21), 0) + " · " + pct(rv(63), 0), "", "Close-to-close, zero mean (the variance-swap convention), annualised with 252 days.") +

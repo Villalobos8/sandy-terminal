@@ -98,6 +98,7 @@ const tkOf = s => { s = String(s || "").trim(); if (!s) return null; const i = s
 const unent = s => String(s || "").replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");   // &amp; last, so &amp;quot; stays &quot;
 const clean = t => String(t || "").toUpperCase().replace(/[\/ ]/g, ".");
 async function universe(u) {
+  await SandyJournal.open();   // a password-protected journal opens only if JRNL is unlocked in this browser tab
   const names = {}, put = (t, n) => { t = clean(t); if (/^[A-Z][A-Z0-9.\-]{0,9}$/.test(t)) names[t] = names[t] || unent(n); };
   let as = "";
   if (u.k === "SECTOR") {
