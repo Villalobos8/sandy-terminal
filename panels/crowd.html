@@ -62,6 +62,7 @@
 <div id="view"></div>
 <div class="src" id="src"></div>
 <div id="tip"></div>
+<script src="../assets/sandybase.js"></script>
 <script src="../assets/sandysections.js"></script>
 <script>
 // Crowd Psychology, from the data job's sent/*.json files (.github/scripts/sentiment.py and textpipe.py).
@@ -76,13 +77,10 @@ SandySections.keep($("view"), ({ sum: [/^HEAD$/, /^COVERED NAMES/], attn: [/^ATT
 const S = H.get("s") || "", LB = H.get("lb") || S.split(":").pop();
 const [EX, TK0] = S.split(":");
 const T = S && /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(EX) ? TK0.replace(/_/g, ".") : null;
-// Data branch on raw.githubusercontent.com: owner/repo from the GitHub Pages address, or from a raw.githack.com
-// preview path (/owner/repo/branch/...).
-const parts = location.pathname.split("/");
-const GH = /(github\.io|\.localhost)$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
+// Data files: assets/sandybase.js (GitHub raw on Pages and locally, the site itself on the private Worker).
 const BRANCHES = [H.get("data") || "data"];       // #data=BRANCH reads another branch (testing)
 let branch = BRANCHES[0];
-const base = b => "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/" + b + "/" + (b === "data" ? "sent/" : "");
+const base = b => SandyBase.branch(b) + (b === "data" ? "sent/" : "");
 const ok = n => n != null && !isNaN(n) && isFinite(n);
 const num = (n, d = 1) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const pc = (n, d = 0) => ok(n) ? num(n * 100, d) + "%" : "—";
@@ -284,14 +282,14 @@ async function live(t) {
   cur = LIVE + t; $("name").textContent = t + " · LIVE NEWS READ";
   $("status").textContent = "READING GDELT…";
   $("view").innerHTML = '<div class="note"><b>' + esc(t) + "</b> is not one of the names the data job follows, so this browser reads the news side live from GDELT (about 15 seconds: GDELT asks for one request every 5 seconds). Posts, FinBERT scoring and the cycle label need the data job.</div>";
-  const altRaw = "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/data/alt/";
+  const altRaw = SandyBase.branch("data") + "alt/";
   let name = null, wiki = null;
   try {
     const att = await fetch(altRaw + "attention.json").then(r => r.ok ? r.json() : null).catch(() => null);
     const row = att && att.rows.find(r => r[0] === t); if (row) name = cleanName(row[1]);
     wiki = await fetch(altRaw + "wiki/" + t + ".json").then(r => r.ok ? r.json() : null).catch(() => null);
     if (!name) {
-      const sy = await fetch("https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/data/symbols.json").then(r => r.ok ? r.json() : null).catch(() => null);
+      const sy = await fetch(SandyBase.branch("data") + "symbols.json").then(r => r.ok ? r.json() : null).catch(() => null);
       const hit = sy && sy.rows.find(r => r[0].split(":")[1] === t); if (hit) name = cleanName(hit[1]);
     }
   } catch (e) {}

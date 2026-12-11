@@ -8,7 +8,7 @@
 //                                   merge(extraItems, securities, query) -> [items] (default: extra first) })
 //   item = { s: "NASDAQ:NVDA", n: "NVIDIA CORP", t: "EQ", ex: "NASDAQ", tk: "NVDA" }
 (function () {
-  const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/" + "symbols.json";
+  const RAW = SandyBase.branch("data") + "symbols.json";   // assets/sandybase.js, loaded first
   const EXTRA = new URL("symbols-extra.json", (document.currentScript && document.currentScript.src) || location.href).href;   // next to this file
   const EXCH = { NASDAQ: "NASDAQ", NYSE: "NYSE", AMEX: "NYSE ARCA", CBOE: "CBOE", OTC: "OTC", XETR: "XETRA", EURONEXT: "EURONEXT",
     MIL: "MILAN", BME: "MADRID", SIX: "SIX", LSE: "LONDON", TSE: "TOKYO", HKEX: "HONG KONG", KRX: "KOREA", TWSE: "TAIWAN", NSE: "NSE INDIA",
