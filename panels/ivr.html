@@ -64,12 +64,17 @@ const ok = n => n != null && !isNaN(n) && isFinite(n);
 const num = (n, d = 1) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const vp = v => ok(v) ? num(v * 100) + "%" : "—";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const tip = $("tip");
+// Tooltips: data-tip is HTML for formatting only. Kept: these tags, with their class; any other tag shows as its text, and no attribute but
+// class survives, so a value that slipped into a tip unescaped cannot run script or load anything (DOMParser documents are inert).
+const TIP_TAGS = new Set(["b", "strong", "i", "em", "u", "small", "sup", "sub", "br", "span", "div", "p", "table", "thead", "tbody", "tr", "td", "th"]);
+const tipNodes = html => { const out = document.createDocumentFragment(), walk = (from, to) => from.childNodes.forEach(n => { if (n.nodeType === 3) to.append(n.data); else if (n.nodeType === 1) { const t = n.tagName.toLowerCase(); if (t === "script" || t === "style") return; if (TIP_TAGS.has(t)) { const e = document.createElement(t); if (n.getAttribute("class")) e.className = n.getAttribute("class"); walk(n, e); to.append(e); } else walk(n, to); } }); walk(new DOMParser().parseFromString(String(html), "text/html").body, out); return out; };
 document.addEventListener("mousemove", e => {
   const el = e.target.closest("[data-tip]");
   if (!el) { tip.style.display = "none"; return; }
-  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.replaceChildren(tipNodes(el.dataset.tip)); tip.style.display = "block";
   tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4) + "px";
   tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
 });
@@ -117,12 +122,12 @@ function chart(rows, r) {
   for (let v = Math.ceil(mn / step) * step; v <= mx; v += step) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#1a1a1a"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3) + '" fill="#8a8a8a" font-size="9" text-anchor="end">' + Math.round(v * 100) + "%</text>";
   [r.lo, r.hi].forEach(v => { if (ok(v)) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#ff9f1c" stroke-opacity=".45" stroke-dasharray="3 3"/>'; });
   let lastM = "";
-  rows.forEach((x, i) => { const m = x.d.slice(0, 7); if (m !== lastM) { lastM = m; if (i) s += '<text x="' + X(i) + '" y="' + (Hh - 5) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + x.d.slice(2, 7) + "</text>"; } });
+  rows.forEach((x, i) => { const m = x.d.slice(0, 7); if (m !== lastM) { lastM = m; if (i) s += '<text x="' + X(i) + '" y="' + (Hh - 5) + '" fill="#8a8a8a" font-size="9" text-anchor="middle">' + esc(x.d.slice(2, 7)) + "</text>"; } });
   s += '<path d="' + path("hv") + '" fill="none" stroke="#8a8a8a" stroke-width="1"/><path d="' + path("iv") + '" fill="none" stroke="#ff9f1c" stroke-width="1.5"/>';
   if (ok(r.iv)) s += '<circle cx="' + (W - R) + '" cy="' + Y(r.iv) + '" r="3.5" fill="#ff9f1c" stroke="#000"/>';
   // hover strips
   const bw = (W - L - R) / rows.length;
-  rows.forEach((x, i) => s += '<rect x="' + (X(i) - bw / 2) + '" y="0" width="' + bw + '" height="' + Hh + '" fill="transparent" data-tip="<b>' + x.d + "</b><br>IV " + vp(x.iv) + "<br>HV " + vp(x.hv) + '"/>');
+  rows.forEach((x, i) => s += '<rect x="' + (X(i) - bw / 2) + '" y="0" width="' + bw + '" height="' + Hh + '" fill="transparent" data-tip="<b>' + esc(x.d) + "</b><br>IV " + vp(x.iv) + "<br>HV " + vp(x.hv) + '"/>');
   return s + "</svg>";
 }
 addEventListener("resize", () => { if (last) draw(); });

@@ -59,11 +59,12 @@
 </header>
 <div id="main"><div class="note">Loading the Pentagon Pizza Index…</div></div>
 
+<script src="../assets/sandybase.js"></script>
 <script>
 // Data: PizzINT (pizzint.watch), fetched every 10 minutes by the repository's "Refresh data feeds"
 // GitHub Action and published on the data branch. PizzINT reads Google Maps "Popular Times" for
 // pizzerias near the Pentagon and compares them with their usual level for that hour.
-const DATA = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/" + "pizza.json";
+const DATA = SandyBase.branch("data") + "pizza.json";
 
 // DOUGHCON scale (PizzINT borrows the DEFCON names). 5 is the calmest.
 const DC = {

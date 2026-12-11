@@ -38,6 +38,7 @@
 </header>
 <div id="view"></div>
 <div class="src" id="src"></div>
+<script src="../assets/sandybase.js"></script>
 <script src="../assets/relay.js"></script>
 <script src="../assets/sandydata.js"></script>
 <script src="../assets/sandymkt.js"></script>
@@ -52,8 +53,9 @@ const $ = id => document.getElementById(id);
 const ok = n => n != null && !isNaN(n) && isFinite(n);
 const sgn = (n, d = 2, u = "") => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(d) + u : "—";
 const cls = n => !ok(n) || Math.abs(n) < 1e-9 ? "" : n > 0 ? "up" : "dn";
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
 $("view").addEventListener("click", e => { const g = e.target.closest("[data-cmd]"); if (g) runInTerminal(g.dataset.cmd); });
 

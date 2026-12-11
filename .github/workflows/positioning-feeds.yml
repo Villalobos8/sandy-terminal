@@ -4,6 +4,7 @@
 #   13f/*.json.gz working files (one quarter's 13F holdings in covered securities), so each run only reads new filings
 # Published on the "data-pos" branch (one commit, replaced each run), separate from the "data" branch so the 10-minute data job
 # and this slower one never overwrite each other. Pages read it from raw.githubusercontent.com like the data branch.
+# The changed files are also copied to the private Cloudflare R2 bucket under data-pos/ (.github/scripts/r2sync.py).
 # Every source here updates at most daily (short interest twice a month, 13F quarterly), so a run every 3 hours is plenty
 # (GitHub may fire scheduled runs less often; the panels show each file's own date).
 name: Refresh positioning feeds
@@ -14,7 +15,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [".github/workflows/positioning-feeds.yml", ".github/scripts/positioning.py"]
+    paths: [".github/workflows/positioning-feeds.yml", ".github/scripts/positioning.py", ".github/scripts/r2sync.py"]
 
 permissions:
   contents: write
@@ -28,9 +29,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v5          # the script and terminal.html (screen tickers)
-      - uses: actions/setup-python@v6
+      # checkout: the script and terminal.html (screen tickers)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v5, pinned to its commit (security review, Dec 2026)
+        with: { persist-credentials: false }   # the token is not left in .git/config for third-party packages to read; pushes pass it explicitly
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
         with: { python-version: "3.12" }
+      # boto3 for the copy to Cloudflare R2: exact versions with SHA-256 hashes, see the header of r2.txt
+      - run: pip install -q --require-hashes -r .github/requirements/r2.txt
       - name: Fetch and publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -50,3 +55,12 @@ jobs:
           git init -q && git checkout -q -b data-pos && git add -A
           git -c user.name="data-feeds" -c user.email="actions@users.noreply.github.com" commit -qm "Positioning data $(date -u +%FT%TZ)"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data-pos
+      # A separate step, so the R2 keys are only in the environment of r2sync.py. Skipped with a warning while the R2_*
+      # secrets are not set; an empty pos/ folder never empties the bucket.
+      - name: Copy changed files to Cloudflare R2
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}         # upload token scoped to one bucket; masked in logs
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: python .github/scripts/r2sync.py pos data-pos || echo "::warning::R2 copy failed"

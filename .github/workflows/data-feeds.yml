@@ -25,7 +25,8 @@
 #                    (rule-based for now; FOMC-RoBERTa via fomc_model.py once Hugging Face grants access, see fed-model-check.yml)
 # and, from .github/scripts/eartone.py (SEC EDGAR 8-K Item 2.02 exhibits):
 #   earn/*.json      Earnings tone: press releases, and prepared remarks / transcripts when filed, scored with FinBERT
-# and publishes them on the "data" branch (one commit, replaced each round).
+# and publishes them on the "data" branch (one commit, replaced each round), and copies the changed files to the private
+# Cloudflare R2 bucket under data/ (.github/scripts/r2sync.py; skipped while the R2_* secrets are not set).
 # Pages read them from raw.githubusercontent.com, which allows cross-site reads. See docs/HOW-IT-WORKS.md.
 name: Refresh data feeds
 
@@ -50,15 +51,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
-      - uses: actions/checkout@v5          # the feed script and terminal.html (screen tickers for SEC coverage)
-      - uses: actions/setup-python@v6
+      # checkout: the feed script and terminal.html (screen tickers for SEC coverage)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v5, pinned to its commit (security review, Dec 2026)
+        with: { persist-credentials: false }   # the token is not left in .git/config for third-party packages to read; pushes pass it explicitly
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
         with: { python-version: "3.12" }
       # openpyxl reads Damodaran's spreadsheet, pypdf the House trade reports; onnxruntime, tokenizers and numpy run FinBERT,
       # vaderSentiment and pysentiment2 (Loughran-McDonald word lists) are the lexicons of the Crowd Psychology text pipeline
+      # Exact versions with SHA-256 hashes (.github/requirements/): pip refuses any file that differs, so a hijacked package
+      # release can't run in this job, which holds a write token. To update: see the header of feeds.txt.
       - run: |
-          pip install -q openpyxl pypdf onnxruntime tokenizers numpy vaderSentiment
-          pip install -q --no-deps pysentiment2
-      - uses: actions/cache@v4               # FinBERT (int8 ONNX, ~110 MB) downloaded once, not every run
+          pip install -q --require-hashes -r .github/requirements/feeds.txt
+          pip install -q --require-hashes --no-deps -r .github/requirements/feeds-nodeps.txt
+          pip install -q --require-hashes -r .github/requirements/r2.txt   # boto3, for the copy to Cloudflare R2
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v4; FinBERT (int8 ONNX, ~110 MB) downloaded once, not every run
         with:
           path: ~/.cache/sandy-finbert
           key: finbert-xenova-int8-v1
@@ -71,7 +77,18 @@ jobs:
           SEC_CONTACT: ${{ secrets.SEC_CONTACT }}     # masked in logs; only sent in the User-Agent to sec.gov
           BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}             # optional: a Bluesky account for search (app password,
           BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }} # not the account password); never written to files
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}         # Cloudflare R2 upload token, scoped to one bucket;
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }} # masked in logs, never written to files, and only
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}                   # passed to r2sync.py (see "export -n" below)
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
         run: |
+          # The R2 keys stay in this shell but are not exported, so the feed scripts and their packages never see them;
+          # r2sync() hands them to r2sync.py alone.
+          export -n R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_ENDPOINT R2_BUCKET
+          r2sync() {
+            R2_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" R2_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" R2_ENDPOINT="$R2_ENDPOINT" \
+              R2_BUCKET="$R2_BUCKET" python .github/scripts/r2sync.py "$@"
+          }
           # Start from everything last published (the SEC files are many, so clone rather than curl each one)
           mkdir -p out
           if git clone -q --depth 1 -b data "https://github.com/${GITHUB_REPOSITORY}.git" prev; then
@@ -231,6 +248,7 @@ jobs:
             echo "::group::Round $i"
             refresh
             publish || echo "::warning::publish failed in round $i"
+            r2sync out data || echo "::warning::R2 copy failed in round $i"   # only changed files; logs counts only
             echo "::endgroup::"
             next=$(( t0 + 600 ))
             [ $(( next - start )) -ge $(( 315 * 60 )) ] && break

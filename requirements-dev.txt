@@ -1,0 +1,17 @@
+# Python packages for working on Sandy locally (python 3.12, the version the GitHub Actions jobs use).
+# Install into a virtual environment:  VS Code task "Sandy: set up Python environment"  (or see docs/GETTING-STARTED.md)
+
+# Browser (UI) tests: also run  python -m playwright install chromium  once
+playwright
+
+# Reference values for the statistics tests (tests/quant/ref*.py check assets/sandyquant.js against these)
+numpy
+scipy
+statsmodels
+
+# Same packages as the data job in .github/workflows/data-feeds.yml (pysentiment2 there is installed with --no-deps)
+openpyxl
+pypdf
+onnxruntime
+tokenizers
+vaderSentiment

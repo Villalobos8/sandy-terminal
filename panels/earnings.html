@@ -54,15 +54,12 @@
 
 <script src="../assets/relay.js"></script>
 <script>
-// Finnhub's earnings calendar (EPS and revenue estimates), through Sandy's relay or a personal key saved in WATCHLIST › EDIT.
+// Finnhub's earnings calendar (EPS and revenue estimates), through Sandy's relay only.
 // The address can fix a ticker list, e.g. earnings.html#tickers=CAT,DE,HON (used by the sector presets).
-const FKEY = "mt-finnhub-key", WKEY = "mt-watch-v1";
-// Finnhub through Sandy's relay (a Cloudflare Worker that adds the key server-side), or directly with a
-// personal key if one is saved in WATCHLIST › EDIT.
+const WKEY = "mt-watch-v1";
+// Finnhub only through Sandy's relay (a Cloudflare Worker that adds the key server-side).
 const RELAY = SANDY_RELAY;
-const fh = (path, k) => k && k !== "relay"
-  ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
-  : RELAY + path;
+const fh = path => RELAY + path;
 
 const ls = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const usTicker = s => { const [ex, t] = s.includes(":") ? s.split(":") : ["", s];
@@ -101,14 +98,13 @@ async function render() {
       ' yet. Add them in the WATCHLIST panel (EDIT).</div>';
     setStatus(""); src.innerHTML = ""; return;
   }
-  const key = ls(FKEY) || "relay";   // Sandy's relay works without a personal key
   src.innerHTML = 'Source: <a href="https://finnhub.io" target="_blank" rel="noopener">Finnhub</a> · estimates are consensus, times are company-reported';
   const from = new Date(), to = new Date(Date.now() + days * 864e5), ck = iso(from) + iso(to);
   try {
     if (!cache[ck] || Date.now() - cache[ck].at > 30 * 6e4) {
       setStatus("LOADING…");
-      const r = await fetch(fh("calendar/earnings?from=" + iso(from) + "&to=" + iso(to), key), { cache: "no-store" });
-      if (r.status === 401 || r.status === 403) { view.innerHTML = '<div class="note">Finnhub rejected the saved key. Replace it in WATCHLIST › EDIT.</div>'; setStatus("KEY REJECTED"); return; }
+      const r = await fetch(fh("calendar/earnings?from=" + iso(from) + "&to=" + iso(to)), { cache: "no-store" });
+      if (r.status === 401 || r.status === 403) { view.innerHTML = '<div class="note">The relay refused the request.</div>'; setStatus("RELAY REFUSED"); return; }
       const j = await r.json();
       cache[ck] = { at: Date.now(), rows: j.earningsCalendar || [] };
     }
@@ -135,7 +131,7 @@ async function render() {
 
 document.querySelectorAll("[data-tab]").forEach(b => b.addEventListener("click", () => { tab = b.dataset.tab; render(); }));
 document.querySelectorAll("[data-days]").forEach(b => b.addEventListener("click", () => { days = +b.dataset.days; render(); }));
-window.addEventListener("storage", e => { if (e.key === FKEY || e.key === WKEY) render(); });   // key or watchlist changed in another panel
+window.addEventListener("storage", e => { if (e.key === WKEY) render(); });   // watchlist changed in another panel
 render();
 setInterval(render, 30 * 60 * 1000);
 </script>

@@ -1,0 +1,31 @@
+{
+  // Run and Debug (Ctrl+Shift+D). Breakpoints work in the test files and in assets/*.js loaded by node tests.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug this Python file",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${file}",
+      "cwd": "${fileDirname}",
+      "envFile": "${workspaceFolder}/.env",
+      "env": { "PYTHONUTF8": "1" },
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Debug this node test",
+      "type": "node",
+      "request": "launch",
+      "program": "${file}",
+      "cwd": "${fileDirname}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Open Sandy in Edge (start 'Sandy: serve locally' first)",
+      "type": "msedge",
+      "request": "launch",
+      "url": "http://villalobos8.localhost:8000/sandy-terminal/terminal.html",
+      "webRoot": "${workspaceFolder}/.."
+    }
+  ]
+}

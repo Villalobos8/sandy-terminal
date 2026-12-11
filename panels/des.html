@@ -57,22 +57,22 @@
 //   des.html#s=NASDAQ:NVDA&lb=NVDA US
 // - TradingView widgets (through ../widgets/w.html, which keeps TradingView's attribution): quote strip,
 //   company profile, fundamental data.
-// - Finnhub (US listings, through Sandy's relay or a personal key from WATCHLIST › EDIT): logo, industry,
+// - Finnhub (US listings, through Sandy's relay): logo, industry,
 //   market cap, IPO date, website and key ratios, labelled with source and time.
 const $ = id => document.getElementById(id);
 const h = new URLSearchParams(location.hash.slice(1));
 const S = (h.get("s") || "").toUpperCase(), LB = h.get("lb") || S.split(":").pop();
 const W = (w, c) => "../widgets/w.html#" + encodeURIComponent(JSON.stringify({ w, c }));
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 
 
 // ---------- Finnhub: US listings only on the free plan ----------
-const FKEY = "mt-finnhub-key";
 const RELAY = SANDY_RELAY;
 const fh = (path, k) => k && k !== "relay"
   ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
   : RELAY + path;
-const key = () => { try { return JSON.parse(localStorage.getItem(FKEY)) || "relay"; } catch (e) { return "relay"; } };
+const key = () => "relay";   // Finnhub only through the relay: no key in the browser (security review, Dec 2026)
 const usTicker = s => { const [ex, t] = s.split(":"); return /^(NASDAQ|NYSE|AMEX|CBOE)$/.test(ex) ? t : null; };
 const num = (n, d = 2) => n == null || isNaN(n) ? "—" : Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 // Finnhub gives market cap and shares in millions.
@@ -104,7 +104,7 @@ async function loadFinnhub() {
     return;
   }
   const p = d.p, m = d.m;
-  if (p.logo) { $("logo").src = p.logo; $("logo").hidden = false; }
+  if (typeof p.logo === "string" && /^https?:\/\//i.test(p.logo)) { $("logo").src = p.logo; $("logo").hidden = false; }   // a web image only
   if (p.name) $("name").textContent = LB + " · " + p.name;
   $("meta").textContent = [p.finnhubIndustry, p.country, p.exchange].filter(Boolean).join(" · ");
   const rows = [
@@ -120,9 +120,10 @@ async function loadFinnhub() {
     ["52W LOW", num(m["52WeekLow"])],
     ["DIV YIELD", m.dividendYieldIndicatedAnnual != null ? num(m.dividendYieldIndicatedAnnual) + "%" : "—"],
     ["IPO", p.ipo || "—"],
-    ["WEB", p.weburl ? '<a href="' + esc(p.weburl) + '" target="_blank" rel="noopener">' + esc(p.weburl.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")) + "</a>" : "—", true]
+    ["WEB", p.weburl ? Object.assign(document.createElement("a"), { href: safeUrl(p.weburl), target: "_blank", rel: "noopener", textContent: String(p.weburl).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") }) : "—"]
   ];
-  $("kv").innerHTML = rows.map(([k, v, html]) => "<div><i>" + k + "</i>" + (html ? v : esc(v)) + "</div>").join("");
+  // Built as nodes: values are text (the website is a link element), so nothing here is read as HTML.
+  $("kv").replaceChildren(...rows.map(([k, v]) => { const el = document.createElement("div"); el.append(Object.assign(document.createElement("i"), { textContent: k }), v == null ? "" : v); return el; }));
   const at = new Date(d.at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
   $("src").innerHTML = "Sources: " + src + ' · <a href="https://finnhub.io" target="_blank" rel="noopener">Finnhub</a> (key figures, ' + esc(at) + ")";
 }

@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>Calculators</title>
 <link rel="stylesheet" href="../assets/theme.css">
+<script src="../assets/sandybase.js"></script>
 <script src="../assets/relay.js"></script>
 <script src="../assets/symsearch.js"></script>
 <script src="../assets/sandydata.js"></script>
@@ -129,6 +130,7 @@ $("name").textContent = (S ? "<" + LB + "> · " : "") + (TITLES[F] || "");
 
 // ---------- Formatting ----------
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
 const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const pc = (x, d = 2) => ok(x) ? num(x * 100, d) + "%" : "—";          // decimal → percent
@@ -149,7 +151,7 @@ const ls = {
 const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
 
 // ---------- References (cited, never copied) ----------
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const CFA = (topic) => topic + " (" + A("https://www.cfainstitute.org/programs/cfa-program/curriculum", "CFA Institute. 2025") + ")";
 const BOOK = nums => "formula sheet " + nums + " (" + A("https://res.cloudinary.com/dun3slcfg/image/upload/v1697129772/cloud-files/ICFLCFABooklet.pdf", "Centre for Financial Learning. 2023") + ")";
 const BS73 = "(" + A("https://doi.org/10.1086/260062", "Black and Scholes. 1973") + ")";
@@ -159,7 +161,7 @@ const FH = A("https://finnhub.io/docs/api", "Finnhub");
 
 // ---------- Finnhub (same relay, cache and queue as panels/company.html) ----------
 const RELAY = SANDY_RELAY;
-const key = () => { try { return JSON.parse(localStorage.getItem("mt-finnhub-key")) || "relay"; } catch (e) { return "relay"; } };
+const key = () => "relay";   // Finnhub only through the relay: no key in the browser (security review, Dec 2026)
 const url = (path, k) => k && k !== "relay"
   ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
   : RELAY + path;
@@ -254,7 +256,7 @@ function std(m) {
 }
 
 // ---------- Treasury curve (FRED H.15 via the data job) ----------
-const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/";
+const RAW = SandyBase.branch("data");
 const TENORS = [["DGS1MO", 1 / 12, "1M"], ["DGS3MO", .25, "3M"], ["DGS6MO", .5, "6M"], ["DGS1", 1, "1Y"], ["DGS2", 2, "2Y"], ["DGS3", 3, "3Y"],
   ["DGS5", 5, "5Y"], ["DGS7", 7, "7Y"], ["DGS10", 10, "10Y"], ["DGS20", 20, "20Y"], ["DGS30", 30, "30Y"]];
 let CURVE = [], CURVE_AT = "";
@@ -340,10 +342,14 @@ function secBox(withSec) {
 
 // ---------- Hover tooltip ----------
 const tip = $("tip");
+// Tooltips: data-tip is HTML for formatting only. Kept: these tags, with their class; any other tag shows as its text, and no attribute but
+// class survives, so a value that slipped into a tip unescaped cannot run script or load anything (DOMParser documents are inert).
+const TIP_TAGS = new Set(["b", "strong", "i", "em", "u", "small", "sup", "sub", "br", "span", "div", "p", "table", "thead", "tbody", "tr", "td", "th"]);
+const tipNodes = html => { const out = document.createDocumentFragment(), walk = (from, to) => from.childNodes.forEach(n => { if (n.nodeType === 3) to.append(n.data); else if (n.nodeType === 1) { const t = n.tagName.toLowerCase(); if (t === "script" || t === "style") return; if (TIP_TAGS.has(t)) { const e = document.createElement(t); if (n.getAttribute("class")) e.className = n.getAttribute("class"); walk(n, e); to.append(e); } else walk(n, to); } }); walk(new DOMParser().parseFromString(String(html), "text/html").body, out); return out; };
 document.addEventListener("mousemove", e => {
   const el = e.target.closest && e.target.closest("[data-tip]");
   if (!el || !el.dataset.tip) { tip.style.display = "none"; return; }
-  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.replaceChildren(tipNodes(el.dataset.tip)); tip.style.display = "block";
   const w = tip.offsetWidth, h = tip.offsetHeight;
   tip.style.left = Math.min(e.clientX + 12, innerWidth - w - 4) + "px";
   tip.style.top = (e.clientY + 14 + h > innerHeight ? e.clientY - h - 8 : e.clientY + 14) + "px";
@@ -1169,7 +1175,7 @@ async function filings(t) {
   const yrs = Y.slice(0, 4).map((_, i) => i);
   // Finnhub's copy of a filing sometimes lacks a statement: say so rather than leave unexplained dashes
   const gaps = yrs.filter(i => Y[i].r.nbs === 0).map(i => "FY" + Y[i].r.year);
-  const gapNote = gaps.length ? '<div class="warn">Finnhub\'s copy of the ' + gaps.join(", ") + " 10-K has no balance sheet, so ratios that need one show — for that year (the filing itself on SEC EDGAR is complete).</div>" : "";
+  const gapNote = gaps.length ? '<div class="warn">Finnhub\'s copy of the ' + esc(gaps.join(", ")) + " 10-K has no balance sheet, so ratios that need one show — for that year (the filing itself on SEC EDGAR is complete).</div>" : "";
   return { Y, avg, yrs, gapNote };
 }
 const div_ = (a, b) => ok(a) && ok(b) && b !== 0 ? a / b : null;

@@ -95,6 +95,7 @@ async function fetchFeed(feed) {
 let cache = {};
 
 function esc(s) { return s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 function hhmm(d) { return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }); }
 
 function render() {
@@ -105,7 +106,7 @@ function render() {
   if (!items.length) return;
   const html = items.map(i => {
     const brk = now - i.time < BREAKING_MIN * 60e3 ? '<span class="brk">BREAKING</span>' : "";
-    return '<a class="it" href="' + esc(i.link) + '" target="_blank" rel="noopener">' + brk +
+    return '<a class="it" href="' + esc(safeUrl(i.link)) + '" target="_blank" rel="noopener">' + brk +
       '<span class="t">' + hhmm(i.time) + '</span><span class="s">' + esc(i.src) + '</span><span class="h">' + esc(i.title) + '</span></a>';
   }).join("");
   const track = document.getElementById("track");

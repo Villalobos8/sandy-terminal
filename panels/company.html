@@ -76,6 +76,7 @@
 <div class="src" id="src"></div>
 <div id="tip"></div>
 
+<script src="../assets/sandybase.js"></script>
 <script src="../assets/relay.js"></script>
 <script src="../assets/sandydata.js"></script>
 <script src="../assets/sandymkt.js"></script>
@@ -84,7 +85,7 @@
 //   company.html#f=ANR&s=NASDAQ:NVDA&lb=NVDA US      (IPOTRA needs no security: company.html#f=IPOTRA)
 // ANR recommendations · EM earnings vs estimates · SURP surprises · INS insider transactions · EVT company events
 // BETA beta and returns · EV enterprise value · RV relative valuation · RVC valuation bubble chart · SPLC competitors · IPOTRA IPOs
-// Data: Finnhub through Sandy's relay (Cloudflare Worker, key kept server-side) or a personal key saved in WATCHLIST › EDIT.
+// Data: Finnhub through Sandy's relay only (Cloudflare Worker, key kept server-side).
 // Finnhub's free plan covers US listings. Responses are cached per tab for 30 minutes; requests are queued (free plan: 60 a minute).
 const $ = id => document.getElementById(id);
 const H = new URLSearchParams(location.hash.slice(1));
@@ -96,6 +97,7 @@ $("brand").textContent = F || "FN";
 $("name").textContent = (S ? "<" + LB + "> · " : "") + (TITLES[F] || "");
 
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
 const ok = n => n != null && n !== "" && !isNaN(n) && isFinite(n);
 const num = (n, d = 2) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const pct = (n, d = 1) => ok(n) ? num(n, d) + "%" : "—";
@@ -111,10 +113,7 @@ const runInTerminal = cmd => { if (window.parent !== window) window.parent.postM
 
 // ---------- Finnhub ----------
 const RELAY = SANDY_RELAY;
-const key = () => { try { return JSON.parse(localStorage.getItem("mt-finnhub-key")) || "relay"; } catch (e) { return "relay"; } };
-const url = (path, k) => k && k !== "relay"
-  ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k)
-  : RELAY + path;
+const url = path => RELAY + path;   // relay only: the key stays server-side
 const usTicker = s => { const [ex, t] = s.split(":"); return /^(NASDAQ|NYSE|AMEX|CBOE)$/.test(ex) ? t.replace(/_/g, ".") : null; };
 const cache = { get(k) { try { const v = JSON.parse(sessionStorage.getItem("sandy-fh:" + k)); return v && Date.now() - v.at < 30 * 60 * 1000 ? v : null; } catch (e) { return null; } },
                 set(k, d) { try { sessionStorage.setItem("sandy-fh:" + k, JSON.stringify({ at: Date.now(), d })); } catch (e) {} } };
@@ -128,9 +127,9 @@ async function fh(path) {
   await slot();
   try {
     for (let i = 0; i < 2; i++) {
-      const r = await fetch(url(path, key()));
+      const r = await fetch(url(path));
       if (r.status === 429 && i === 0) { await new Promise(w => setTimeout(w, 2500)); continue; }
-      if (r.status === 401) throw new Error("FINNHUB REJECTED THE SAVED KEY (WATCHLIST › EDIT)");
+      if (r.status === 401) throw new Error("RELAY REFUSED THE REQUEST");
       if (r.status === 403) throw new Error("PREMIUM ON FINNHUB'S FREE PLAN");
       if (r.status === 429) throw new Error("FINNHUB RATE LIMIT: TRY AGAIN IN A MINUTE");
       if (!r.ok) throw new Error("FINNHUB ERROR " + r.status);
@@ -151,10 +150,14 @@ const note = h => view('<div class="note">' + h + "</div>");
 
 // ---------- Hover tooltip ----------
 const tip = $("tip");
+// Tooltips: data-tip is HTML for formatting only. Kept: these tags, with their class; any other tag shows as its text, and no attribute but
+// class survives, so a value that slipped into a tip unescaped cannot run script or load anything (DOMParser documents are inert).
+const TIP_TAGS = new Set(["b", "strong", "i", "em", "u", "small", "sup", "sub", "br", "span", "div", "p", "table", "thead", "tbody", "tr", "td", "th"]);
+const tipNodes = html => { const out = document.createDocumentFragment(), walk = (from, to) => from.childNodes.forEach(n => { if (n.nodeType === 3) to.append(n.data); else if (n.nodeType === 1) { const t = n.tagName.toLowerCase(); if (t === "script" || t === "style") return; if (TIP_TAGS.has(t)) { const e = document.createElement(t); if (n.getAttribute("class")) e.className = n.getAttribute("class"); walk(n, e); to.append(e); } else walk(n, to); } }); walk(new DOMParser().parseFromString(String(html), "text/html").body, out); return out; };
 document.addEventListener("mousemove", e => {
   const el = e.target.closest("[data-tip]");
   if (!el) { tip.style.display = "none"; return; }
-  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.replaceChildren(tipNodes(el.dataset.tip)); tip.style.display = "block";
   const w = tip.offsetWidth, h = tip.offsetHeight;
   tip.style.left = Math.min(e.clientX + 12, innerWidth - w - 4) + "px";
   tip.style.top = (e.clientY + 14 + h > innerHeight ? e.clientY - h - 8 : e.clientY + 14) + "px";
@@ -165,9 +168,10 @@ $("view").addEventListener("click", e => { const g = e.target.closest("[data-cmd
 // ---------- ANR: recommendation trends ----------
 async function ANR(t) {
   const d = await fh("stock/recommendation?symbol=" + t);
-  if (!d || !d.length) return note("No analyst recommendations for " + esc(LB) + ".");
+  if (!Array.isArray(d) || !d.length) return note("No analyst recommendations for " + esc(LB) + ".");
   const K = [["strongBuy", "STRONG BUY", "k-sb", "#1f8f63"], ["buy", "BUY", "k-b", "#62c59c"], ["hold", "HOLD", "k-h", "#5c5c5c"],
              ["sell", "SELL", "k-s", "#f07a84"], ["strongSell", "STRONG SELL", "k-ss", "#c4202e"]];
+  d.forEach(r => K.forEach(([k]) => { r[k] = Math.max(0, +r[k] || 0); }));   // counts, as numbers: they are written into the table
   const tot = r => K.reduce((a, [k]) => a + (r[k] || 0), 0);
   // Mean rating: 1 = strong buy … 5 = strong sell
   const score = r => tot(r) ? K.reduce((a, [k], i) => a + (r[k] || 0) * (i + 1), 0) / tot(r) : null;
@@ -312,7 +316,7 @@ async function EVT(t) {
   items.forEach(n => {
     const d = new Date(n.datetime * 1000);
     h += '<tr><td class="l dim">' + esc(d.toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })) +
-      '</td><td class="l wrap"><a class="nw" href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.headline) + '</a></td><td class="l dim">' + esc(n.source) + "</td></tr>";
+      '</td><td class="l wrap"><a class="nw" href="' + esc(safeUrl(n.url)) + '" target="_blank" rel="noopener">' + esc(n.headline) + '</a></td><td class="l dim">' + esc(n.source) + "</td></tr>";
   });
   view(h + "</table>");
   source("calendar/earnings, company-news", "amber rows are upcoming");
@@ -374,7 +378,7 @@ async function betaRegression(t, finnhubBeta) {
   }
   draw();
 }
-const A_lnk = (href, t) => '<a class="nw" href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const A_lnk = (href, t) => '<a class="nw" href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 async function EV(t) {
   const [m, p] = await Promise.all([metric(t), profile(t)]);
   const sh = p.shareOutstanding, cap = m.marketCapitalization;

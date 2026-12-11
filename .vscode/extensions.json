@@ -1,0 +1,11 @@
+{
+  // VS Code offers these when you open the folder ("Install All"). Only Python is needed for the tests; the rest help.
+  "recommendations": [
+    "anthropic.claude-code",               // Claude Code in VS Code (reads CLAUDE.md)
+    "ms-python.python",                    // run and debug the Python tests and data scripts
+    "ms-python.debugpy",
+    "github.vscode-pull-request-github",   // review and merge pull requests inside VS Code
+    "github.vscode-github-actions",        // see the data jobs (.github/workflows) and their runs
+    "redhat.vscode-yaml"
+  ]
+}

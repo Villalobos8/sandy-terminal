@@ -6,14 +6,14 @@
 //   SandyFund.peers("MSFT")     → ["MSFT", "ORCL", …]  (Finnhub: same industry)
 //   SandyFund.raw(path, hours)   → any other Finnhub answer, same pacing and cache
 //
-// Source: Finnhub through Sandy's relay (or the personal key saved in WATCHLIST › EDIT). Finnhub's free plan allows
+// Source: Finnhub through Sandy's relay only. Finnhub's free plan allows
 // 60 calls a minute for everything Sandy runs, so calls go out one at a time, at most ~45 a minute across all open panels, and answers are kept
 // in this browser for 12 hours (metrics change once a day). Tier B: shown in the browser only, never published.
 (function (root) {
   const RELAY = root.SANDY_RELAY;
   const TTL = 12 * 3600e3, GAP = 1350;
-  const key = () => { try { return JSON.parse(localStorage.getItem("mt-finnhub-key")) || "relay"; } catch (e) { return "relay"; } };
-  const url = (path, k) => k && k !== "relay" ? "https://finnhub.io/api/v1/" + path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(k) : RELAY + path;
+  // Finnhub only through Sandy's relay, which adds the key server-side: no key is ever kept in or sent from the browser.
+  const url = path => RELAY + path;
   const store = {
     get(k) { try { const v = JSON.parse(localStorage.getItem("sandy-fund:" + k)); return v && Date.now() - v.at < TTL ? v : null; } catch (e) { return null; } },
     set(k, d) {
@@ -37,9 +37,9 @@
       for (let i = 0; i < 2; i++) {
         const wait = reserve(i ? 20000 : 0) - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));
         let r;
-        try { r = await fetch(url(path, key())); } catch (e) { throw new Error("FINNHUB UNREACHABLE"); }
+        try { r = await fetch(url(path)); } catch (e) { throw new Error("FINNHUB UNREACHABLE"); }
         if (r.status === 429 && i === 0) continue;
-        if (r.status === 401) throw new Error("FINNHUB REJECTED THE SAVED KEY (WATCHLIST › EDIT)");
+        if (r.status === 401) throw new Error("RELAY REFUSED THE REQUEST");
         if (r.status === 403) throw new Error("PREMIUM ON FINNHUB'S FREE PLAN");
         if (r.status === 429) throw new Error("FINNHUB RATE LIMIT: TRY AGAIN IN A MINUTE");
         if (!r.ok) throw new Error("FINNHUB ERROR " + r.status);

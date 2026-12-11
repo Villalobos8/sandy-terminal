@@ -20,7 +20,7 @@ Sandy is the name of the wider platform; this repository is its terminal. Other 
 | **Controls** (top bar) | `UNDO` (Ctrl+Z), `LOCK` (remembered), `RESET`, `REFRESH` (every panel in the tab), `FULL` (fullscreen or own tab). |
 | **Top of every screen** | Market hours (13 exchanges), breaking prediction markets, news crawl, PizzINT Pentagon Pizza Index, globe (world events / weather / wind). |
 | **Calculators** | `WACC`, `DDM`, `OVME` (Black-Scholes-Merton and Greeks), `OSA` (option book scenarios), `YAS` (bond yield, duration, spread to Treasuries), `TVM`, `PORT`, `DUPONT`, `RATIO`. Prefilled from Finnhub, SEC 10-K figures and the FRED Treasury curve; every input stays editable and says where its number came from. |
-| **Watchlist & portfolio** | Search-driven; starts empty. Live P&L from Finnhub through Sandy's relay (a personal key is optional). |
+| **Watchlist & portfolio** | Search-driven; starts empty. Live P&L from Finnhub through Sandy's relay. |
 | **Earnings** | `EVTS` calendar with EPS and revenue estimates (Finnhub); `ERN`, `EPB` (earnings playbook), `ERAD` (earnings radar) and `XCAL` (expiries, index rebalances, lock-ups) for the event edge. |
 | **Quant tools** | `VRP` volatility risk premium, `PAIR` pairs trade, `FACT` factor exposure, `SEAS` seasonality, `RBT` regime backtest. |
 | **Workflow** (`DESK` screen) | `BRIEF` morning briefing (action list, regime changes, market, your names, earnings with implied moves, SEC filings, new macro prints), `JRNL` trade journal (plan, auto-tracked stop / target and excursions on consolidated bars, hit rate and expectancy review by setup, regime and mistake), `ASK` plain-English screens over Sandy's data that show how each question was read. Every figure carries its source and time. |
@@ -36,7 +36,7 @@ Sandy is the name of the wider platform; this repository is its terminal. Other 
 - **Panel buttons:** on each title bar, ⟳ reloads that panel, ▢ maximizes it over the whole grid (Esc, ▢ again or a double-click on the title bar restores it), ↗ opens it in its own window, × closes it.
 - **Whole terminal:** `REFRESH` reloads every panel in the tab; `FULL` goes fullscreen, or opens the terminal in its own browser tab when the page around it (Notion) doesn't allow fullscreen. Each also works typed in the command line.
 - **Watchlist / portfolio:** use the search box in the WATCHLIST panel; in EDIT add holdings (security → quantity → average cost).
-- **Own Finnhub key (optional):** prices come through Sandy's relay without one. To use your own, paste a free key from finnhub.io/register in WATCHLIST › EDIT. It stays in your browser only.
+- **Finnhub key:** kept only in the relay's server-side secrets. The terminal never asks for, stores or sends a key (a key saved by an older version is wiped from the browser).
 - **Bloomberg TV stopped?** Bloomberg changes its stream ID. Click **BBG LINK** on the TV wall and paste the current YouTube link.
 
 Settings (layouts, watchlist, keys) live in the browser you use, per site address. They don't sync between devices.
@@ -107,6 +107,10 @@ assets/
 relay/
   sandy-relay.js       The relay's Worker code (pasted into Cloudflare; keys live there, not here)
 docs/                See Documentation below
+tests/               Node unit tests and Python + Playwright browser tests (docs/GETTING-STARTED.md#5-tests)
+tools/serve.py       Local server for development
+.vscode/             VS Code tasks, debug configurations, recommended extensions
+CLAUDE.md            Instructions for Claude Code: rules, layout, open items, roadmap
 .github/workflows/
   data-feeds.yml       Data job: refreshes the `data` branch about every 10 minutes, around the clock
   positioning-feeds.yml  Positioning job: short interest, fails and 13F on the `data-pos` branch, every 3 hours
@@ -119,12 +123,13 @@ The `data` branch holds the generated JSON (PizzINT, Polymarket, symbols, FRED r
 
 ## Documentation
 
+- [Getting started](docs/GETTING-STARTED.md): work on Sandy in VS Code: install, clone, serve locally, run the tests, keys and secrets.
 - [How it works](docs/HOW-IT-WORKS.md): architecture, data flow, the scheduled job, storage, known limits.
 - [Extending Sandy](docs/EXTENDING.md): step-by-step recipes for new panels, screens, feeds and symbols, plus the testing routine.
 - [Functions (design)](docs/FUNCTIONS.md): Bloomberg-style command grammar, function map and build order.
 - [Alternative data](docs/ALT-DATA.md): Wikipedia attention (ATTN, ALT), Congress trades (CONG), air travel (TSA) and crowd psychology (CROWD).
 - [Positioning and flow](docs/POSITIONING.md): dealer gamma (GEX), unusual options activity (FLOW), short interest (SI), 13F holders (HDS), and their data job.
-- [Data sources and policy](docs/DATA-SOURCES.md): which sources Sandy uses, how (public feed, personal key, analysis only) and the reliability rules.
+- [Data sources and policy](docs/DATA-SOURCES.md): which sources Sandy uses, how (public feed, keyed API through the relay, analysis only) and the reliability rules.
 
 ## Sources and terms
 

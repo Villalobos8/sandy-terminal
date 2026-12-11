@@ -48,6 +48,7 @@
 <div id="bar"></div>
 <div id="view"></div>
 <div class="src" id="src"></div>
+<script src="../assets/sandybase.js"></script>
 <script src="../assets/relay.js"></script>
 <script src="../assets/sandydata.js"></script>
 <script src="../assets/sandyfund.js"></script>
@@ -69,7 +70,8 @@ const sp = (n, d = 1) => ok(n) ? '<span class="' + (n > 0 ? "up" : n < 0 ? "dn" 
 const mil = m => !ok(m) ? "—" : Math.abs(m) >= 1e6 ? num(m / 1e6, 2) + "T" : Math.abs(m) >= 1e3 ? num(m / 1e3, 1) + "B" : num(m, 0) + "M";
 const mult = n => ok(n) && n > 0 ? num(n, 1) : ok(n) ? '<span class="dim">neg</span>' : "—";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const A = (href, t) => '<a href="' + href + '" target="_blank" rel="noopener">' + t + "</a>";
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
+const A = (href, t) => '<a href="' + safeUrl(href).replace(/["<>]/g, encodeURIComponent) + '" target="_blank" rel="noopener">' + t + "</a>";
 const runInTerminal = cmd => { if (window.parent !== window) window.parent.postMessage({ sandy: "run", cmd }, location.origin); };
 const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
@@ -124,7 +126,7 @@ async function init() {
   }
   const secs = Object.entries(META.sectors).sort((a, b) => a[1].n.localeCompare(b[1].n));
   if (ME && !H.get("sec")) { const f = secs.find(([, s]) => s.m.some(x => x[0] === ME)); if (f) SEC = f[0]; }
-  if (!SEC || !META.sectors[SEC]) SEC = secs[0][0];
+  if (!SEC || !Object.hasOwn(META.sectors, SEC)) SEC = secs[0][0];
   $("sec").innerHTML = secs.map(([k, s]) => '<option value="' + k + '">' + esc(s.n.toUpperCase()) + " · " + k + " (" + s.m.filter(x => x[0]).length + ")</option>").join("");
   $("sec").value = SEC;
   $("sec").onchange = () => { SEC = $("sec").value; store.set("sandy-scrn-sec", SEC); load(); };
@@ -158,7 +160,7 @@ function draw() {
   $("q").classList.toggle("bad", bad.length > 0);
   $("q").title = bad.length ? "Not understood: " + bad.join(" ") : "Conditions on column codes, all must hold. Codes: " + COLS.map(c => c[0]).join(" ");
   const shown = ROWS.filter(r => pass(r, out));
-  const [sk, sd] = SORT, g = (BY[sk] || BY.CAP)[2];
+  const [sk, sd] = SORT, g = (Object.hasOwn(BY, sk) ? BY[sk] : BY.CAP)[2];
   shown.sort((a, b) => { const x = g(a), y = g(b); return !ok(x) ? 1 : !ok(y) ? -1 : (x - y) * sd; });
   const S = META.sectors[SEC];
   let h = '<table><tr><th class="l">#</th><th class="l">TICKER</th><th class="l">NAME</th>' + COLS.map(c => '<th data-k="' + c[0] + '" title="' + esc(c[0] + ": " + c[4]) + '"' + (c[0] === sk ? ' class="on"' : "") + ">" +
@@ -169,7 +171,7 @@ function draw() {
   h += '<div class="note"><b>' + shown.length + "</b> of " + ROWS.length + " " + esc(S.n.toLowerCase()) + " names pass" + (out.length ? " " + esc(Q) : "") + ". " +
        "Filter with column codes and &lt; &gt; &lt;= &gt;=, all conditions must hold (CAP in $bn: CAP&gt;50). A missing value fails its condition. Click a ticker to point the tab at it.</div>";
   $("view").innerHTML = h;
-  $("src").innerHTML = "Universe: " + esc(S.n) + " Select Sector SPDR (" + SEC + ") holdings as of " + esc(S.asof || "") + ", " + A("https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=" + "0001064641&type=NPORT-P", "SEC N-PORT") +
+  $("src").innerHTML = "Universe: " + esc(S.n) + " Select Sector SPDR (" + esc(SEC) + ") holdings as of " + esc(S.asof || "") + ", " + A("https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=" + "0001064641&type=NPORT-P", "SEC N-PORT") +
     ". Metrics: " + A(SandyFund.SOURCE.url, "Finnhub") + " (kept 12 h in this browser). OFF HIGH and IV: " + A(SandyMkt.SOURCE.url, "Alpaca") + " (indicative option quotes, 15-min delayed).";
 }
 

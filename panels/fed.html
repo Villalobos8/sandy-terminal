@@ -60,6 +60,7 @@
 <div id="view"></div>
 <div class="src" id="src"></div>
 <div id="tip"></div>
+<script src="../assets/sandybase.js"></script>
 <script>
 // Fed speech tone, from the data job's fed/*.json (.github/scripts/fedtone.py).
 // Every policy-relevant sentence of FOMC statements, minutes, the Chair's press-conference answers and Board members'
@@ -67,17 +68,16 @@
 // 100 × (hawkish − dovish) / policy sentences, and each is set against the one before it. Context, not a trade signal.
 const $ = id => document.getElementById(id);
 const H = new URLSearchParams(location.hash.slice(1));
-const parts = location.pathname.split("/");
-const GH = /github\.io$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
-const PREVIEW = !/github\.io$/.test(location.hostname);
+const PREVIEW = SandyBase.github && !/github\.io$/.test(location.hostname);   // local or githack: also try fed-sample
 const BRANCHES = H.get("data") ? [H.get("data")] : PREVIEW ? ["data", "fed-sample"] : ["data"];
 let branch = BRANCHES[0];
-const base = b => "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/" + b + "/" + (b === "data" ? "fed/" : "");
+const base = b => SandyBase.branch(b) + (b === "data" ? "fed/" : "");
 const ok = n => n != null && !isNaN(n) && isFinite(n);
 const num = (n, d = 0) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const sg = (n, d = 0) => { if (!ok(n)) return "—"; const r = Math.round(n * 10 ** d) / 10 ** d; return (r > 0 ? "+" : r < 0 ? "−" : "") + num(Math.abs(r), d); };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const A = (href, t) => /^https:\/\/www\.federalreserve\.gov\//.test(href || "") ? '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + t + "</a>" : t;
+const safeUrl = u => { const s = String(u == null ? "" : u).trim(), t = s.replace(/[\u0000-\u0020]/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(t) && !/^(https?|mailto):/i.test(t) ? "#" : s; };   // links: web/mail or relative only (no javascript:, data:)
+const A = (href, t) => /^https:\/\/www\.federalreserve\.gov\//.test(href || "") ? '<a href="' + esc(safeUrl(href)) + '" target="_blank" rel="noopener noreferrer">' + t + "</a>" : t;
 const ageTxt = iso => { if (!iso) return "—"; const h = (Date.now() - Date.parse(iso)) / 3600e3; return h < 1 ? Math.round(h * 60) + " min ago" : h < 48 ? Math.round(h) + " h ago" : Math.round(h / 24) + " days ago"; };
 const fmtD = d => d ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }) : "—";
 const cls = s => !ok(s) ? "dim" : s > 0 ? "hk" : s < 0 ? "dv" : "";
@@ -87,10 +87,14 @@ const tag = s => word(s) ? '<span class="tag t-' + word(s) + '">' + word(s).repl
 const chgTxt = c => !ok(c) ? '<span class="dim">no prior</span>' : '<span class="' + cls(c) + '">' + sg(c) + "</span>" + (Math.abs(c) < 5 ? " (about the same)" : c > 0 ? " (more hawkish)" : " (more dovish)");
 const KIND = { statement: "STATEMENT", minutes: "MINUTES", presconf: "PRESS CONF", speech: "SPEECH", testimony: "TESTIMONY" };
 const tip = $("tip");
+// Tooltips: data-tip is HTML for formatting only. Kept: these tags, with their class; any other tag shows as its text, and no attribute but
+// class survives, so a value that slipped into a tip unescaped cannot run script or load anything (DOMParser documents are inert).
+const TIP_TAGS = new Set(["b", "strong", "i", "em", "u", "small", "sup", "sub", "br", "span", "div", "p", "table", "thead", "tbody", "tr", "td", "th"]);
+const tipNodes = html => { const out = document.createDocumentFragment(), walk = (from, to) => from.childNodes.forEach(n => { if (n.nodeType === 3) to.append(n.data); else if (n.nodeType === 1) { const t = n.tagName.toLowerCase(); if (t === "script" || t === "style") return; if (TIP_TAGS.has(t)) { const e = document.createElement(t); if (n.getAttribute("class")) e.className = n.getAttribute("class"); walk(n, e); to.append(e); } else walk(n, to); } }); walk(new DOMParser().parseFromString(String(html), "text/html").body, out); return out; };
 document.addEventListener("mousemove", e => {
   const el = e.target.closest("[data-tip]");
   if (!el) { tip.style.display = "none"; return; }
-  tip.innerHTML = el.dataset.tip; tip.style.display = "block";
+  tip.replaceChildren(tipNodes(el.dataset.tip)); tip.style.display = "block";
   tip.style.left = Math.max(4, Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 4)) + "px";
   tip.style.top = (e.clientY + 14 + tip.offsetHeight > innerHeight ? e.clientY - tip.offsetHeight - 8 : e.clientY + 14) + "px";
 });
