@@ -578,8 +578,8 @@ async function RBT() {
   $("src").innerHTML = "Regime inputs: " + A("https://alfred.stlouisfed.org/", "ALFRED / FRED, Federal Reserve Bank of St. Louis") + " (data job, fetched " + esc(String(rh.fetched_at || "").slice(0, 16).replace("T", " ")) + " UTC); SPY, HYG, IEF and " + esc(T) + ": " + srcPrices + " (" + dataLine(qs) + "). Not investment advice.";
 }
 
-const RUN = { VRP, PAIR, FACT, SEAS, RBT };
-(Object.hasOwn(RUN, F) ? RUN[F]() : Promise.resolve($("view").innerHTML = '<div class="note">Unknown function ' + esc(F) + ".</div>")).catch(fail);
+const RUN = new Map([["VRP", VRP], ["PAIR", PAIR], ["FACT", FACT], ["SEAS", SEAS], ["RBT", RBT]]);   // a Map: only these names can be called
+(RUN.has(F) ? RUN.get(F)() : Promise.resolve($("view").innerHTML = '<div class="note">Unknown function ' + esc(F) + ".</div>")).catch(fail);
 </script>
 </body>
 </html>

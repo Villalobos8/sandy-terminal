@@ -104,7 +104,8 @@ async function loadFinnhub() {
     return;
   }
   const p = d.p, m = d.m;
-  if (typeof p.logo === "string" && /^https?:\/\//i.test(p.logo)) { $("logo").src = p.logo; $("logo").hidden = false; }   // a web image only
+  const LOGO_HOSTS = ["https://static2.finnhub.io/", "https://static.finnhub.io/"];   // Finnhub image hosts only
+  if (typeof p.logo === "string") { const host = LOGO_HOSTS.find(h => p.logo.startsWith(h)); if (host) { $("logo").src = host + p.logo.slice(host.length); $("logo").hidden = false; } }
   if (p.name) $("name").textContent = LB + " · " + p.name;
   $("meta").textContent = [p.finnhubIndustry, p.country, p.exchange].filter(Boolean).join(" · ");
   const rows = [

@@ -306,8 +306,8 @@ async function xcal() {
   } catch (e) { fail(e); }
 }
 
-const RUN = { EPB: epb, ERAD: erad, XCAL: xcal };
-(Object.hasOwn(RUN, FN) ? RUN[FN] : epb)();
+const RUN = new Map([["EPB", epb], ["ERAD", erad], ["XCAL", xcal]]);   // a Map: only these names can be called
+(RUN.get(FN) || epb)();
 </script>
 </body>
 </html>
