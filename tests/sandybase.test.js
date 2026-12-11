@@ -14,6 +14,8 @@ b = at("http://villalobos8.localhost:8000/sandy-terminal/terminal.html");
 check("local server -> raw", b.github && b.branch("data") === "https://raw.githubusercontent.com/villalobos8/sandy-terminal/data/");
 b = at("http://sandy.test/sandy-terminal/panels/crowd.html");
 check("browser tests (sandy.test) -> raw, as the mocks expect", b.github && b.branch("data") === "https://raw.githubusercontent.com/sandy/sandy-terminal/data/");
+b = at("http://sandy.test/Villalobos8/sandy-terminal/preview/panels/etone.html");
+check("browser tests, githack layout -> raw owner/repo from the path", b.github && b.branch("data") === "https://raw.githubusercontent.com/Villalobos8/sandy-terminal/data/");
 b = at("https://raw.githack.com/Villalobos8/sandy-terminal/preview/panels/fed.html");
 check("githack preview -> raw", b.github && b.branch("data") === "https://raw.githubusercontent.com/Villalobos8/sandy-terminal/data/");
 b = at("https://sandy.sandy-relay.workers.dev/panels/pos.html");
