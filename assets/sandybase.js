@@ -4,14 +4,15 @@
 //   SandyBase.branch("data-pos")  -> base URL of the positioning branch
 //   SandyBase.github              -> true when the files come from GitHub (raw.githubusercontent.com)
 //
-// GitHub Pages (<owner>.github.io/<repo>/), the local server (<owner>.localhost:8000/<repo>/) and raw.githack.com
-// previews (/<owner>/<repo>/<branch>/...) read the branches on raw.githubusercontent.com, as before.
+// GitHub Pages (<owner>.github.io/<repo>/), the local server (<owner>.localhost:8000/<repo>/), the browser tests
+// (sandy.test/<repo>/; .test is reserved, RFC 2606) and raw.githack.com previews (/<owner>/<repo>/<branch>/...)
+// read the branches on raw.githubusercontent.com, as before.
 // Any other address is the private site (Cloudflare Worker): it serves the same files at /data/... and /data-pos/...
 // on its own origin, behind the Access login, so nothing is read from GitHub there.
 (function (root) {
   const loc = root.location || {};
   const host = String(loc.hostname || ""), parts = String(loc.pathname || "").split("/");
-  const gh = /(github\.io|\.localhost)$/.test(host) ? [host.split(".")[0], parts[1]]
+  const gh = /(github\.io|\.localhost|\.test)$/.test(host) ? [host.split(".")[0], parts[1]]
     : /(^|\.)githack\.com$/.test(host) ? [parts[1], parts[2]] : null;
   root.SandyBase = {
     github: !!gh,
