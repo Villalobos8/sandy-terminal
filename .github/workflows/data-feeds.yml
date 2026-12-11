@@ -52,7 +52,7 @@ jobs:
     timeout-minutes: 350
     steps:
       # checkout: the feed script and terminal.html (screen tickers for SEC coverage)
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v5, pinned to its commit (security review, Dec 2026)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1, pinned to its commit (security review, Dec 2026)
         with: { persist-credentials: false }   # the token is not left in .git/config for third-party packages to read; pushes pass it explicitly
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
         with: { python-version: "3.12" }
@@ -64,7 +64,7 @@ jobs:
           pip install -q --require-hashes -r .github/requirements/feeds.txt
           pip install -q --require-hashes --no-deps -r .github/requirements/feeds-nodeps.txt
           pip install -q --require-hashes -r .github/requirements/r2.txt   # boto3, for the copy to Cloudflare R2
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v4; FinBERT (int8 ONNX, ~110 MB) downloaded once, not every run
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9   # v6.1.0; FinBERT (int8 ONNX, ~110 MB) downloaded once, not every run
         with:
           path: ~/.cache/sandy-finbert
           key: finbert-xenova-int8-v1

@@ -66,9 +66,9 @@ The screen appears in the selector and the command line automatically. If you ch
 1. In `.github/workflows/data-feeds.yml`, inside `refresh()`:
    - add a restore line: `[ -s out/<name>.json ] || curl -fsS --max-time 20 "$RAW/<name>.json" -o out/<name>.json || true`
    - fetch with `curl`, check with `jq -e`, trim with `jq` into `out/<name>.json`; on failure `echo "::warning::…"` and keep the old file.
-2. In the page, read it from the data branch:
+2. In the page, load `../assets/sandybase.js` before your own script, then read the file from the data branch:
    ```js
-   const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/";
+   const RAW = SandyBase.branch("data");   // works on every address Sandy is served from, and in the tests
    fetch(RAW + "<name>.json?t=" + Math.floor(Date.now() / 60000))
    ```
 3. Push: changing the workflow file starts a run immediately. Check Actions → *Refresh data feeds* for warnings.

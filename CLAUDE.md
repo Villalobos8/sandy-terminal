@@ -25,7 +25,10 @@ Sandy may carry a real trading edge, so treat the whole platform as sensitive.
 - terminal.html: command line, screens, panel grid, function to panel map.
 - panels/: one HTML page per panel family (quant.html = VRP, PAIR, FACT, SEAS, RBT; pos.html = GEX, FLOW, SI, HDS; ...).
 - assets/: shared JS. functions.js = function catalogue; sandyquant.js = statistics (tested vs statsmodels/scipy);
-  sandyvol.js, sandypos.js, sandyregime.js, sandyevt.js, sandydata.js (data-branch readers), sandymkt.js (Alpaca via relay).
+  sandyvol.js, sandypos.js, sandyregime.js, sandyevt.js, sandydata.js (data-branch readers), sandymkt.js (Alpaca via relay),
+  sandyfund.js (fundamentals), sandyjournal.js (JRNL storage), sandyask.js (ASK), sandycal.js (XCAL), symsearch.js (search).
+  sandybase.js decides where data files are read from (every page loads it first: `SandyBase.branch("data")`);
+  relay.js is the one place the relay address is written. Never build a raw.githubusercontent.com URL by hand.
 - relay/sandy-relay.js: Cloudflare Worker code; API keys live in Cloudflare, never in the repo.
 - .github/scripts/*.py + .github/workflows/: data jobs that force-push the `data` and `data-pos` branches. Never edit those branches by hand.
 - docs/: GETTING-STARTED (local setup), HOW-IT-WORKS, EXTENDING (recipes + testing), FUNCTIONS, ALT-DATA, POSITIONING, DATA-SOURCES.
