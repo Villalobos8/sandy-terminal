@@ -633,7 +633,8 @@ function save() {
 // ---------- Undo: each tab keeps its last 30 layouts (panels, positions and linked security) ----------
 // Kept for the browser tab's session, so a reload (Notion reloads embeds often) keeps them too.
 const UNDO_MAX = 30, HKEY = "mt-undo";
-const hist = (() => { try { return JSON.parse(sessionStorage.getItem(HKEY)) || {}; } catch (e) { return {}; } })();
+// No prototype: tab ids come from storage, so one named __proto__ or constructor is an ordinary key here.
+const hist = (() => { const o = Object.create(null); try { Object.assign(o, JSON.parse(sessionStorage.getItem(HKEY))); } catch (e) {} return o; })();
 const keepHist = () => { try { sessionStorage.setItem(HKEY, JSON.stringify(hist)); } catch (e) {} };
 const snap = () => JSON.stringify({ n: ls.get(layoutKey()), l: ls.get(linkKey(cur)) });
 let trackTimer = null, undoing = false;
@@ -1314,7 +1315,7 @@ const FN_PANELS = {
 };
 function fnPanel(id) {
   if (typeof id !== "string" || id.indexOf("fn|") !== 0) return null;
-  const [, code, s, lb] = id.split("|"), make = FN_PANELS[code];
+  const [, code, s, lb] = id.split("|"), make = Object.hasOwn(FN_PANELS, code) && Object.hasOwn(SandyFn.BY_CODE, code) ? FN_PANELS[code] : null;
   if (!make || (s === undefined) !== !SandyFn.BY_CODE[code].sec) return null;
   return Object.assign({ id }, make(s ? { s, lb: lb || short(s) } : null));
 }

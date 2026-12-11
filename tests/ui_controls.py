@@ -1,3 +1,4 @@
+from urllib.parse import urlsplit   # route handlers match the host exactly, not as a substring
 import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from paths import *  # repo-relative paths (tests/paths.py)
 # Headless test of the interface controls (LOCK memory, UNDO, panel buttons, REFRESH, FULL) with the real GridStack.
 import mimetypes, os, sys
@@ -14,7 +15,7 @@ def route(r):
         return r.fulfill(status=404, body='')
     if 'gridstack-all.js' in u: return r.fulfill(path=GS + 'gridstack-all.js', content_type='application/javascript')
     if 'gridstack.min.css' in u: return r.fulfill(path=GS + 'gridstack.min.css', content_type='text/css')
-    if 'raw.githubusercontent.com' in u and 'symbols.json' in u: return r.fulfill(body=SYMS, content_type='application/json')
+    if urlsplit(u).hostname == 'raw.githubusercontent.com' and 'symbols.json' in u: return r.fulfill(body=SYMS, content_type='application/json')
     return r.abort()
 ok = True
 def check(name, cond):

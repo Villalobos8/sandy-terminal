@@ -104,7 +104,10 @@ async function loadFinnhub() {
     return;
   }
   const p = d.p, m = d.m;
-  if (p.logo) { $("logo").src = p.logo; $("logo").hidden = false; }
+  // Logo: only an image file on Finnhub's image host. The address is rebuilt from a fixed host and the file path,
+  // each part URL-encoded, so nothing from the profile (or the session cache) is used as given.
+  const lg = typeof p.logo === "string" ? p.logo.match(/^https:\/\/static2?\.finnhub\.io\/((?:[\w\-][\w.\-]*\/){0,8}[\w\-][\w.\-]*\.(?:png|jpe?g|svg|webp))$/i) : null;
+  if (lg) { $("logo").src = "https://static2.finnhub.io/" + lg[1].split("/").map(encodeURIComponent).join("/"); $("logo").hidden = false; }
   if (p.name) $("name").textContent = LB + " · " + p.name;
   $("meta").textContent = [p.finnhubIndustry, p.country, p.exchange].filter(Boolean).join(" · ");
   const rows = [
@@ -120,9 +123,10 @@ async function loadFinnhub() {
     ["52W LOW", num(m["52WeekLow"])],
     ["DIV YIELD", m.dividendYieldIndicatedAnnual != null ? num(m.dividendYieldIndicatedAnnual) + "%" : "—"],
     ["IPO", p.ipo || "—"],
-    ["WEB", p.weburl ? '<a href="' + esc(safeUrl(p.weburl)) + '" target="_blank" rel="noopener">' + esc(p.weburl.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")) + "</a>" : "—", true]
+    ["WEB", p.weburl ? Object.assign(document.createElement("a"), { href: safeUrl(p.weburl), target: "_blank", rel: "noopener", textContent: String(p.weburl).replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") }) : "—"]
   ];
-  $("kv").innerHTML = rows.map(([k, v, html]) => "<div><i>" + k + "</i>" + (html ? v : esc(v)) + "</div>").join("");
+  // Built as nodes: values are text (the website is a link element), so nothing here is read as HTML.
+  $("kv").replaceChildren(...rows.map(([k, v]) => { const el = document.createElement("div"); el.append(Object.assign(document.createElement("i"), { textContent: k }), v == null ? "" : v); return el; }));
   const at = new Date(d.at).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
   $("src").innerHTML = "Sources: " + src + ' · <a href="https://finnhub.io" target="_blank" rel="noopener">Finnhub</a> (key figures, ' + esc(at) + ")";
 }

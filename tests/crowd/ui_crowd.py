@@ -1,3 +1,4 @@
+from urllib.parse import urlsplit   # route handlers match the host exactly, not as a substring
 import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)) + '/..'); from paths import *  # repo-relative paths (tests/paths.py)
 # Headless UI test for the CROWD card (panels/crowd.html) and its place in the terminal (ALT DATA screen, CROWD command).
 import mimetypes, os, json, sys
@@ -13,15 +14,15 @@ def route(r):
         if os.path.isfile(path): return r.fulfill(path=path, content_type=mimetypes.guess_type(path)[0] or 'text/plain')
         return r.fulfill(status=404, body='')
     if 'gridstack-all.js' in u: return r.fulfill(body=FAKE, content_type='application/javascript')
-    if 'raw.githubusercontent.com' in u and '/sent/' in u:
+    if urlsplit(u).hostname == 'raw.githubusercontent.com' and '/sent/' in u:
         seen.append(u); f = os.path.join(SENT, u.split('/sent/', 1)[1].split('?')[0])
         if os.path.isfile(f): return r.fulfill(path=f, content_type='application/json', headers={"Access-Control-Allow-Origin": "*"})
         return r.fulfill(status=404, body='')
-    if 'raw.githubusercontent.com' in u and '/data/alt/' in u:
+    if urlsplit(u).hostname == 'raw.githubusercontent.com' and '/data/alt/' in u:
         f = os.path.join(os.path.dirname(SENT) + '/alt', u.split('/data/alt/', 1)[1].split('?')[0])
         if os.path.isfile(f): return r.fulfill(path=f, content_type='application/json', headers={"Access-Control-Allow-Origin": "*"})
         return r.fulfill(status=404, body='', headers={"Access-Control-Allow-Origin": "*"})
-    if 'api.gdeltproject.org' in u:
+    if urlsplit(u).hostname == 'api.gdeltproject.org':
         gd.append(u); import datetime as dt, urllib.parse as up
         m = dict(up.parse_qsl(up.urlparse(u).query))['mode']; now = dt.datetime.utcnow()
         if m.startswith('timeline'):
@@ -29,8 +30,8 @@ def route(r):
         else:
             body = {"articles": [{"url": "https://ex.com/%d" % i, "title": "Coca-Cola headline %d" % (i % 4), "domain": "ex.com", "seendate": now.strftime('%Y%m%dT%H%M%SZ')} for i in range(12)]}
         return r.fulfill(body=json.dumps(body), content_type='application/json', headers={"Access-Control-Allow-Origin": "*"})
-    if 'raw.githubusercontent.com' in u and 'symbols.json' in u: return r.fulfill(body=SYMS, content_type='application/json')
-    if 'raw.githubusercontent.com' in u: return r.fulfill(status=404, body='')
+    if urlsplit(u).hostname == 'raw.githubusercontent.com' and 'symbols.json' in u: return r.fulfill(body=SYMS, content_type='application/json')
+    if urlsplit(u).hostname == 'raw.githubusercontent.com': return r.fulfill(status=404, body='')
     if 'workers.dev/' in u: return r.fulfill(body='{}', content_type='application/json', headers={"Access-Control-Allow-Origin": "*"})
     return r.abort()
 errs = []; res = []

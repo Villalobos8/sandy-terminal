@@ -1,3 +1,4 @@
+from urllib.parse import urlsplit   # route handlers match the host exactly, not as a substring
 import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)) + '/..'); from paths import *  # repo-relative paths (tests/paths.py)
 # Shared headless harness: serves the branch at http://sandy.test/sandy-terminal/, the data branch from /tmp/data,
 # and mocks Sandy's relay (Finnhub + Alpaca) with deterministic data. sandyvol.js is replaced by a stub.
@@ -72,7 +73,7 @@ def route(r):
         p = urlparse(u); path = p.path.lstrip('/'); q = parse_qs(p.query); CALLS.append(path)
         body = alpaca(path[len("alpaca/"):], q) if path.startswith("alpaca/") else finnhub(path, q)
         return r.fulfill(body=json.dumps(body), content_type="application/json", headers={"Access-Control-Allow-Origin": "*"})
-    if 'raw.githubusercontent.com' in u and '/data/' in u:
+    if urlsplit(u).hostname == 'raw.githubusercontent.com' and '/data/' in u:
         f = DATA + '/' + u.split('/data/', 1)[1].split('?')[0]
         return r.fulfill(path=f, content_type='application/json') if os.path.isfile(f) else r.fulfill(status=404, body='')
     if u.startswith('http://sandy.test/'):
