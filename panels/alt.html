@@ -55,6 +55,7 @@
 <div id="view"></div>
 <div class="src" id="src"></div>
 <div id="tip"></div>
+<script src="../assets/sandybase.js"></script>
 <script src="../assets/relay.js"></script>
 <script src="../assets/sandymkt.js"></script>
 <script src="../assets/sandysections.js"></script>
@@ -73,7 +74,7 @@ const F = (H.get("f") || "ALT").toUpperCase();
 const S = H.get("s") || "", LB = H.get("lb") || S.split(":").pop();
 const [EX, TK0] = S.split(":");
 const T = S && /^(NASDAQ|NYSE|AMEX|CBOE|BATS|ARCA)$/.test(EX) ? TK0.replace(/_/g, ".") : null;
-const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/alt/";
+const RAW = SandyBase.branch("data") + "alt/";
 const ok = n => n != null && !isNaN(n) && isFinite(n);
 const num = (n, d = 1) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const pct = (n, d = 1) => ok(n) ? (n > 0 ? "+" : n < 0 ? "−" : "") + num(Math.abs(n) * 100, d) + "%" : "—";

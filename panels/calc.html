@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark">
 <title>Calculators</title>
 <link rel="stylesheet" href="../assets/theme.css">
+<script src="../assets/sandybase.js"></script>
 <script src="../assets/relay.js"></script>
 <script src="../assets/symsearch.js"></script>
 <script src="../assets/sandydata.js"></script>
@@ -255,7 +256,7 @@ function std(m) {
 }
 
 // ---------- Treasury curve (FRED H.15 via the data job) ----------
-const RAW = "https://raw.githubusercontent.com/" + location.hostname.split(".")[0] + "/" + location.pathname.split("/")[1] + "/data/";
+const RAW = SandyBase.branch("data");
 const TENORS = [["DGS1MO", 1 / 12, "1M"], ["DGS3MO", .25, "3M"], ["DGS6MO", .5, "6M"], ["DGS1", 1, "1Y"], ["DGS2", 2, "2Y"], ["DGS3", 3, "3Y"],
   ["DGS5", 5, "5Y"], ["DGS7", 7, "7Y"], ["DGS10", 10, "10Y"], ["DGS20", 20, "20Y"], ["DGS30", 30, "30Y"]];
 let CURVE = [], CURVE_AT = "";

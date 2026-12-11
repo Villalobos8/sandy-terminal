@@ -60,6 +60,7 @@
 <div id="view"></div>
 <div class="src" id="src"></div>
 <div id="tip"></div>
+<script src="../assets/sandybase.js"></script>
 <script>
 // Fed speech tone, from the data job's fed/*.json (.github/scripts/fedtone.py).
 // Every policy-relevant sentence of FOMC statements, minutes, the Chair's press-conference answers and Board members'
@@ -67,12 +68,10 @@
 // 100 × (hawkish − dovish) / policy sentences, and each is set against the one before it. Context, not a trade signal.
 const $ = id => document.getElementById(id);
 const H = new URLSearchParams(location.hash.slice(1));
-const parts = location.pathname.split("/");
-const GH = /(github\.io|\.localhost)$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
-const PREVIEW = !/github\.io$/.test(location.hostname);
+const PREVIEW = SandyBase.github && !/github\.io$/.test(location.hostname);   // local or githack: also try fed-sample
 const BRANCHES = H.get("data") ? [H.get("data")] : PREVIEW ? ["data", "fed-sample"] : ["data"];
 let branch = BRANCHES[0];
-const base = b => "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/" + b + "/" + (b === "data" ? "fed/" : "");
+const base = b => SandyBase.branch(b) + (b === "data" ? "fed/" : "");
 const ok = n => n != null && !isNaN(n) && isFinite(n);
 const num = (n, d = 0) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const sg = (n, d = 0) => { if (!ok(n)) return "—"; const r = Math.round(n * 10 ** d) / 10 ** d; return (r > 0 ? "+" : r < 0 ? "−" : "") + num(Math.abs(r), d); };

@@ -8,7 +8,7 @@
 // q: [[end, value]…] (3-month quarters), i: [[end, value]…] (balance-sheet dates) }, docs[end] = [accession, filed, form].
 (function (root) {
   const loc = root.location || {};
-  const RAW = "https://raw.githubusercontent.com/" + String(loc.hostname || "").split(".")[0] + "/" + String(loc.pathname || "").split("/")[1] + "/data/";
+  const RAW = root.SandyBase.branch("data");   // assets/sandybase.js, loaded first
   const mem = {};
   function json(name, minutes = 10) {
     const k = name + "?t=" + Math.floor(Date.now() / (minutes * 60000));

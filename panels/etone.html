@@ -61,6 +61,7 @@
 <div id="view"></div>
 <div class="src" id="src"></div>
 <div id="tip"></div>
+<script src="../assets/sandybase.js"></script>
 <script>
 // Earnings tone, from the data job's earn/*.json (.github/scripts/eartone.py).
 //   etone.html#s=NASDAQ:NVDA&lb=NVDA US    the company's releases;  #v=all  every company's latest release (the season)
@@ -71,11 +72,9 @@ const $ = id => document.getElementById(id);
 const H = new URLSearchParams(location.hash.slice(1));
 const S = H.get("s") || "", LB = H.get("lb") || S.split(":").pop();
 let TK = (S.split(":").pop() || "").toUpperCase();
-const parts = location.pathname.split("/");
-const GH = /(github\.io|\.localhost)$/.test(location.hostname) ? [location.hostname.split(".")[0], parts[1]] : [parts[1], parts[2]];
 const BRANCHES = [H.get("data") || "data"];       // #data=BRANCH reads another branch (testing)
 let branch = BRANCHES[0];
-const base = b => "https://raw.githubusercontent.com/" + GH[0] + "/" + GH[1] + "/" + b + "/" + (b === "data" ? "earn/" : "");
+const base = b => SandyBase.branch(b) + (b === "data" ? "earn/" : "");
 const ok = n => n != null && !isNaN(n) && isFinite(n);
 const num = (n, d = 0) => ok(n) ? Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }) : "—";
 const sg = (n, d = 0) => { if (!ok(n)) return "—"; const r = Math.round(n * 10 ** d) / 10 ** d; return (r > 0 ? "+" : r < 0 ? "−" : "") + num(Math.abs(r), d); };
