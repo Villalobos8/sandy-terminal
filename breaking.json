@@ -1,0 +1,195 @@
+{
+  "fetched_at": "2026-12-12T20:18:48Z",
+  "markets": [
+    {
+      "title": "Will the Reserve Bank of New Zealand make no change to the official cash rate at the May meeting?",
+      "slug": "reserve-bank-of-new-zealand-decision-in-may-2027",
+      "market_slug": "will-the-reserve-bank-of-new-zealand-make-no-change-to-the-official-cash-rate-at-the-may-2027-meeting",
+      "start": 0.32,
+      "last": 0.51,
+      "move": 0.2,
+      "vol": 2291.793536,
+      "places": []
+    },
+    {
+      "title": "Will GPS win 77-79 seats in the 2026 Sarawak state election?",
+      "slug": "sarawak-state-election-gps-of-seats",
+      "market_slug": "will-gps-win-77-79-seats-in-the-2026-sarawak-state-election",
+      "start": 0.594,
+      "last": 0.994,
+      "move": 0.18800000000000006,
+      "vol": 1920.927237,
+      "places": []
+    },
+    {
+      "title": "Will there be no next High Representative for Bosnia and Herzegovina in 2026?",
+      "slug": "next-high-representative-for-bosnia-in-2026-20260705194510727",
+      "market_slug": "will-there-be-no-next-high-representative-for-bosnia-and-herzegovina-in-2026-20260705194510733-823",
+      "start": 0.87,
+      "last": 0.81,
+      "move": 0.12,
+      "vol": 2222.985556,
+      "places": []
+    },
+    {
+      "title": "Will any state enact a data center moratorium by December 31?",
+      "slug": "will-any-state-enact-a-data-center-moratorium-by-december-31-20260707003733282",
+      "market_slug": "will-any-state-enact-a-data-center-moratorium-by-december-31-20260707003733282",
+      "start": 0.669,
+      "last": 0.792,
+      "move": 0.11699999999999999,
+      "vol": 9452.650845999999,
+      "places": []
+    },
+    {
+      "title": "Russia x Ukraine major prisoner exchange by December 15, 2026?",
+      "slug": "russia-x-ukraine-major-prisoner-exchange-byptptpt",
+      "market_slug": "russia-x-ukraine-major-prisoner-exchange-by-december-15-2026",
+      "start": 0.285,
+      "last": 0.44,
+      "move": 0.11500000000000005,
+      "vol": 10342.728444,
+      "places": []
+    },
+    {
+      "title": "Will Trump meet with Gadi Eisenkot by December 31, 2026?",
+      "slug": "who-will-trump-meet-with-by-december-31-2026",
+      "market_slug": "will-trump-meet-with-gadi-eisenkot-by-december-31-2026",
+      "start": 0.285,
+      "last": 0.18,
+      "move": 0.11499999999999996,
+      "vol": 2632.8714359999994,
+      "places": []
+    },
+    {
+      "title": "Will Mexico’s November unemployment rate be between 2.9% and 3.0%?",
+      "slug": "november-unemployment-rate-mexico",
+      "market_slug": "will-mexicos-november-unemployment-rate-be-between-2pt9-and-3pt0",
+      "start": 0.21,
+      "last": 0.31,
+      "move": 0.10500000000000001,
+      "vol": 1441.0424839999998,
+      "places": []
+    },
+    {
+      "title": "Will David Sacks leave the Trump administration before 2027?",
+      "slug": "who-will-leave-trump-administration-before-2027",
+      "market_slug": "will-david-sacks-leave-the-trump-administration-before-2027",
+      "start": 0.0725,
+      "last": 0.087,
+      "move": 0.09949999999999999,
+      "vol": 20674.776563000003,
+      "places": []
+    },
+    {
+      "title": "Will Cai Qi be a member of China’s 21st Politburo Standing Committee?",
+      "slug": "members-of-chinas-21st-politburo-standing-committee",
+      "market_slug": "will-cai-qi-be-a-member-of-chinas-21st-politburo-standing-committee",
+      "start": 0.23,
+      "last": 0.15,
+      "move": 0.08500000000000002,
+      "vol": 1252.804905,
+      "places": []
+    },
+    {
+      "title": "Will Yoshinori Yamaguchi win the 2026 Saga gubernatorial election?",
+      "slug": "saga-gubernatorial-election-winner-2026",
+      "market_slug": "will-yoshinori-yamaguchi-win-the-2026-saga-gubernatorial-election",
+      "start": 0.73,
+      "last": 0.83,
+      "move": 0.08000000000000007,
+      "vol": 2255.166885,
+      "places": []
+    },
+    {
+      "title": "Belgium snap election called by December 31?",
+      "slug": "belgium-snap-election-called-by-december-31",
+      "market_slug": "belgium-snap-election-called-by-december-31",
+      "start": 0.2195,
+      "last": 0.305,
+      "move": 0.07699999999999999,
+      "vol": 2112.083944,
+      "places": []
+    },
+    {
+      "title": "US x Iran effective ceasefire continues through December 25, 2026?",
+      "slug": "us-iran-effective-ceasefire-continues-throughptptpt-20261130",
+      "market_slug": "us-x-iran-effective-ceasefire-continues-through-december-25-20261130",
+      "start": 0.695,
+      "last": 0.63,
+      "move": 0.07499999999999996,
+      "vol": 9190.729992,
+      "places": []
+    },
+    {
+      "title": "Iran full airspace closure by December 15, 2026?",
+      "slug": "iran-full-airspace-closure-byptptpt-20260625195253028",
+      "market_slug": "iran-full-airspace-closure-by-december-15-2026",
+      "start": 0.4195,
+      "last": 0.519,
+      "move": 0.07050000000000001,
+      "vol": 337461.341267,
+      "places": []
+    },
+    {
+      "title": "Israel military action against Syria by December 31, 2026?",
+      "slug": "israel-military-action-against-syria-byptptpt-21",
+      "market_slug": "israel-military-action-against-syria-by-december-31-2026",
+      "start": 0.325,
+      "last": 0.2,
+      "move": 0.07,
+      "vol": 53612.762279999995,
+      "places": []
+    },
+    {
+      "title": "Howard Lutnick out as Secretary of Commerce by January 31, 2027?",
+      "slug": "howard-lutnick-out-as-secretary-of-commerce-by-december-31",
+      "market_slug": "howard-lutnick-out-as-secretary-of-commerce-by-january-31-2027",
+      "start": 0.255,
+      "last": 0.3,
+      "move": 0.065,
+      "vol": 3089.9255200000002,
+      "places": []
+    },
+    {
+      "title": "Houthis capture Taiz city by January 31, 2027?",
+      "slug": "houthis-capture-taiz-byptptpt-castle",
+      "market_slug": "houthis-capture-taiz-city-by-january-31-2027",
+      "start": 0.44,
+      "last": 0.37,
+      "move": 0.065,
+      "vol": 3259.332892,
+      "places": []
+    },
+    {
+      "title": "Israel military action against Syria by March 31, 2027?",
+      "slug": "israel-military-action-against-syria-by",
+      "market_slug": "israel-military-action-against-syria-by-march-31-2027",
+      "start": 0.32,
+      "last": 0.27,
+      "move": 0.065,
+      "vol": 1328.26412,
+      "places": []
+    },
+    {
+      "title": "Will the next Russia-Ukraine senior diplomatic meeting take place in the UAE by December 31, 2027?",
+      "slug": "where-will-the-next-russia-ukraine-senior-diplomatic-meeting-take-place",
+      "market_slug": "will-the-next-russia-ukraine-senior-diplomatic-meeting-take-place-in-the-uae-by-december-31-2027",
+      "start": 0.63,
+      "last": 0.72,
+      "move": 0.06499999999999995,
+      "vol": 1916.0494099999999,
+      "places": []
+    },
+    {
+      "title": "Iran full airspace closure by March 31, 2027?",
+      "slug": "iran-full-airspace-closure-byptptpt-20261127",
+      "market_slug": "iran-full-airspace-closure-by-march-31-2027",
+      "start": 0.545,
+      "last": 0.62,
+      "move": 0.05999999999999994,
+      "vol": 6046.49151,
+      "places": []
+    }
+  ]
+}
